@@ -1,0 +1,31 @@
+{
+  "timestamp": "2026-11-26T22:10:45Z",
+  "environment": "production",
+  "region": "ap-southeast-2",
+  "api_endpoint": "https://vsj7akvjq4.execute-api.ap-southeast-2.amazonaws.com",
+  "cognito_user_pool_id": "ap-southeast-2_5yGO80qWZ",
+  "cognito_client_id": "4rmsn371n118t3r7ghbkdpb5ds",
+  "rds_instance": "physiodb-primary.crku2uwm8auw.ap-southeast-2.rds.amazonaws.com",
+  "test_suites": {
+    "unit_validation": {
+      "total": 6,
+      "passed": 6,
+      "failed": 0
+    },
+    "mock_cognito_integration": {
+      "total": 3,
+      "passed": 3,
+      "failed": 0
+    },
+    "live_api_health": {
+      "status": "PASS",
+      "code": 200
+    },
+    "live_cognito_forgot_password": {
+      "status": "PASS",
+      "code": 200,
+      "anti_enumeration_verified": true
+    }
+  },
+  "overall_status": "PASSED"
+}

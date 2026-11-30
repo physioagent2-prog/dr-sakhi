@@ -1,0 +1,11 @@
+{
+  "name": "physioapp2026",
+  "version": "1.0.0",
+  "description": "Move Better Physiotherapy Clinic Management App",
+  "scripts": {
+    "test:auth": "python testing/auth/run_auth_tests.py"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}
