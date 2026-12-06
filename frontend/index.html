@@ -449,10 +449,9 @@
             <button class="nav-btn active" onclick="show('dashboard',this)">Dashboard</button>
             <button class="nav-btn" onclick="show('register',this)">Registration</button>
             <button class="nav-btn" onclick="show('assessment',this)">Assessment</button>
-            <button class="nav-btn" onclick="show('session-design',this)">Session Design</button>
             <button class="nav-btn" onclick="show('treatment-plan',this)">Treatment Plan</button>
+            <button class="nav-btn" onclick="show('session-design',this)">Session Design</button>
             <button class="nav-btn" onclick="show('exercise',this)">Exercises</button>
-            <button class="nav-btn" onclick="show('appointments',this)">Appointments</button>
             <button class="nav-btn" onclick="show('progress',this)">Progress</button>
             <button id="admin-nav-tab" class="nav-btn" onclick="show('admin',this)">🛡
                 Admin</button>
@@ -974,30 +973,6 @@
             <div id="treatment-plan" class="section"></div>
 
 
-            <!-- APPOINTMENTS -->
-            <div id="appointments" class="section">
-                <div class="section-title">Booking system</div>
-                <div class="grid2">
-                    <div class="card-white">
-                        <form id="appt-book-form">
-                            <div style="display:flex; justify-content:space-between; align-items:center;">
-                                <label style="margin-bottom:0">Select patient</label>
-                                <button type="button" class="btn-link" onclick="refreshPatientList()"
-                                    style="font-size:11px; color:var(--color-primary);">🔄 Refresh List</button>
-                            </div>
-                            <select id="appt-patient-select" required style="margin-top:5px">
-                                <option value="">— Select registered patient —</option>
-                            </select>
-                            <label>Date</label><input type="date" id="appt-date" required>
-                            <label>Time</label><input type="time" id="appt-time" required>
-                            <div id="booking-status" style="margin-top:10px; font-size:12px; display:none;"></div>
-                            <button type="submit" class="btn btn-primary" style="width:100%; margin-top:10px">Book
-                                Appointment</button>
-                        </form>
-                    </div>
-                </div>
-            </div>
-
             <!-- ADMIN -->
             <div id="admin" class="section">
                 <div class="section-title">Clinic Administration</div>
@@ -1303,7 +1278,7 @@
     <script src="js/api.js?v=1004"></script>
     <script src="js/app.js?v=1000"></script>
     <script src="js/scheduler-fix.js?v=999"></script>
-    <script src="js/android.js?v=1003"></script>
+    <script src="js/android.js?v=1004"></script>
     <script src="js/clinic-profile.js?v=2"></script>
     <script src="js/account.js?v=1"></script>
     <script src="js/treatment-ai.js?v=1"></script>
