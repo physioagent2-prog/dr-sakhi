@@ -62,10 +62,18 @@ module "app" {
   source                 = "../../modules/app"
   environment            = "prod"
   lambda_zip             = "${path.module}/../../build/lambda.zip"
-  allow_signup           = false # create staff accounts with backend/scripts/create_user.py
+  allow_signup           = true # doctors register their own clinic from the app, as on test
   deletion_protection    = true
   point_in_time_recovery = var.point_in_time_recovery
+  google_client_id       = var.google_client_id
+  google_client_secret   = var.google_client_secret
   groq_api_key           = var.groq_api_key
+  # Same AI setup as test: the app stops AI calls at this estimate, Groq's free plan answers when Bedrock refuses.
+  ai_enabled             = true
+  ai_monthly_budget_usd  = 1.5
+  ai_fallback_model      = "openai.gpt-oss-120b-1:0"
+  ai_fallback_region     = "us-west-2"
+  ai_groq_fallback_model = "openai/gpt-oss-120b"
 }
 
 # Account-wide cost alert. The first two AWS budgets are free.
