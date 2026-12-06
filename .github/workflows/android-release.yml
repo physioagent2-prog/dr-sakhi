@@ -59,8 +59,8 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          # Optional repository variable. Without it the app uses the AWS test server.
-          DRSAKHI_API_URL: ${{ vars.DRSAKHI_API_URL }}
+          # The live (prod) server. A DRSAKHI_API_URL repository variable overrides it.
+          DRSAKHI_API_URL: ${{ vars.DRSAKHI_API_URL || 'https://j7em4nrajxjajaa4v44qqzvuwy0zjgzv.lambda-url.ap-southeast-2.on.aws' }}
           # Always higher than the old debug builds (2), so each release installs over the last one.
           VERSION_CODE: ${{ github.run_number }}0
         run: |
