@@ -38,7 +38,8 @@ data class LoginResponse(
 /** What the server said about a sign in or sign up. */
 sealed class AuthOutcome {
     data class SignedIn(val response: LoginResponse) : AuthOutcome()
-    data class VerifyEmail(val email: String, val message: String) : AuthOutcome()
+    /** The emailed link must be clicked first. [pendingToken] lets the app poll until it is (empty after login). */
+    data class VerifyEmail(val email: String, val message: String, val pendingToken: String = "") : AuthOutcome()
 }
 
 class ApiException(val status: Int, message: String, val code: String = "") : Exception(message)
@@ -136,7 +137,8 @@ private fun parseOutcome(json: JSONObject?, email: String): AuthOutcome {
     return AuthOutcome.VerifyEmail(
         email = json?.optString("email")?.ifBlank { email } ?: email,
         message = json?.optString("message")?.ifBlank { null }
-            ?: "Verification link sent to $email! Please click the link in your email, then Sign In."
+            ?: "Check your inbox and click the verify link.",
+        pendingToken = json?.optString("pending_token").orEmpty()
     )
 }
 
@@ -151,7 +153,7 @@ class AuthApiClient {
                 parseOutcome(call("POST", "auth/login", payload), email.trim())
             } catch (e: ApiException) {
                 if (e.code == "email_not_verified") {
-                    AuthOutcome.VerifyEmail(email.trim(), e.message ?: "Please verify your email first!")
+                    AuthOutcome.VerifyEmail(email.trim(), "Please verify your email first")
                 } else {
                     throw e
                 }
@@ -188,6 +190,14 @@ class AuthApiClient {
         runCatching {
             val json = call("POST", "auth/forgot-password", JSONObject().put("email", email.trim()))
             json?.optString("message")?.ifBlank { null } ?: "Password reset link sent to ${email.trim()}."
+        }
+    }
+
+    /** True once the link from the sign-up email was clicked. */
+    suspend fun verificationStatus(pendingToken: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        runCatching {
+            call("POST", "auth/verification-status", JSONObject().put("pending_token", pendingToken))
+                ?.optBoolean("verified") ?: false
         }
     }
 

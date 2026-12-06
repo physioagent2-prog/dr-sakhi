@@ -22,8 +22,9 @@ data class UserProfile(
 
 sealed class AuthResult {
     data class Success(val user: UserProfile) : AuthResult()
-    data class VerificationRequired(val email: String, val message: String) : AuthResult()
-    data class Failure(val message: String) : AuthResult()
+    data class VerificationRequired(val email: String, val message: String, val pendingToken: String = "") : AuthResult()
+    /** [code] is the server's reason, e.g. "bad_email" when the address can't receive mail. */
+    data class Failure(val message: String, val code: String = "") : AuthResult()
 }
 
 interface AuthGateway {
@@ -38,7 +39,8 @@ interface AuthGateway {
     /** Opens Google sign-in in the browser. The result comes back to MainActivity as movebetter://auth. */
     fun startGoogleSignIn(activity: Activity)
     suspend fun finishGoogleSignIn(token: String?, error: String?): AuthResult
-    suspend fun resendVerificationEmail(email: String, password: String): Result<String>
+    suspend fun resendVerificationEmail(email: String): Result<String>
+    suspend fun verificationStatus(pendingToken: String): Result<Boolean>
     suspend fun forgotPassword(email: String): Result<String>
     suspend fun restoreSession(): UserProfile?
     fun getCachedSession(): StoredUserSession?
@@ -75,10 +77,10 @@ class MoveBetterAuthRepository(
             onSuccess = {
                 when (it) {
                     is AuthOutcome.SignedIn -> AuthResult.Success(saveSession(it.response, clinicName))
-                    is AuthOutcome.VerifyEmail -> AuthResult.VerificationRequired(it.email, it.message)
+                    is AuthOutcome.VerifyEmail -> AuthResult.VerificationRequired(it.email, it.message, it.pendingToken)
                 }
             },
-            onFailure = { AuthResult.Failure(it.message ?: fallback) }
+            onFailure = { AuthResult.Failure(it.message ?: fallback, (it as? ApiException)?.code.orEmpty()) }
         )
 
     override suspend fun signup(
@@ -111,8 +113,11 @@ class MoveBetterAuthRepository(
         )
     }
 
-    override suspend fun resendVerificationEmail(email: String, password: String): Result<String> =
+    override suspend fun resendVerificationEmail(email: String): Result<String> =
         apiClient.resendVerification(email)
+
+    override suspend fun verificationStatus(pendingToken: String): Result<Boolean> =
+        apiClient.verificationStatus(pendingToken)
 
     override suspend fun forgotPassword(email: String): Result<String> =
         apiClient.forgotPassword(email)

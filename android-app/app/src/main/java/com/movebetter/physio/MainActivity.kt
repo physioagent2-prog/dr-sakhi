@@ -93,13 +93,15 @@ class MainActivity : ComponentActivity() {
                                 LoginScreen(
                                     state = state,
                                     onSignIn = { email, password -> vm.signInWithEmail(email, password) },
-                                    onSignUp = { name, phone, clinic, email, pass ->
-                                        vm.signUpWithEmail(name, phone, clinic, email, pass)
+                                    onSignUp = { name, phone, clinic, email, pass, confirm ->
+                                        vm.signUpWithEmail(name, phone, clinic, email, pass, confirm)
                                     },
                                     onGoogleSignInClick = { activity -> vm.signInWithGoogle(activity) },
                                     onGoogleSignInError = { err -> vm.setError(err) },
-                                    onResendVerification = { email, pass -> vm.resendVerification(email, pass) },
+                                    onResendVerification = { email -> vm.resendVerification(email) },
                                     onForgotPassword = { email -> vm.sendPasswordReset(email) },
+                                    onShowScreen = vm::showScreen,
+                                    onEmailEdited = vm::emailEdited,
                                     onClear = { vm.clearMessages() }
                                 )
                             }

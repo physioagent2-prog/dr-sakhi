@@ -8,21 +8,27 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -42,25 +48,31 @@ import com.movebetter.physio.ui.theme.*
 fun LoginScreen(
     state: AuthUiState,
     onSignIn: (email: String, password: String) -> Unit,
-    onSignUp: (fullName: String, phone: String, clinicName: String, email: String, password: String) -> Unit,
+    onSignUp: (fullName: String, phone: String, clinicName: String, email: String, password: String, confirm: String) -> Unit,
     onGoogleSignInClick: (Activity) -> Unit,
     onGoogleSignInError: (String) -> Unit,
-    onResendVerification: (email: String, password: String) -> Unit,
+    onResendVerification: (email: String) -> Unit,
     onForgotPassword: (email: String) -> Unit,
+    onShowScreen: (AuthScreen) -> Unit,
+    onEmailEdited: () -> Unit,
     onClear: () -> Unit
 ) {
-    var isSignUpMode by remember { mutableStateOf(false) }
-    var fullName by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var clinicName by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var phone by rememberSaveable { mutableStateOf("") }
+    var clinicName by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    val isSignUpMode = state.screen == AuthScreen.SignUp
 
-    LaunchedEffect(state.awaitingVerification) {
-        if (state.awaitingVerification) {
-            isSignUpMode = false
-        }
+    // After the verify link is clicked the app returns here with the email filled in (shown green).
+    LaunchedEffect(state.prefillEmail) {
+        if (state.prefillEmail.isNotBlank()) email = state.prefillEmail
+    }
+    LaunchedEffect(state.screen) {
+        password = ""
+        confirm = ""
     }
 
     val context = LocalContext.current
@@ -137,6 +149,39 @@ fun LoginScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = 9.dp)
                 ) {
                     Column(Modifier.padding(horizontal = 22.dp, vertical = 26.dp)) {
+                        when (state.screen) {
+                            AuthScreen.VerifyWait -> VerifyWaitPage(
+                                state = state,
+                                onResend = { onResendVerification(state.pendingEmail) },
+                                onBack = { onShowScreen(AuthScreen.SignIn) }
+                            )
+                            AuthScreen.ForgotChoose -> ForgotChoosePage(
+                                onEmail = { onShowScreen(AuthScreen.ForgotEmail) },
+                                onBack = { onShowScreen(AuthScreen.SignIn) }
+                            )
+                            AuthScreen.ForgotEmail -> {
+                                PageTitle(
+                                    "Reset with email",
+                                    "Enter your account email. We'll send you a link to set a new password.",
+                                    onBack = { onShowScreen(AuthScreen.ForgotChoose) }
+                                )
+                                EmailField(email, state, onChange = { email = it; onEmailEdited() })
+                                Messages(state)
+                                Spacer(Modifier.height(16.dp))
+                                GradientButton(
+                                    text = "Send reset link",
+                                    loading = state.busy,
+                                    enabled = email.isNotBlank(),
+                                    onClick = { onForgotPassword(email) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            AuthScreen.ForgotSent -> ForgotSentPage(
+                                state = state,
+                                onResend = { onForgotPassword(state.pendingEmail) },
+                                onBack = { onShowScreen(AuthScreen.SignIn) }
+                            )
+                            AuthScreen.SignIn, AuthScreen.SignUp -> {
                         Text(
                             if (isSignUpMode) "Create Account" else "Welcome Back",
                             fontSize = 24.sp,
@@ -202,67 +247,37 @@ fun LoginScreen(
                             Spacer(Modifier.height(14.dp))
                         }
 
-                        OutlinedTextField(
-                            value = email,
-                            onValueChange = { email = it; onClear() },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Email Address") },
-                            leadingIcon = { Icon(Icons.Default.Email, null, tint = MidBlue) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                            colors = fieldColors(),
-                            enabled = !state.busy
-                        )
+                        EmailField(email, state, onChange = { email = it; onEmailEdited() })
                         Spacer(Modifier.height(14.dp))
 
-                        OutlinedTextField(
+                        PasswordField(
                             value = password,
-                            onValueChange = { password = it; onClear() },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Password") },
-                            leadingIcon = { Icon(Icons.Default.Lock, null, tint = MidBlue) },
-                            trailingIcon = {
-                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                    Icon(
-                                        if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = "Toggle password visibility",
-                                        tint = Muted
-                                    )
-                                }
-                            },
-                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            colors = fieldColors(),
-                            enabled = !state.busy
+                            label = "Password",
+                            visible = passwordVisible,
+                            onToggle = { passwordVisible = !passwordVisible },
+                            enabled = !state.busy,
+                            onChange = { password = it; onClear() }
                         )
 
-                        if (!isSignUpMode) {
+                        if (isSignUpMode) {
+                            Spacer(Modifier.height(14.dp))
+                            PasswordField(
+                                value = confirm,
+                                label = "Confirm Password",
+                                visible = passwordVisible,
+                                onToggle = { passwordVisible = !passwordVisible },
+                                enabled = !state.busy,
+                                onChange = { confirm = it; onClear() }
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            PasswordChecklist(PasswordRules.check(password, confirm))
+                        } else {
                             Row(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.End
                             ) {
-                                if (state.awaitingVerification) {
-                                    TextButton(
-                                        onClick = { onResendVerification(email, password) },
-                                        enabled = !state.busy,
-                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            "Resend Verification Link",
-                                            color = Cyan,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                } else {
-                                    Spacer(Modifier.width(1.dp))
-                                }
-
                                 TextButton(
-                                    onClick = { onForgotPassword(email) },
+                                    onClick = { onShowScreen(AuthScreen.ForgotChoose) },
                                     enabled = !state.busy,
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                                 ) {
@@ -274,32 +289,29 @@ fun LoginScreen(
                                     )
                                 }
                             }
-                        } else {
-                            Spacer(Modifier.height(12.dp))
                         }
 
-                        if (state.error != null) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(state.error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                        }
-                        if (state.notice != null) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(state.notice, color = MidBlue, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Messages(state)
+                        if (!isSignUpMode && state.unverified) {
+                            TextButton(
+                                onClick = { onResendVerification(email) },
+                                enabled = !state.busy,
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                            ) {
+                                Text("Resend link", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
 
                         Spacer(Modifier.height(16.dp))
                         GradientButton(
-                            text = when {
-                                isSignUpMode -> "Sign Up"
-                                state.awaitingVerification -> "I've Verified — Sign In"
-                                else -> "Sign In"
-                            },
+                            text = if (isSignUpMode) "Create Account" else "Sign In",
                             loading = state.busy,
                             enabled = email.isNotBlank() && password.isNotBlank() &&
-                                    (!isSignUpMode || (fullName.isNotBlank() && phone.isNotBlank() && clinicName.isNotBlank())),
+                                    (!isSignUpMode || (fullName.isNotBlank() && phone.isNotBlank() &&
+                                            clinicName.isNotBlank() && PasswordRules.allMet(password, confirm))),
                             onClick = {
                                 if (isSignUpMode) {
-                                    onSignUp(fullName, phone, clinicName, email, password)
+                                    onSignUp(fullName, phone, clinicName, email, password, confirm)
                                 } else {
                                     onSignIn(email, password)
                                 }
@@ -373,8 +385,7 @@ fun LoginScreen(
                             )
                             TextButton(
                                 onClick = {
-                                    isSignUpMode = !isSignUpMode
-                                    onClear()
+                                    onShowScreen(if (isSignUpMode) AuthScreen.SignIn else AuthScreen.SignUp)
                                 },
                                 enabled = !state.busy
                             ) {
@@ -384,6 +395,8 @@ fun LoginScreen(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp
                                 )
+                            }
+                        }
                             }
                         }
 
@@ -421,3 +434,251 @@ private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = White,
     unfocusedContainerColor = White
 )
+private val Success = Color(0xFF16A34A)
+
+@Composable
+private fun PageTitle(title: String, subtitle: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Navy)
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Navy)
+    }
+    Spacer(Modifier.height(6.dp))
+    Text(subtitle, color = Muted, fontSize = 13.sp)
+    Spacer(Modifier.height(18.dp))
+}
+
+/** Email field: red with a message when the address is wrong, green once it is verified. */
+@Composable
+private fun EmailField(value: String, state: AuthUiState, onChange: (String) -> Unit) {
+    val verified = state.emailVerified && value.trim().equals(state.prefillEmail, ignoreCase = true)
+    val bad = state.emailError != null || state.unverified
+    val green = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Success, unfocusedBorderColor = Success, focusedLabelColor = Success,
+        unfocusedLabelColor = Success, cursorColor = Success,
+        focusedContainerColor = White, unfocusedContainerColor = White
+    )
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Email Address") },
+        leadingIcon = { Icon(Icons.Default.Email, null, tint = if (verified) Success else MidBlue) },
+        trailingIcon = if (verified) {
+            { Icon(Icons.Default.CheckCircle, contentDescription = "Verified", tint = Success) }
+        } else null,
+        isError = bad,
+        supportingText = when {
+            state.emailError != null -> { { Text(state.emailError) } }
+            state.unverified -> { { Text("Email not verified") } }
+            verified -> { { Text("Email verified", color = Success) } }
+            else -> null
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+        colors = if (verified) green else fieldColors(),
+        enabled = !state.busy
+    )
+}
+
+@Composable
+private fun PasswordField(
+    value: String,
+    label: String,
+    visible: Boolean,
+    onToggle: () -> Unit,
+    enabled: Boolean,
+    onChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        leadingIcon = { Icon(Icons.Default.Lock, null, tint = MidBlue) },
+        trailingIcon = {
+            IconButton(onClick = onToggle) {
+                Icon(
+                    if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = if (visible) "Hide password" else "Show password",
+                    tint = Muted
+                )
+            }
+        },
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        colors = fieldColors(),
+        enabled = enabled
+    )
+}
+
+/** Each rule turns green as it is met. */
+@Composable
+private fun PasswordChecklist(rules: List<PasswordRule>) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(SurfaceSoft, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        rules.forEach { rule ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+                Icon(
+                    if (rule.met) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = if (rule.met) Success else Muted.copy(alpha = .6f),
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    rule.label,
+                    fontSize = 12.sp,
+                    color = if (rule.met) Success else Muted,
+                    fontWeight = if (rule.met) FontWeight.SemiBold else FontWeight.Normal
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Messages(state: AuthUiState) {
+    if (state.error != null) {
+        Spacer(Modifier.height(6.dp))
+        Text(state.error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    }
+    if (state.notice != null) {
+        Spacer(Modifier.height(6.dp))
+        Text(state.notice, color = MidBlue, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun StatusIcon(done: Boolean, emoji: String = "") {
+    Box(
+        Modifier
+            .size(72.dp)
+            .background(if (done) Success.copy(alpha = .12f) else Cyan.copy(alpha = .12f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        when {
+            done -> Icon(Icons.Default.CheckCircle, contentDescription = "Done", tint = Success, modifier = Modifier.size(44.dp))
+            emoji.isNotEmpty() -> Text(emoji, fontSize = 32.sp)
+            else -> CircularProgressIndicator(color = Cyan, strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
+        }
+    }
+}
+
+/** After sign up: waits for the emailed link to be clicked, then goes to Sign In by itself. */
+@Composable
+private fun VerifyWaitPage(state: AuthUiState, onResend: () -> Unit, onBack: () -> Unit) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        StatusIcon(done = state.verifiedDone)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            if (state.verifiedDone) "Email verified" else "Verify your email",
+            fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Navy
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (state.verifiedDone) "Taking you to Sign In…" else "Check your inbox and click the verify link.",
+            color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center
+        )
+    }
+    Spacer(Modifier.height(18.dp))
+    val done = state.verifiedDone
+    OutlinedTextField(
+        value = state.pendingEmail,
+        onValueChange = {},
+        readOnly = true,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Email Address") },
+        leadingIcon = { Icon(Icons.Default.Email, null, tint = if (done) Success else MaterialTheme.colorScheme.error) },
+        isError = !done,
+        supportingText = { Text(if (done) "Email verified" else "Email not verified", color = if (done) Success else MaterialTheme.colorScheme.error) },
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        colors = fieldColors()
+    )
+    Messages(state)
+    if (!done) {
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "This page updates by itself once you click the link. Didn't get it? Check spam, or resend.",
+            color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = onResend,
+            enabled = !state.busy,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+        ) { Text("Resend link", color = MidBlue, fontWeight = FontWeight.SemiBold) }
+        TextButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Back to Sign In", color = MidBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun ForgotChoosePage(onEmail: () -> Unit, onBack: () -> Unit) {
+    PageTitle("Forgot password?", "How would you like to reset your password?", onBack = onBack)
+    ResetOption("📧", "Email", "Get a reset link in your inbox", enabled = true, onClick = onEmail)
+    Spacer(Modifier.height(12.dp))
+    ResetOption("📱", "Phone", "🔒 Coming soon", enabled = false, onClick = {})
+}
+
+@Composable
+private fun ResetOption(emoji: String, title: String, subtitle: String, enabled: Boolean, onClick: () -> Unit) {
+    OutlinedCard(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, if (enabled) Cyan.copy(alpha = .6f) else Color(0xFFE2E8F0)),
+        colors = CardDefaults.outlinedCardColors(containerColor = White, disabledContainerColor = SurfaceSoft)
+    ) {
+        Row(Modifier.padding(16.dp).alpha(if (enabled) 1f else .55f), verticalAlignment = Alignment.CenterVertically) {
+            Text(emoji, fontSize = 26.sp)
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(title, fontWeight = FontWeight.Bold, color = Navy, fontSize = 15.sp)
+                Text(subtitle, color = Muted, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ForgotSentPage(state: AuthUiState, onResend: () -> Unit, onBack: () -> Unit) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        StatusIcon(done = false, emoji = "📧")
+        Spacer(Modifier.height(16.dp))
+        Text("Check your email", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Navy)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            state.notice ?: "If an account exists for ${state.pendingEmail}, we've sent a password reset link to it.",
+            color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Open the link on this phone to set a new password. It works for 1 hour.",
+            color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center
+        )
+        if (state.error != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(state.error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(16.dp))
+        GradientButton(text = "Back to Sign In", loading = false, enabled = true, onClick = onBack, modifier = Modifier.fillMaxWidth())
+        TextButton(onClick = onResend, enabled = !state.busy) {
+            Text("Didn't get it? Send again", color = MidBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
