@@ -105,7 +105,7 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str = ""
     GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
     VOICE_STT_MODEL: str = "whisper-large-v3-turbo"
-    VOICE_NOTES_MODEL: str = "llama-3.3-70b-versatile"
+    VOICE_NOTES_MODEL: str = "openai/gpt-oss-120b"  # llama-3.3-70b-versatile was retired by Groq
     # Lambda function URLs accept about 6 MB per request (base64 inside), so keep uploads under 4 MB.
     VOICE_MAX_UPLOAD_MB: float = 4.0
     # Recordings per signed-in user per hour (keeps a shared free Groq key from being used up)

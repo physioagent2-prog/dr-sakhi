@@ -113,17 +113,20 @@ def clinical_notes(transcript: str) -> str:
     if not transcript.strip():
         return ""
     s = get_settings()
-    body = json.dumps(
-        {
-            "model": s.VOICE_NOTES_MODEL,
-            "temperature": 0.2,
-            "max_tokens": 900,
-            "messages": [
-                {"role": "system", "content": NOTES_PROMPT},
-                {"role": "user", "content": f"Transcript:\n{transcript[:15000]}"},
-            ],
-        }
-    ).encode()
+    req = {
+        "model": s.VOICE_NOTES_MODEL,
+        "temperature": 0.2,
+        "max_tokens": 900,
+        "messages": [
+            {"role": "system", "content": NOTES_PROMPT},
+            {"role": "user", "content": f"Transcript:\n{transcript[:15000]}"},
+        ],
+    }
+    if "gpt-oss" in s.VOICE_NOTES_MODEL:
+        # Reasoning model: its thinking counts against max_tokens, so keep it short and leave room for the notes.
+        req["reasoning_effort"] = "low"
+        req["max_tokens"] = 2500
+    body = json.dumps(req).encode()
     try:
         data = _request("chat/completions", body, "application/json", 25)
         return (data["choices"][0]["message"]["content"] or "").strip()
