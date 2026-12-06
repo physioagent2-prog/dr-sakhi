@@ -38,10 +38,10 @@ module "app" {
   source               = "../../modules/app"
   google_client_id     = var.google_client_id
   google_client_secret = var.google_client_secret
-  environment         = "test"
-  lambda_zip          = "${path.module}/../../build/lambda.zip"
-  allow_signup        = true  # anyone with the link can make a test account
-  deletion_protection = false # test data is disposable
+  environment          = "test"
+  lambda_zip           = "${path.module}/../../build/lambda.zip"
+  allow_signup         = true  # anyone with the link can make a test account
+  deletion_protection  = false # test data is disposable
 }
 
 output "url" {
