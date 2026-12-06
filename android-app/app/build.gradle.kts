@@ -12,8 +12,9 @@ android {
         applicationId = "com.movebetter.physio"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.0"
+        // CI sets VERSION_CODE so every shared release can install over the previous one.
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 2
+        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.0.0"
 
         // The Dr. Sakhi v1 backend. Override with the DRSAKHI_API_URL environment variable
         // or a drsakhi.apiUrl Gradle property; defaults to the AWS test server.
@@ -41,9 +42,27 @@ android {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
 
+    // Release signing key, supplied by CI from repository secrets (see .github/workflows/android-release.yml).
+    // Never commit the keystore or its passwords.
+    val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = true
+            // Kept off: the app is a thin shell around the clinic WebView, so shrinking saves little
+            // and would add untested behaviour changes to the build doctors install.
+            isMinifyEnabled = false
+            // Without the keystore (local builds) the release APK is signed with the debug key.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
