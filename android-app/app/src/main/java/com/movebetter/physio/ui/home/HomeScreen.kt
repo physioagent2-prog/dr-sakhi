@@ -1,6 +1,7 @@
 package com.movebetter.physio.ui.home
 
 import android.annotation.SuppressLint
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -175,9 +177,17 @@ fun HomeScreen(
         filePathCallback = null
     }
 
+    // The web page's microphone request waits here until Android's own microphone permission is answered,
+    // so the first voice recording works instead of failing silently.
+    var pendingMicRequest by remember { mutableStateOf<PermissionRequest?>(null) }
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { granted ->
+        pendingMicRequest?.let { req ->
+            if (granted) req.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else req.deny()
+        }
+        pendingMicRequest = null
+    }
 
     // Single Firestore call per account to check first-time setup & load saved profile
     LaunchedEffect(activeUid) {
@@ -297,8 +307,21 @@ fun HomeScreen(
 
                         webChromeClient = object : WebChromeClient() {
                             override fun onPermissionRequest(request: PermissionRequest?) {
-                                micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                                request?.grant(request.resources)
+                                if (request == null) return
+                                if (!request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                                    request.deny()
+                                    return
+                                }
+                                val hasMic = ContextCompat.checkSelfPermission(
+                                    context, android.Manifest.permission.RECORD_AUDIO
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (hasMic) {
+                                    request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                                } else {
+                                    pendingMicRequest?.deny()
+                                    pendingMicRequest = request
+                                    micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                                }
                             }
 
                             override fun onShowFileChooser(

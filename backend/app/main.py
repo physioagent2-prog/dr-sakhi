@@ -16,8 +16,9 @@ from . import db
 from .config import ROOT_DIR, get_settings
 from .routes import ai as ai_routes
 from .routes import appointments, auth, clinic, clinical, dashboard, patients
+from .routes import voice as voice_routes
 from .schemas import Health
-from .services import ai
+from .services import ai, voice
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("drsakhi")
@@ -78,6 +79,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router, prefix="/api/auth", tags=["Auth"])
     app.include_router(patients.router, prefix="/api/patients", tags=["Patients"])
     app.include_router(clinical.router, prefix="/api/patients", tags=["Clinical records"])
+    app.include_router(voice_routes.router, prefix="/api/patients", tags=["Voice assessments"])
     app.include_router(appointments.router, prefix="/api/appointments", tags=["Appointments"])
     app.include_router(dashboard.router, prefix="/api/dashboard", tags=["Dashboard"])
     app.include_router(clinic.router, prefix="/api/clinic", tags=["Clinic profile"])
@@ -92,6 +94,7 @@ def create_app() -> FastAPI:
             "environment": s.APP_ENV,
             "database": "connected" if error is None else "unreachable",
             "ai_enabled": ai.is_enabled(),
+            "voice_enabled": voice.is_enabled(),
         }
 
     # The Android app's screens (the original mobile web app in frontend/), shown in its WebView.

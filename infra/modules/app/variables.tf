@@ -77,3 +77,10 @@ variable "google_client_secret" {
   default     = ""
   sensitive   = true
 }
+
+variable "groq_api_key" {
+  description = "Free Groq API key for voice assessments (Whisper + clinical notes). From https://console.groq.com/keys. Keep it in terraform.tfvars, never in git. Empty = voice off."
+  type        = string
+  default     = ""
+  sensitive   = true
+}

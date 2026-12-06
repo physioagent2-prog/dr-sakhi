@@ -190,6 +190,17 @@ class AppointmentUpdate(BaseModel):
     extra: Optional[dict] = None
 
 
+class AppointmentRestore(BaseModel):
+    """Optional body for restoring from the trash. Empty = back to its old date and time.
+    date + time = restore into a new slot (when the old one is taken or past).
+    unschedule = restore as a pending request with no date/time."""
+
+    date: Optional[Date] = None
+    time: Optional[str] = Field(default=None, pattern=TIME_PATTERN)
+    status: Literal["Pending", "Confirmed"] = "Confirmed"
+    unschedule: bool = False
+
+
 class Appointment(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str
@@ -204,6 +215,8 @@ class Appointment(BaseModel):
     created_at: str
     updated_at: str
     cancelled_at: Optional[str] = None
+    # Unix time when a cancelled appointment is deleted for good (7 days after cancelling)
+    expires_at: Optional[int] = None
     extra: Optional[dict] = None
 
 
@@ -226,6 +239,10 @@ class AssessmentIn(BaseModel):
     special_tests: str = Field(default="", max_length=2000)
     functional_limitations: str = Field(default="", max_length=2000)
     transcript: str = Field(default="", max_length=20000)
+    # draft = saved part-way to finish later; completed = done. Old records without it count as completed.
+    status: Literal["draft", "completed"] = "completed"
+    # How it was filled: manual form or voice (audio script)
+    entry_mode: Literal["manual", "voice"] = "manual"
     extra: Optional[dict] = None
 
 
@@ -306,9 +323,23 @@ class ChatResponse(BaseModel):
     reply: str
 
 
+class VoiceNote(BaseModel):
+    id: str
+    patient_id: str
+    session_number: int
+    transcript: str
+    clinical_notes: str = ""
+    file_name: str = ""
+    content_type: str = ""
+    size_bytes: int = 0
+    created_at: str
+    created_by: str = ""
+
+
 class Health(BaseModel):
     status: str
     version: str
     environment: str
     database: str
     ai_enabled: bool
+    voice_enabled: bool = False

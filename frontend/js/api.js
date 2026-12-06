@@ -253,7 +253,7 @@ const API = {
     },
 
     async deleteAppointment(apptId) {
-        // Moves it to the trash; it can be restored for one hour.
+        // Moves it to the trash; it can be restored for 7 days, then it is deleted for good.
         return V1.apptIn(await this._fetch(`/appointments/${apptId}`, 'DELETE'));
     },
 
@@ -261,13 +261,51 @@ const API = {
         return ((await this._fetch('/appointments/trash', 'GET')) || []).map(V1.apptIn);
     },
 
-    async restoreAppointment(apptId) {
-        return V1.apptIn(await this._fetch(`/appointments/${apptId}/restore`, 'POST'));
+    // body: none = old slot; { date, time } = new slot; { unschedule: true } = back to pending with no time.
+    async restoreAppointment(apptId, body = null) {
+        return V1.apptIn(await this._fetch(`/appointments/${apptId}/restore`, 'POST', body));
     },
 
     // AUDIO UPLOADS
-    async uploadAudio() {
-        throw new Error('Audio transcription is not available on the new server yet. Please type the notes instead.');
+    // Sends the recording to the server, which transcribes it (Whisper) and writes clinical notes.
+    // Each recording is saved in DynamoDB under the patient and session (GET /patients/{id}/voice-notes).
+    async uploadAudio(file, patientId, sessionNumber = 1, clinicalSnapshot = null) {
+        const MAX_MB = 4;
+        if (!file || !file.size) throw new Error('The recording is empty. Please record again.');
+        if (file.size > MAX_MB * 1024 * 1024) {
+            throw new Error(`This recording is too large (limit ${MAX_MB} MB, about 15 minutes). Please record in shorter parts.`);
+        }
+        const session = parseInt(sessionNumber, 10) || 1;
+        const headers = { 'Accept': 'application/json', 'Content-Type': file.type || 'application/octet-stream' };
+        const token = this._getToken();
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+        const q = `session_number=${session}&file_name=${encodeURIComponent((file.name || '').slice(0, 200))}`;
+
+        let response;
+        try {
+            response = await fetch(`${API_BASE_URL}/patients/${patientId}/voice-notes?${q}`, { method: 'POST', headers, body: file });
+        } catch (error) {
+            throw new Error('Something went wrong. Please check your connection and try again.');
+        }
+        const result = await response.json().catch(() => null);
+        if (!response.ok) {
+            if (response.status === 401 && token && window.AuthModule && window.AuthModule.doLogout) {
+                window.AuthModule.doLogout('session_expired');
+            }
+            const err = new Error(this._message(result, response.status));
+            err.status = response.status;
+            throw err;
+        }
+        const transcript = (result.transcript || '').trim();
+        const summary = (result.clinical_notes || '').trim();
+        // Text for the notes box: AI clinical notes first, then the full transcript (as the old server stored it).
+        const notes_text = summary ? `CLINICAL NOTES:\n${summary}\n\nFULL TRANSCRIPT:\n${transcript}` : transcript;
+        return { ...result, transcript, summary, notes_text, transcription: notes_text };
+    },
+
+    async listVoiceNotes(patientId, sessionNumber = null) {
+        const q = sessionNumber ? `?session_number=${sessionNumber}` : '';
+        return this._fetch(`/patients/${patientId}/voice-notes${q}`, 'GET');
     },
 
     // CHATBOT
@@ -293,9 +331,17 @@ const API = {
             special_tests: V1.str(data.special_tests).slice(0, 2000),
             functional_limitations: V1.str(data.functional_limitations).slice(0, 2000),
             transcript: V1.str(data.transcript).slice(0, 20000),
+            status: data.status === 'draft' ? 'draft' : 'completed',
+            entry_mode: data.entry_mode === 'voice' ? 'voice' : 'manual',
             extra: data,
         };
         return V1.recordIn(await this._fetch(`/patients/${pid}/assessments`, 'PUT', body));
+    },
+
+    // Every saved assessment of a patient (one per session), oldest session first.
+    async listAssessments(patientId) {
+        const rows = (await this._fetch(`/patients/${patientId}/assessments`, 'GET')) || [];
+        return rows.map(V1.recordIn).sort((a, b) => a.session_number - b.session_number);
     },
 
     async getAssessment(patientId, sessionNumber = null) {
@@ -303,9 +349,14 @@ const API = {
         return V1.recordIn(await this._fetch(`/patients/${patientId}/assessments/latest${q}`, 'GET'));
     },
 
-    async saveAudioTranscript(patientId, transcript, snapshot = null, sessionNumber = 1) {
+    async saveAudioTranscript(patientId, transcript, snapshot = null, sessionNumber = 1, status = 'completed') {
         const existing = await this.getAssessment(patientId, sessionNumber);
-        const data = { ...(existing || {}), patient_id: patientId, session_number: sessionNumber, transcript };
+        const data = { ...(existing || {}), patient_id: patientId, session_number: sessionNumber, transcript, entry_mode: 'voice', status };
+        if (!data.chief_complaint && !data.complaint) {
+            // Use the AI notes' Chief Complaint line when there is one, so lists and plans show something useful.
+            const m = transcript.match(/Chief Complaint:?\s*\n?\s*-?\s*([^\n]+)/i);
+            data.chief_complaint = (m && !/not mentioned/i.test(m[1])) ? m[1].trim() : 'Voice assessment (see notes)';
+        }
         if (snapshot) data.clinical_snapshot = snapshot;
         ['id', 'created_at', 'updated_at', 'created_by', 'extra'].forEach(k => delete data[k]);
         await this.createAssessment(data);
@@ -365,9 +416,19 @@ const API = {
 
     // DASHBOARD
     async getDashboardStats() {
-        const s = await this._fetch('/dashboard/stats', 'GET');
+        const [s, trash] = await Promise.all([
+            this._fetch('/dashboard/stats', 'GET'),
+            this.getTrash().catch(() => null),
+        ]);
+        const pending = (s.pending || []).map(V1.apptIn);
         return {
             ...s,
+            // Registrations waiting for a date/time (Dashboard "pending" list) and the trash bin
+            pending_patients: pending.map(a => ({
+                id: a.patient_id, full_name: a.patient_name || 'Patient', phone: a.phone || a.contact_number || '',
+                created_at: a.created_at, appointment_id: a.id,
+            })),
+            cancelled_list: trash,
             patients_count: s.total_patients,
             todays_appointments: s.today_appointments,
             sessions_week: s.sessions_this_week,

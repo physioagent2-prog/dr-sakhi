@@ -84,3 +84,84 @@ def test_slot_freed_after_reschedule(client, auth, patient):
     client.patch(f"/api/appointments/{first['id']}", headers=auth, json={"time": "15:00"})
     assert book(client, auth, patient).status_code == 201  # 10:00 is free again
     assert book(client, auth, patient, time="15:00").status_code == 409
+
+
+def test_trash_keeps_7_days_and_takes_lone_patient_along(client, auth, patient):
+    import time
+
+    appt = book(client, auth, patient).json()
+    before = int(time.time())
+    r = client.delete(f"/api/appointments/{appt['id']}", headers=auth)
+    expires = r.json()["expires_at"]
+    assert 7 * 86400 - 5 <= expires - before <= 7 * 86400 + 5
+    # The patient had nothing else, so the profile is in the trash too: hidden from lists, still openable
+    assert client.get("/api/patients", headers=auth).json() == []
+    assert client.get(f"/api/patients/{patient['id']}", headers=auth).status_code == 200
+    # Restore brings both back
+    client.post(f"/api/appointments/{appt['id']}/restore", headers=auth)
+    assert [p["id"] for p in client.get("/api/patients", headers=auth).json()] == [patient["id"]]
+    assert client.get("/api/appointments", headers=auth).json()[0].get("expires_at") is None
+
+
+def test_trash_never_takes_patient_with_other_records(client, auth, patient):
+    appt = book(client, auth, patient).json()
+    client.put(f"/api/patients/{patient['id']}/assessments", headers=auth, json={"chief_complaint": "Knee pain"})
+    client.delete(f"/api/appointments/{appt['id']}", headers=auth)
+    assert [p["id"] for p in client.get("/api/patients", headers=auth).json()] == [patient["id"]]
+
+
+def test_new_data_takes_patient_out_of_trash(client, auth, patient):
+    appt = book(client, auth, patient).json()
+    client.delete(f"/api/appointments/{appt['id']}", headers=auth)
+    assert client.get("/api/patients", headers=auth).json() == []
+    book(client, auth, patient, time="11:00")
+    assert len(client.get("/api/patients", headers=auth).json()) == 1
+
+
+def test_expired_trash_is_gone(client, auth, patient, monkeypatch):
+    import time
+
+    from app import repository
+
+    appt = book(client, auth, patient).json()
+    client.delete(f"/api/appointments/{appt['id']}", headers=auth)
+    later = time.time() + 7 * 86400 + 60  # DynamoDB TTL may lag; reads already treat it as deleted
+    monkeypatch.setattr(repository.time, "time", lambda: later)
+    assert client.get("/api/appointments/trash", headers=auth).json() == []
+    assert client.get(f"/api/patients/{patient['id']}", headers=auth).status_code == 404
+
+
+def test_restore_when_old_slot_taken_asks_for_new_slot(client, auth, patient):
+    appt = book(client, auth, patient).json()
+    client.delete(f"/api/appointments/{appt['id']}", headers=auth)
+    other = client.post("/api/patients", headers=auth, json={"full_name": "Ravi Patel", "gender": "Male"}).json()
+    book(client, auth, other)  # takes 2030-01-01 10:00
+    r = client.post(f"/api/appointments/{appt['id']}/restore", headers=auth)
+    assert r.status_code == 409
+    assert r.json()["detail"]["code"] == "restore_slot_taken" and "Ravi Patel" in r.json()["detail"]["message"]
+    # the new slot is also taken -> plain 409
+    r = client.post(f"/api/appointments/{appt['id']}/restore", headers=auth, json={"date": "2030-01-01", "time": "10:00"})
+    assert r.status_code == 409
+    # a free slot works, and the patient is back
+    r = client.post(f"/api/appointments/{appt['id']}/restore", headers=auth, json={"date": "2030-01-02", "time": "11:30"})
+    assert r.status_code == 200
+    assert (r.json()["status"], r.json()["date"], r.json()["time"]) == ("Confirmed", "2030-01-02", "11:30")
+    assert r.json().get("expires_at") is None
+    assert patient["id"] in [p["id"] for p in client.get("/api/patients", headers=auth).json()]
+
+
+def test_restore_past_slot_and_restore_as_pending(client, auth, patient):
+    appt = book(client, auth, patient, date="2020-05-05", status="Pending").json()
+    client.delete(f"/api/appointments/{appt['id']}", headers=auth)
+    r = client.post(f"/api/appointments/{appt['id']}/restore", headers=auth)
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "restore_date_passed"
+    past = {"date": "2020-05-06", "time": "10:00"}
+    assert client.post(f"/api/appointments/{appt['id']}/restore", headers=auth, json=past).status_code == 400
+    r = client.post(f"/api/appointments/{appt['id']}/restore", headers=auth, json={"unschedule": True})
+    assert r.status_code == 200
+    assert (r.json()["status"], r.json()["date"], r.json()["time"]) == ("Pending", "", "")
+
+
+def test_restore_gone(client, auth, patient):
+    r = client.post("/api/appointments/nope/restore", headers=auth)
+    assert r.status_code == 404 and r.json()["detail"]["code"] == "restore_gone"

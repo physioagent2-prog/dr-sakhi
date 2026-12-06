@@ -34,10 +34,18 @@ variable "google_client_secret" {
   sensitive = true
 }
 
+variable "groq_api_key" {
+  description = "Free Groq key for voice assessments (https://console.groq.com/keys). Put it in terraform.tfvars."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
 module "app" {
   source               = "../../modules/app"
   google_client_id     = var.google_client_id
   google_client_secret = var.google_client_secret
+  groq_api_key         = var.groq_api_key
   environment          = "test"
   lambda_zip           = "${path.module}/../../build/lambda.zip"
   allow_signup         = true  # anyone with the link can make a test account

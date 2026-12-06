@@ -7,6 +7,8 @@ The current version lives in the `VERSION` file.
 
 First structured version.
 
+- Voice assessments are back: on the Assessment screen choose "Fill form manually" or "Via audio script". Record with the mic (or upload an audio file); the server transcribes it with Whisper and writes clinical notes, both on Groq's free plan instead of the old local Whisper + paid Bedrock. Each recording is saved in DynamoDB per patient and session, and "Save assessment" stores the notes as that session's assessment.
+
 - Backend: Python FastAPI with a single DynamoDB table, JWT sign-in, OpenAPI docs at `/api/docs`.
 - Web: new React + TypeScript app (dashboard, patients, appointments, assessments, session and treatment plans, trash, AI assistant page, account).
 - Local development without AWS: in-memory database or DynamoDB Local in Docker, with demo data.

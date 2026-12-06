@@ -51,6 +51,13 @@ variable "google_client_secret" {
   sensitive = true
 }
 
+variable "groq_api_key" {
+  description = "Free Groq key for voice assessments (https://console.groq.com/keys). Put it in terraform.tfvars."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
 module "app" {
   source                 = "../../modules/app"
   environment            = "prod"
@@ -58,6 +65,7 @@ module "app" {
   allow_signup           = false # create staff accounts with backend/scripts/create_user.py
   deletion_protection    = true
   point_in_time_recovery = var.point_in_time_recovery
+  groq_api_key           = var.groq_api_key
 }
 
 # Account-wide cost alert. The first two AWS budgets are free.

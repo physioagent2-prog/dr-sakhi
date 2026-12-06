@@ -490,8 +490,15 @@
                                 <button class="b-filter-btn active" id="bf-today" onclick="setBoardFilter('today', this)">Today</button>
                                 <button class="b-filter-btn" id="bf-tomorrow" onclick="setBoardFilter('tomorrow', this)">Tomorrow</button>
                                 <button class="b-filter-btn" id="bf-week" onclick="setBoardFilter('week', this)">This Week</button>
-                                <button class="b-filter-btn" id="bf-pick" onclick="document.getElementById('board-date-picker').showPicker ? document.getElementById('board-date-picker').showPicker() : document.getElementById('board-date-picker').click()">&#128197; Pick Date</button>
-                                <input type="date" id="board-date-picker" style="position:absolute;opacity:0;pointer-events:none;width:0;height:0;" onchange="setBoardFilterDate(this.value)">
+                                <!-- The (invisible) date field sits on top of the button, so a tap opens the phone's own
+                                     date picker; a hidden 0x0 field could not be opened in the Android WebView. -->
+                                <span class="b-pick-wrap" style="position:relative; display:inline-flex; flex-shrink:0; overflow:hidden; border-radius:99px;">
+                                    <button type="button" class="b-filter-btn" id="bf-pick" tabindex="-1">&#128197; Pick Date</button>
+                                    <input type="date" id="board-date-picker" aria-label="Pick a date"
+                                           style="position:absolute; inset:0; width:100%; height:100%; min-height:0; opacity:0; cursor:pointer; border:0; padding:0; margin:0; z-index:2;"
+                                           onclick="try { this.showPicker(); } catch (e) {}"
+                                           onchange="setBoardFilterDate(this.value)">
+                                </span>
                             </div>
                         </div>
                         
@@ -638,7 +645,43 @@
                                     🎙️ Via audio script
                                 </div>
                             </div>
+                            <!-- Saved assessment for this session (draft or completed) and the patient's other sessions -->
+                            <div id="as-existing-banner" class="as-existing-banner" style="display:none;"></div>
+                            <div id="as-session-chips" class="as-session-chips"></div>
                         </div>
+                        <style>
+                            .as-existing-banner{margin-top:14px;padding:10px 14px;border-radius:10px;font-size:13px;line-height:1.45;color:#2d3748;border:1px solid #e2e8f0;background:#f7fafc}
+                            .as-existing-banner.draft{background:#fffaf0;border-color:#fbd38d;color:#7b341e}
+                            .as-existing-banner.done{background:#f0fff4;border-color:#9ae6b4;color:#22543d}
+                            .as-existing-banner.new{background:#ebf8ff;border-color:#bee3f8;color:#2a4365}
+                            .as-session-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+                            .as-chip{border:1px solid #cbd5e0;background:#fff;color:#2d3748;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+                            .as-chip.draft{background:#fffaf0;border-color:#f6ad55;color:#9c4221}
+                            .as-chip.done{background:#f0fff4;border-color:#68d391;color:#22543d}
+                            .as-chip.add{border-style:dashed;color:#2b6cb0}
+                            .as-chip.on{outline:2px solid #3AAECC;outline-offset:1px}
+                            span.as-chip{cursor:default}
+                            .btn-draft{background:#fff!important;color:#1B3A5C!important;border:1.5px solid #1B3A5C!important;box-shadow:none!important}
+                            .vp-as-card{border:1px solid #e2e8f0;border-radius:12px;margin-bottom:10px;background:#fff;overflow:hidden}
+                            .vp-as-head{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer}
+                            .vp-as-head .vp-h-info{flex:1;min-width:0}
+                            .vp-as-head .vp-h-info div:first-child{font-weight:600;font-size:13px;color:#1B3A5C}
+                            .vp-as-head .vp-h-info div:last-child{font-size:11px;color:#718096;margin-top:2px}
+                            .vp-as-caret{color:#718096;font-size:14px}
+                            .vp-as-body{padding:4px 14px 14px;border-top:1px solid #edf2f7}
+                            .vp-as-row{padding:8px 0;border-bottom:1px dashed #edf2f7}
+                            .vp-as-row .vp-field-val{font-size:13px;white-space:pre-wrap;word-break:break-word}
+                            .vp-as-notes{max-height:220px;overflow:auto;background:#f8fafc;border-radius:8px;padding:8px}
+                            .vp-as-rom{width:100%;border-collapse:collapse;font-size:12px}
+                            .vp-as-rom th,.vp-as-rom td{border:1px solid #edf2f7;padding:4px 6px;text-align:left}
+                            .vp-as-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+                            .vp-as-edit{display:flex;flex-direction:column;gap:10px;padding-top:10px}
+                            .vp-ed-lbl{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#4a5568}
+                            .vp-ed-lbl .reg-input,.vp-ed-rom .reg-input{font-weight:400;padding:10px;border:1px solid #cbd5e0;border-radius:8px;font-size:14px;background:#fff;box-sizing:border-box;width:100%}
+                            .vp-ed-rom td:nth-child(4){min-width:78px}
+                            .vp-ed-rom td{padding:3px}
+                            .vp-ed-rom input,.vp-ed-rom select{min-width:0;width:100%;padding:6px!important;min-height:36px!important;font-size:13px!important}
+                        </style>
                     </div>
                 </div>
 
@@ -814,7 +857,7 @@
 
                         <div class="assessment-footer" style="margin-top: 40px; display:flex; align-items:center; gap: 20px;">
                             <button class="btn btn-primary" onclick="saveAssessment()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save assessment</button>
-                            <button type="button" class="btn btn-primary" onclick="generateProfessionalPDF()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Print form</button>
+                            <button type="button" class="btn btn-primary btn-draft" onclick="saveAssessment('draft')" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save as draft</button>
                         </div>
                     </div>
 
@@ -1162,9 +1205,9 @@
                     <div class="pt-upload-zone" onclick="document.getElementById('pt-audio-file').click()" style="border: 2px dashed #e2e8f0; border-radius:12px; padding:30px; text-align:center; cursor:pointer; background:#f9fafb; transition:all 0.2s;">
                         <div style="font-size:32px; margin-bottom:10px;">📂</div>
                         <div style="font-size:13px; font-weight:600; color:#2d3748;">Click to upload audio file</div>
-                        <div style="font-size:11px; color:#a0aec0; margin-top:4px;">Supports MP3, WAV, M4A — max 50 MB</div>
+                        <div style="font-size:11px; color:#a0aec0; margin-top:4px;">Supports MP3, WAV, M4A, WEBM — max 4 MB (about 15 min)</div>
                     </div>
-                    <input type="file" id="pt-audio-file" style="display:none" onchange="handlePTAudioUpload(this)">
+                    <input type="file" id="pt-audio-file" accept="audio/*,.mp3,.m4a,.wav,.webm,.ogg" style="display:none" onchange="handlePTAudioUpload(this)">
                 </div>
                 <div id="pt-audio-status" style="display:none; margin-top:12px; padding:10px; background:#f0fff4; border:1px solid #c6f6d5; border-radius:8px; color:#22543d; font-size:12px; font-weight:600; display:flex; align-items:center; gap:8px;">
                     <span>✅</span> <span id="pt-audio-name">File ready</span>
@@ -1203,8 +1246,8 @@
                     <button type="button" class="btn btn-primary" onclick="saveAudioAssessment()" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding: 12px; font-weight: 700;">
                         <span>💾</span> Save assessment
                     </button>
-                    <button type="button" class="btn btn-primary" onclick="generateProfessionalPDF()" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding: 12px; font-weight: 700;">
-                        <span>🖨️</span> Print form
+                    <button type="button" class="btn btn-primary btn-draft" onclick="saveAudioAssessment('draft')" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding: 12px; font-weight: 700;">
+                        <span>📝</span> Save as draft
                     </button>
                 </div>
             </div>
@@ -1327,6 +1370,14 @@
                 </div>
 
                 <div class="vp-section">
+                    <div class="vp-section-title" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                        <span>Assessments</span>
+                        <button class="a-btn" id="vp-add-assessment-btn" onclick="addAssessmentFor(currentViewPatientId)">+ Add assessment</button>
+                    </div>
+                    <div id="vp-assessment-list"></div>
+                </div>
+
+                <div class="vp-section">
                     <div class="vp-section-title">Session History</div>
                     <div id="vp-history-list"></div>
                 </div>
@@ -1437,8 +1488,8 @@
             <div class="view-panel-header" style="background: #34495e;">
                 <div class="view-avatar" style="background: rgba(255,255,255,0.15);">🗑️</div>
                 <div class="view-patient-info">
-                    <h2>Appointment Trash Bin</h2>
-                    <p>Recently cancelled sessions (deletes in 1hr)</p>
+                    <h2>Trash Bin</h2>
+                    <p>Cancelled sessions and registrations. Restore within 7 days; after that they are deleted for good.</p>
                 </div>
                 <button class="view-close-btn" onclick="closeTrashDrawer()">✕</button>
             </div>
@@ -1452,8 +1503,8 @@
                 </div>
             </div>
             
-        !-- EXERCISES -->
-        div id="exercise" class="section">
+        <!-- EXERCISES -->
+        <div id="exercise" class="section">
            <div class="section-title">Exercises</div>
            <div class="msg">Exercise library Coming in next update.</div>
            <div class="card-white" style="padding:24px; text-align:center; color:var(--color-text-secondary);">

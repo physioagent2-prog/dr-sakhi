@@ -187,7 +187,7 @@ window.show = function (id, btn) {
 
     const trashFab = document.getElementById('trash-fab');
     if (trashFab) {
-        trashFab.style.display = (id === 'dashboard' || id === 'register') ? 'flex' : 'none';
+        trashFab.style.display = id === 'dashboard' ? 'flex' : 'none';
     }
 
     if (id === 'appointments' || id === 'assessment' || id === 'session-design' || id === 'treatment-plan') {
