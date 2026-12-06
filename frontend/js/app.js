@@ -1297,8 +1297,16 @@ function initAssessmentUI() {
         }
     };
     
-    // Initial state: Step 2 hidden
-    document.getElementById('as-step-2-container').style.display = 'none';
+    // Coming back to Assess with a patient still selected: keep their session and the
+    // "Fill the form / Voice notes" choice ready instead of locking the page until they reselect.
+    const step2 = document.getElementById('as-step-2-container');
+    if (document.getElementById('assessment-patient-id').value) {
+        step2.style.display = 'block';
+        // Manual form stays open as it was; voice notes wait for a tap rather than popping up by themselves.
+        if (currentAssessmentMode === 'audio') selectAssessmentMode(null); else applyAssessmentModeUI();
+    } else {
+        step2.style.display = 'none';
+    }
 }
 
 function resetAssessmentMode() {
