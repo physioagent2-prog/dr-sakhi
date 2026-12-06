@@ -2,7 +2,6 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.gms.google-services")
 }
 
 android {
@@ -15,6 +14,13 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "2.0.0"
+
+        // The Dr. Sakhi v1 backend. Override with the DRSAKHI_API_URL environment variable
+        // or a drsakhi.apiUrl Gradle property; defaults to the AWS test server.
+        val serverUrl = (System.getenv("DRSAKHI_API_URL")?.takeIf { it.isNotBlank() }
+            ?: (project.findProperty("drsakhi.apiUrl") as String?)
+            ?: "https://v6qir35r66hufrqd37psuno7vq0zxqqz.lambda-url.ap-southeast-2.on.aws").trimEnd('/')
+        buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
     }
 
     buildFeatures {
@@ -67,22 +73,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
-    // Firebase BOM + Auth (Email/Password) + Cloud Firestore + Coroutines Play Services
-    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
-    implementation("com.google.firebase:firebase-auth-ktx")
-    implementation("com.google.firebase:firebase-firestore-ktx")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
-
-    // Google Sign-In ("Continue with Google" mate)
-    implementation("com.google.android.gms:play-services-auth:21.3.0")
-
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
-    implementation("androidx.credentials:credentials:1.3.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
-    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
-
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")

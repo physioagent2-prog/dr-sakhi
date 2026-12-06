@@ -40,6 +40,10 @@ export function setUnauthorizedHandler(fn: () => void) {
 function errorMessage(body: unknown, status: number): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return detail;
+  // Sign-in errors come as {code, message} with a friendly message (backend/app/error_messages.py).
+  if (detail && typeof detail === "object" && typeof (detail as { message?: unknown }).message === "string") {
+    return (detail as { message: string }).message;
+  }
   if (Array.isArray(detail)) {
     // FastAPI validation errors: [{loc: [...], msg: "..."}]
     return detail

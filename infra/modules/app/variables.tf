@@ -64,3 +64,16 @@ variable "log_retention_days" {
   type    = number
   default = 14
 }
+
+variable "google_client_id" {
+  description = "Google OAuth client ID for 'Continue with Google' (free, from Google Cloud Console). Empty = off."
+  type        = string
+  default     = ""
+}
+
+variable "google_client_secret" {
+  description = "Google OAuth client secret. Keep it in terraform.tfvars, never in git."
+  type        = string
+  default     = ""
+  sensitive   = true
+}

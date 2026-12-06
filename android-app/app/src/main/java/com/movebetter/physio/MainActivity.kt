@@ -1,6 +1,9 @@
 package com.movebetter.physio
 
+import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.viewModels
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,11 +17,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -32,18 +35,44 @@ import com.movebetter.physio.ui.theme.Navy
 import com.movebetter.physio.ui.theme.SurfaceSoft
 
 class MainActivity : ComponentActivity() {
+    private val authViewModel: AuthViewModel by viewModels {
+        AuthVmFactory(ServiceLocator.repository(applicationContext))
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleAuthRedirect(intent)
+    }
+
+    /** Google sign-in finishes in the browser, which sends the user back here as movebetter://auth. */
+    private fun handleAuthRedirect(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme != "movebetter" || uri.host != "auth") return
+        authViewModel.finishGoogleSignIn(uri.getQueryParameter("token"), uri.getQueryParameter("error"))
+        intent.data = null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = true
 
-        val repository = ServiceLocator.repository(applicationContext)
+        handleAuthRedirect(intent)
         setContent {
             MoveBetterTheme {
-                val vm: AuthViewModel = viewModel(factory = AuthVmFactory(repository))
+                val vm = authViewModel
                 val state by vm.state.collectAsState()
                 val nav = rememberNavController()
+                val context = LocalContext.current
+
+                // Success messages (account created, link sent, welcome back) show as a toast.
+                LaunchedEffect(state.toast) {
+                    state.toast?.let {
+                        Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+                        vm.toastShown()
+                    }
+                }
 
                 LaunchedEffect(state.loading, state.authenticated) {
                     if (!state.loading) {
@@ -75,13 +104,16 @@ class MainActivity : ComponentActivity() {
                                 LoginScreen(
                                     state = state,
                                     onSignIn = { email, password -> vm.signInWithEmail(email, password) },
-                                    onSignUp = { name, phone, clinic, email, pass ->
-                                        vm.signUpWithEmail(name, phone, clinic, email, pass)
+                                    onSignUp = { name, phone, clinic, email, pass, confirm ->
+                                        vm.signUpWithEmail(name, phone, clinic, email, pass, confirm)
                                     },
                                     onGoogleSignInClick = { activity -> vm.signInWithGoogle(activity) },
                                     onGoogleSignInError = { err -> vm.setError(err) },
-                                    onResendVerification = { email, pass -> vm.resendVerification(email, pass) },
+                                    onResendVerification = { email -> vm.resendVerification(email) },
                                     onForgotPassword = { email -> vm.sendPasswordReset(email) },
+                                    onPhoneReset = vm::phoneResetTapped,
+                                    onShowScreen = vm::showScreen,
+                                    onEmailEdited = vm::emailEdited,
                                     onClear = { vm.clearMessages() }
                                 )
                             }

@@ -107,6 +107,26 @@ data "aws_iam_policy_document" "lambda" {
     ]
     resources = [aws_dynamodb_table.main.arn, "${aws_dynamodb_table.main.arn}/index/*"]
   }
+  # Cognito sign-in. ARNs are spelled out (not resource references) because the user pool
+  # uses this Lambda as its email trigger, and a reference would make a dependency loop.
+  statement {
+    sid       = "FindUserPool"
+    actions   = ["cognito-idp:ListUserPools"]
+    resources = ["*"]
+  }
+  statement {
+    sid = "UserPool"
+    actions = [
+      "cognito-idp:ListUserPoolClients", "cognito-idp:AdminCreateUser", "cognito-idp:AdminSetUserPassword",
+      "cognito-idp:AdminGetUser",
+    ]
+    resources = ["arn:aws:cognito-idp:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:userpool/*"]
+  }
+  statement {
+    sid       = "OwnUrl"
+    actions   = ["lambda:GetFunctionUrlConfig"]
+    resources = ["arn:aws:lambda:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:function:${local.name}-api"]
+  }
   statement {
     sid       = "Logs"
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
@@ -146,6 +166,11 @@ resource "aws_lambda_function" "api" {
       AI_ENABLED        = "false"
       SERVE_WEB         = "true"
       AUTO_CREATE_TABLE = "false"
+      # Sign-in through Cognito (see cognito.tf). The API looks up the pool, app client and its own URL by name.
+      AUTH_PROVIDER          = "cognito"
+      COGNITO_POOL_NAME      = local.name
+      COGNITO_DOMAIN         = local.auth_domain_url
+      GOOGLE_SIGN_IN_ENABLED = tostring(local.google_enabled)
     }
   }
 

@@ -47,6 +47,7 @@ def main() -> None:
 
     shutil.copytree(ROOT / "backend" / "app", PKG / "app", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(ROOT / "web" / "dist", PKG / "web" / "dist")
+    shutil.copytree(ROOT / "frontend", PKG / "frontend")  # Android app screens, served at /app/
     shutil.copy(ROOT / "VERSION", PKG / "VERSION")
 
     with zipfile.ZipFile(ZIP, "w", zipfile.ZIP_DEFLATED) as zf:

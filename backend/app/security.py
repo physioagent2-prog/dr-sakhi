@@ -40,14 +40,41 @@ def create_access_token(user: dict) -> str:
     return jwt.encode(payload, s.JWT_SECRET, algorithm=ALGORITHM)
 
 
+def create_purpose_token(purpose: str, email: str, minutes: int) -> str:
+    """Short-lived signed token for one job (verification polling, password reset link). Not a sign-in token."""
+    s = get_settings()
+    now = datetime.now(timezone.utc)
+    payload = {"purpose": purpose, "email": email.lower(), "iat": now, "exp": now + timedelta(minutes=minutes),
+               "iss": "drsakhi-" + purpose}
+    return jwt.encode(payload, s.JWT_SECRET, algorithm=ALGORITHM)
+
+
+class TokenExpired(Exception):
+    pass
+
+
+def read_purpose_token(token: str, purpose: str) -> str:
+    """Returns the email in the token. Raises TokenExpired, or ValueError when the token is not valid."""
+    try:
+        payload = jwt.decode(token, get_settings().JWT_SECRET, algorithms=[ALGORITHM], issuer="drsakhi-" + purpose)
+    except jwt.ExpiredSignatureError:
+        raise TokenExpired() from None
+    except jwt.PyJWTError:
+        raise ValueError("invalid token") from None
+    if payload.get("purpose") != purpose or not payload.get("email"):
+        raise ValueError("invalid token")
+    return payload["email"]
+
+
 def public_user(user: dict) -> dict:
-    return {k: user.get(k) for k in ("id", "email", "full_name", "phone", "role", "created_at")}
+    fields = ("id", "email", "full_name", "phone", "clinic_name", "role", "created_at")
+    return {k: user.get(k) if k != "clinic_name" else user.get(k) or "" for k in fields}
 
 
 def get_current_user(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> dict:
     unauthorized = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Not signed in or session expired",
+        detail={"code": "session_expired", "message": "Your session has expired. Please log in again."},
         headers={"WWW-Authenticate": "Bearer"},
     )
     if creds is None:

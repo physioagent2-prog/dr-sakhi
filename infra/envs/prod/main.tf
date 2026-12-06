@@ -40,6 +40,17 @@ variable "point_in_time_recovery" {
   default     = false
 }
 
+variable "google_client_id" {
+  type    = string
+  default = ""
+}
+
+variable "google_client_secret" {
+  type      = string
+  default   = ""
+  sensitive = true
+}
+
 module "app" {
   source                 = "../../modules/app"
   environment            = "prod"
@@ -80,4 +91,8 @@ output "url" {
 
 output "table_name" {
   value = module.app.table_name
+}
+
+output "google_redirect_uri" {
+  value = module.app.google_redirect_uri
 }

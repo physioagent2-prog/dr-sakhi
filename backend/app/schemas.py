@@ -3,7 +3,28 @@
 from datetime import date as Date
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+
+PASSWORD_RULES = (
+    "at least 8 characters, an uppercase letter, a lowercase letter, a number and a special character (@ # $ ! % * ? & …)"
+)
+
+
+def check_password_strength(v: str) -> str:
+    """Same rules as the Cognito password policy and the live checklist on the sign-up screen."""
+    if any(c.isspace() for c in v):
+        raise ValueError("Password cannot contain spaces.")
+    ok = (
+        len(v) >= 8
+        and any(c.isupper() for c in v)
+        and any(c.islower() for c in v)
+        and any(c.isdigit() for c in v)
+        and any(not c.isalnum() and not c.isspace() for c in v)
+    )
+    if not ok:
+        raise ValueError("Password needs " + PASSWORD_RULES)
+    return v
+
 
 AppointmentStatus = Literal["Pending", "Confirmed", "Completed", "Cancelled"]
 TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
@@ -16,13 +37,12 @@ class SignupRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     full_name: str = Field(min_length=1, max_length=120)
     phone: str = Field(default="", max_length=30)
+    clinic_name: str = Field(default="", max_length=200)
 
     @field_validator("password")
     @classmethod
     def _strong_enough(cls, v: str) -> str:
-        if not any(c.isdigit() for c in v) or not any(c.isalpha() for c in v):
-            raise ValueError("Password needs at least one letter and one number")
-        return v
+        return check_password_strength(v)
 
 
 class LoginRequest(BaseModel):
@@ -35,6 +55,7 @@ class User(BaseModel):
     email: EmailStr
     full_name: str
     phone: str = ""
+    clinic_name: str = ""
     role: str
     created_at: str
 
@@ -46,6 +67,52 @@ class TokenResponse(BaseModel):
     user: User
 
 
+class VerificationPending(BaseModel):
+    """Sign up worked, but the email must be verified first. A link was emailed.
+    Poll POST /api/auth/verification-status with `pending_token` to know when the link was clicked."""
+    next_step: Literal["verify-email"] = "verify-email"
+    email: EmailStr
+    message: str
+    pending_token: str
+
+
+class EmailRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=2000, description="The `t` value from the reset link")
+    code: str = Field(min_length=1, max_length=20)
+    new_password: str = Field(min_length=8, max_length=128)
+
+    _strong = field_validator("new_password")(classmethod(lambda cls, v: check_password_strength(v)))
+
+
+class ResetLinkCheck(BaseModel):
+    token: str = Field(min_length=10, max_length=2000)
+
+
+class ResetLinkInfo(BaseModel):
+    email_hint: str
+
+
+class PendingToken(BaseModel):
+    pending_token: str = Field(min_length=10, max_length=2000)
+
+
+class VerificationStatus(BaseModel):
+    verified: bool
+
+
+class EmailCheck(BaseModel):
+    ok: bool
+    message: str = ""
+
+
+class MessageResponse(BaseModel):
+    message: str
+
+
 class UpdateProfileRequest(BaseModel):
     full_name: Optional[str] = Field(default=None, min_length=1, max_length=120)
     phone: Optional[str] = Field(default=None, max_length=30)
@@ -54,6 +121,8 @@ class UpdateProfileRequest(BaseModel):
 class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str = Field(min_length=8, max_length=128)
+
+    _strong = field_validator("new_password")(classmethod(lambda cls, v: check_password_strength(v)))
 
 
 # ---------- patients ----------
@@ -67,6 +136,7 @@ class PatientIn(BaseModel):
     address: str = Field(default="", max_length=300)
     occupation: str = Field(default="", max_length=120)
     medical_history: str = Field(default="", max_length=5000)
+    extra: Optional[dict] = Field(default=None, description="Free-form data kept for the client, e.g. the Android app's clinical snapshot")
 
 
 class PatientUpdate(BaseModel):
@@ -78,6 +148,7 @@ class PatientUpdate(BaseModel):
     address: Optional[str] = Field(default=None, max_length=300)
     occupation: Optional[str] = Field(default=None, max_length=120)
     medical_history: Optional[str] = Field(default=None, max_length=5000)
+    extra: Optional[dict] = None
 
 
 class Patient(PatientIn):
@@ -92,12 +163,21 @@ class Patient(PatientIn):
 
 class AppointmentIn(BaseModel):
     patient_id: str
-    date: Date
-    time: str = Field(pattern=TIME_PATTERN, description="24h time, HH:MM")
+    date: Optional[Date] = Field(default=None, description="Leave out, with time, for a request not scheduled yet")
+    time: Optional[str] = Field(default=None, pattern=TIME_PATTERN, description="24h time, HH:MM")
     session_type: str = Field(default="Initial Assessment", max_length=80)
     session_number: int = Field(default=1, ge=1, le=999)
     status: Literal["Pending", "Confirmed"] = "Pending"
     notes: str = Field(default="", max_length=2000)
+    extra: Optional[dict] = None
+
+    @model_validator(mode="after")
+    def _schedule_rules(self):
+        if (self.date is None) != (self.time is None):
+            raise ValueError("Give both date and time, or neither")
+        if self.date is None and self.status == "Confirmed":
+            raise ValueError("A confirmed appointment needs a date and time")
+        return self
 
 
 class AppointmentUpdate(BaseModel):
@@ -107,6 +187,7 @@ class AppointmentUpdate(BaseModel):
     session_number: Optional[int] = Field(default=None, ge=1, le=999)
     status: Optional[AppointmentStatus] = None
     notes: Optional[str] = Field(default=None, max_length=2000)
+    extra: Optional[dict] = None
 
 
 class Appointment(BaseModel):
@@ -114,8 +195,8 @@ class Appointment(BaseModel):
     id: str
     patient_id: str
     patient_name: str
-    date: str
-    time: str
+    date: str = Field(default="", description="Empty for a request not scheduled yet")
+    time: str = ""
     session_type: str
     session_number: int
     status: AppointmentStatus
@@ -123,6 +204,7 @@ class Appointment(BaseModel):
     created_at: str
     updated_at: str
     cancelled_at: Optional[str] = None
+    extra: Optional[dict] = None
 
 
 class PatientProfile(BaseModel):
@@ -156,6 +238,7 @@ class SessionPlanIn(BaseModel):
     modalities: List[str] = []
     therapist_notes: str = Field(default="", max_length=5000)
     status: Literal["Active", "Completed", "Draft"] = "Active"
+    extra: Optional[dict] = None
 
 
 class TreatmentPlanIn(BaseModel):
@@ -164,6 +247,7 @@ class TreatmentPlanIn(BaseModel):
     content: str = Field(default="", max_length=20000)
     exercises: List[dict] = []
     status: Literal["Active", "Completed", "Draft"] = "Active"
+    extra: Optional[dict] = None
 
 
 class ClinicalRecord(BaseModel):
@@ -172,6 +256,30 @@ class ClinicalRecord(BaseModel):
     patient_id: str
     session_number: int
     created_at: str
+    updated_at: str
+
+
+# ---------- clinic profile ----------
+
+class ClinicProfileIn(BaseModel):
+    clinic_name: str = Field(default="", max_length=200)
+    qualification: str = Field(default="", max_length=200)
+    reg_number: str = Field(default="", max_length=100)
+    address: str = Field(default="", max_length=500)
+    working_days: List[str] = []
+    morning_timing: str = Field(default="", max_length=60)
+    evening_timing: str = Field(default="", max_length=60)
+    session_duration_mins: int = Field(default=0, ge=0, le=600)
+    home_visit_available: bool = False
+    machines: List[str] = []
+    instruments: List[str] = []
+    consumables_medicines: List[str] = []
+    specializations: List[str] = []
+
+
+class ClinicProfile(ClinicProfileIn):
+    model_config = ConfigDict(extra="ignore")
+    uid: str
     updated_at: str
 
 

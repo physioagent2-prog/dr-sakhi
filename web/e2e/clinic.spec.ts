@@ -26,7 +26,7 @@ test("shows an error for a wrong password", async ({ page }) => {
   await page.getByLabel("Email").fill("demo@example.com");
   await page.getByLabel("Password").fill("wrongpass1");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Wrong email or password");
+  await expect(page.getByRole("alert")).toHaveText("Incorrect email or password. Please try again.");
 });
 
 test("dashboard shows seeded schedule", async ({ page }) => {

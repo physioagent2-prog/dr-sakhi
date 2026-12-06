@@ -9,7 +9,7 @@ def test_signup_login_me(client, auth):
     assert me["email"] == "therapist@example.com"
     assert "password_hash" not in me
 
-    r = client.post("/api/auth/login", json={"email": "THERAPIST@example.com", "password": "Secret123"})
+    r = client.post("/api/auth/login", json={"email": "THERAPIST@example.com", "password": "Secret@123"})
     assert r.status_code == 200
     assert r.json()["access_token"]
 
@@ -22,7 +22,7 @@ def test_wrong_password(client, auth):
 def test_duplicate_signup(client, auth):
     r = client.post(
         "/api/auth/signup",
-        json={"email": "therapist@example.com", "password": "Secret123", "full_name": "Again"},
+        json={"email": "therapist@example.com", "password": "Secret@123", "full_name": "Again"},
     )
     assert r.status_code == 409
 
@@ -39,10 +39,10 @@ def test_protected_routes_need_token(client):
 
 def test_change_password(client, auth):
     r = client.post(
-        "/api/auth/change-password", headers=auth, json={"current_password": "Secret123", "new_password": "Newpass456"}
+        "/api/auth/change-password", headers=auth, json={"current_password": "Secret@123", "new_password": "Newpass@456"}
     )
     assert r.status_code == 204
-    assert client.post("/api/auth/login", json={"email": "therapist@example.com", "password": "Newpass456"}).status_code == 200
+    assert client.post("/api/auth/login", json={"email": "therapist@example.com", "password": "Newpass@456"}).status_code == 200
 
 
 def test_update_profile(client, auth):

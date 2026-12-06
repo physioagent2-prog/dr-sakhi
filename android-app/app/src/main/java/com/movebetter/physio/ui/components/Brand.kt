@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -22,7 +23,7 @@ import com.movebetter.physio.ui.theme.*
 }
 @Composable fun GradientButton(text: String, loading: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     androidx.compose.material3.Button(onClick = onClick, enabled = enabled && !loading, modifier = modifier.height(56.dp), shape = RoundedCornerShape(16.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MidBlue, disabledContainerColor = MidBlue.copy(alpha = .5f)), contentPadding = PaddingValues(0.dp)) {
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Navy, MidBlue, Cyan)), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().alpha(if (enabled && !loading) 1f else if (loading) .9f else .45f).background(Brush.horizontalGradient(listOf(Navy, MidBlue, Cyan)), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
             if (loading) androidx.compose.material3.CircularProgressIndicator(color = White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp)) else Text(text, color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
     }

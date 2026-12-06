@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from . import db
 from .config import ROOT_DIR, get_settings
 from .routes import ai as ai_routes
-from .routes import appointments, auth, clinical, dashboard, patients
+from .routes import appointments, auth, clinic, clinical, dashboard, patients
 from .schemas import Health
 from .services import ai
 
@@ -60,11 +60,27 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
 
+    @app.middleware("http")
+    async def security_headers(request, call_next):
+        response = await call_next(request)
+        h = response.headers
+        h.setdefault("X-Content-Type-Options", "nosniff")
+        h.setdefault("X-Frame-Options", "DENY")
+        # Reset and verify links carry one-time codes in the address: never send them on to other sites.
+        h.setdefault("Referrer-Policy", "no-referrer")
+        h.setdefault("Permissions-Policy", "camera=(), geolocation=(), microphone=(self)")
+        if s.APP_ENV != "local":
+            h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        if request.url.path.startswith("/api/auth"):
+            h["Cache-Control"] = "no-store"
+        return response
+
     app.include_router(auth.router, prefix="/api/auth", tags=["Auth"])
     app.include_router(patients.router, prefix="/api/patients", tags=["Patients"])
     app.include_router(clinical.router, prefix="/api/patients", tags=["Clinical records"])
     app.include_router(appointments.router, prefix="/api/appointments", tags=["Appointments"])
     app.include_router(dashboard.router, prefix="/api/dashboard", tags=["Dashboard"])
+    app.include_router(clinic.router, prefix="/api/clinic", tags=["Clinic profile"])
     app.include_router(ai_routes.router, prefix="/api/ai", tags=["AI assistant"])
 
     @app.get("/api/health", response_model=Health, tags=["System"])
@@ -77,6 +93,17 @@ def create_app() -> FastAPI:
             "database": "connected" if error is None else "unreachable",
             "ai_enabled": ai.is_enabled(),
         }
+
+    # The Android app's screens (the original mobile web app in frontend/), shown in its WebView.
+    mobile_dir = ROOT_DIR / "frontend"
+    if (mobile_dir / "index.html").exists():
+        # The Lambda function URL can drop the trailing slash of /app/, so answer both spellings here.
+        @app.get("/app", include_in_schema=False)
+        @app.get("/app/", include_in_schema=False)
+        def mobile_index():
+            return FileResponse(mobile_dir / "index.html")
+
+        app.mount("/app", StaticFiles(directory=mobile_dir, html=True), name="mobile-app")
 
     # Serve the built React app (npm run build in web/) so one port serves everything,
     # which is also what the Android app's WebView loads.

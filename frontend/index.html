@@ -41,7 +41,7 @@
                     <div class="auth-brand-feat"><div class="auth-feat-dot">🗓</div><span>Smart appointment scheduling with conflict detection</span></div>
                     <div class="auth-brand-feat"><div class="auth-feat-dot">📋</div><span>Complete patient registration and assessment records</span></div>
                     <div class="auth-brand-feat"><div class="auth-feat-dot">🤖</div><span>AI-assisted clinical documentation and treatment plans</span></div>
-                    <div class="auth-brand-feat"><div class="auth-feat-dot">🔒</div><span>Secure, HIPAA-aware data storage with Supabase</span></div>
+                    <div class="auth-brand-feat"><div class="auth-feat-dot">🔒</div><span>Secure, HIPAA-aware data storage on AWS</span></div>
                 </div>
             </div>
             <div class="auth-brand-footer">© 2026 DoctorSakhi · Smart Healthcare Platform</div>
@@ -62,6 +62,10 @@
                     <h1 class="auth-heading">Welcome back</h1>
                     <p class="auth-subtext">Sign in to your clinic account to continue.</p>
                     <div id="login-alert" class="auth-alert" role="alert"></div>
+                    <div id="login-resend-row" class="auth-resend-wrap" style="display:none; margin:-4px 0 12px;">
+                        <button id="login-resend-btn" class="auth-resend-btn" type="button">Resend link</button>
+                        <span id="login-resend-label"></span>
+                    </div>
                     <form id="login-form" class="auth-form" novalidate autocomplete="on">
                         <div class="auth-field">
                             <label class="auth-label" for="login-email">Email address<span class="auth-req">*</span></label>
@@ -182,11 +186,12 @@
                                 </div>
                                 <div id="signup-strength-label" class="auth-strength-label"></div>
                                 <div class="auth-checklist">
-                                    <div id="ck-length"  class="auth-check-item fail"><span class="ck">○</span> 8+ characters</div>
-                                    <div id="ck-upper"   class="auth-check-item fail"><span class="ck">○</span> Uppercase</div>
-                                    <div id="ck-lower"   class="auth-check-item fail"><span class="ck">○</span> Lowercase</div>
-                                    <div id="ck-number"  class="auth-check-item fail"><span class="ck">○</span> Number</div>
-                                    <div id="ck-special" class="auth-check-item fail"><span class="ck">○</span> Special char</div>
+                                    <div id="ck-length"  class="auth-check-item fail"><span class="ck">✗</span> At least 8 characters</div>
+                                    <div id="ck-upper"   class="auth-check-item fail"><span class="ck">✗</span> One uppercase letter (A–Z)</div>
+                                    <div id="ck-lower"   class="auth-check-item fail"><span class="ck">✗</span> One lowercase letter (a–z)</div>
+                                    <div id="ck-number"  class="auth-check-item fail"><span class="ck">✗</span> One number (0–9)</div>
+                                    <div id="ck-special" class="auth-check-item fail"><span class="ck">✗</span> One special character (@ # $ ! % * ? &amp;)</div>
+                                    <div id="ck-match"   class="auth-check-item fail"><span class="ck">✗</span> Passwords match</div>
                                 </div>
                             </div>
                         </div>
@@ -227,9 +232,27 @@
                 <!-- ======== VIEW: FORGOT PASSWORD ======== -->
                 <div id="view-forgot-password" class="auth-view">
                     <h1 class="auth-heading">Forgot your password?</h1>
-                    <p class="auth-subtext">Enter your registered email and we'll send a password reset link.</p>
+                    <p class="auth-subtext" id="forgot-subtext">Choose how you'd like to reset your password.</p>
+                    <div id="forgot-options" class="auth-options">
+                        <button type="button" id="forgot-opt-email" class="auth-option">
+                            <span class="auth-option-ic">📧</span>
+                            <span class="auth-option-txt"><b>Email</b><small>Get a reset link in your inbox</small></span>
+                            <span class="auth-option-go">›</span>
+                        </button>
+                        <button type="button" id="forgot-opt-phone" class="auth-option is-soon" aria-disabled="true">
+                            <span class="auth-option-ic">📱</span>
+                            <span class="auth-option-txt"><b>Phone</b><small>Get a code by SMS</small></span>
+                            <span class="auth-option-soon">🔒 Coming soon</span>
+                        </button>
+                    </div>
                     <div id="forgot-alert" class="auth-alert" role="alert"></div>
-                    <form id="forgot-form" class="auth-form" novalidate>
+                    <div id="forgot-sent" class="auth-wait" style="display:none;">
+                        <div class="auth-success-icon">📬</div>
+                        <h2 class="auth-wait-title">Check your email</h2>
+                        <p class="auth-subtext" style="text-align:center;" id="forgot-sent-text">If an account exists for this email, we've sent a reset link.</p>
+                        <p class="auth-subtext" style="text-align:center;font-size:12px;">Sent to <strong id="forgot-sent-email"></strong>. The link works for 1 hour.</p>
+                    </div>
+                    <form id="forgot-form" class="auth-form" novalidate style="display:none;">
                         <div class="auth-field">
                             <label class="auth-label" for="forgot-email">Email address<span class="auth-req">*</span></label>
                             <input id="forgot-email" class="auth-input" type="email" name="email"
@@ -241,8 +264,8 @@
                             <span class="auth-btn-label">Send reset link</span>
                         </button>
                     </form>
-                    <div class="auth-resend-wrap">
-                        <button id="forgot-resend-btn" class="auth-resend-btn" disabled>Resend</button>
+                    <div class="auth-resend-wrap" id="forgot-resend-wrap" style="display:none;">
+                        <button id="forgot-resend-btn" class="auth-resend-btn" type="button" disabled>Resend</button>
                         <span id="forgot-resend-label"></span>
                     </div>
                     <div class="auth-footer-row" style="margin-top:16px;">
@@ -253,7 +276,7 @@
                 <!-- ======== VIEW: RESET PASSWORD ======== -->
                 <div id="view-reset-password" class="auth-view">
                     <h1 class="auth-heading">Create a new password</h1>
-                    <p class="auth-subtext">Your new password must meet the security requirements below.</p>
+                    <p class="auth-subtext">Choose a new password for <strong id="reset-email-hint"></strong>. It must meet all the rules below.</p>
                     <div id="reset-alert" class="auth-alert" role="alert"></div>
                     <form id="reset-form" class="auth-form" novalidate>
                         <div class="auth-field">
@@ -266,9 +289,14 @@
                                 </button>
                             </div>
                             <span id="reset-pw-msg" class="auth-field-msg"></span>
-                            <div id="signup-strength-wrap-reset" class="auth-strength-wrap">
-                                <div class="auth-strength-bar">
-                                    <div id="signup-strength-fill" class="auth-strength-fill"></div>
+                            <div id="reset-rules" class="auth-strength-wrap show">
+                                <div class="auth-checklist">
+                                    <div id="reset-ck-length"  class="auth-check-item fail"><span class="ck">✗</span> At least 8 characters</div>
+                                    <div id="reset-ck-upper"   class="auth-check-item fail"><span class="ck">✗</span> One uppercase letter (A–Z)</div>
+                                    <div id="reset-ck-lower"   class="auth-check-item fail"><span class="ck">✗</span> One lowercase letter (a–z)</div>
+                                    <div id="reset-ck-number"  class="auth-check-item fail"><span class="ck">✗</span> One number (0–9)</div>
+                                    <div id="reset-ck-special" class="auth-check-item fail"><span class="ck">✗</span> One special character (@ # $ ! % * ? &amp;)</div>
+                                    <div id="reset-ck-match"   class="auth-check-item fail"><span class="ck">✗</span> Passwords match</div>
                                 </div>
                             </div>
                         </div>
@@ -293,13 +321,18 @@
                 <!-- ======== VIEW: EMAIL VERIFICATION NOTICE ======== -->
                 <!-- ======== VIEW: EMAIL VERIFICATION NOTICE ======== -->
                 <div id="view-verify-email" class="auth-view">
-                    <div class="auth-success-icon">📧</div>
-                    <h1 class="auth-heading" style="text-align:center;">Verify your email</h1>
-                    <p class="auth-subtext" style="text-align:center;">
-                        We sent a verification link to<br>
+                    <div class="auth-wait-icon" id="verify-wait-icon" aria-hidden="true"><span class="auth-wait-spinner"></span></div>
+                    <h1 class="auth-heading" style="text-align:center;" id="verify-wait-title">Waiting for you to verify your email…</h1>
+                    <p class="auth-subtext" style="text-align:center;" id="verify-wait-text">
+                        Check your inbox and click the verify link we sent to<br>
                         <strong id="verify-email-addr" style="color:#0f172a;"></strong>.<br>
-                        Click the link in your email inbox, then click the button below to continue.
+                        This page continues by itself once your email is verified.
                     </p>
+                    <div class="auth-field" style="margin-top:4px;">
+                        <label class="auth-label" for="verify-email-field">Email address</label>
+                        <input id="verify-email-field" class="auth-input is-invalid" type="email" readonly tabindex="-1">
+                        <span id="verify-email-field-msg" class="auth-field-msg error show">Email not verified</span>
+                    </div>
                     <div id="verify-email-alert" class="auth-alert" role="alert"></div>
                     <button id="verify-email-submit-btn" type="button" class="auth-btn" style="margin-top:16px;">
                         <span class="auth-btn-spinner" aria-hidden="true"></span>
@@ -312,6 +345,38 @@
                     <div style="margin-top:20px;">
                         <button id="goto-login-from-verify" class="auth-btn-ghost" type="button">← Back to sign in</button>
                     </div>
+                </div>
+
+                <!-- ======== VIEW: EMAIL VERIFIED (opened from the email link) ======== -->
+                <div id="view-email-verified" class="auth-view">
+                    <div class="auth-wait-icon done" aria-hidden="true">🎉</div>
+                    <h1 class="auth-heading" style="text-align:center;" id="verified-title">You're all set!</h1>
+                    <p class="auth-subtext" style="text-align:center;" id="verified-text">Your email is verified. You can return to the app.</p>
+                    <button id="verified-continue-btn" type="button" class="auth-btn" style="margin-top:8px;">
+                        <span class="auth-btn-spinner" aria-hidden="true"></span>
+                        <span class="auth-btn-label">Go to sign in</span>
+                    </button>
+                </div>
+
+                <!-- ======== VIEW: LINK PROBLEM (expired or invalid link) ======== -->
+                <div id="view-link-expired" class="auth-view">
+                    <div class="auth-wait-icon error" aria-hidden="true">⏰</div>
+                    <h1 class="auth-heading" style="text-align:center;" id="link-expired-title">This link has expired</h1>
+                    <p class="auth-subtext" style="text-align:center;" id="link-expired-text">For your security, links only work for a limited time. Request a new one and use it within 1 hour.</p>
+                    <button id="link-expired-btn" type="button" class="auth-btn" style="margin-top:8px;">
+                        <span class="auth-btn-spinner" aria-hidden="true"></span>
+                        <span class="auth-btn-label">Request a new link</span>
+                    </button>
+                    <div style="margin-top:14px;">
+                        <button id="goto-login-from-expired" class="auth-btn-ghost" type="button">← Back to sign in</button>
+                    </div>
+                </div>
+
+                <!-- ======== VIEW: PASSWORD UPDATED ======== -->
+                <div id="view-password-updated" class="auth-view">
+                    <div class="auth-wait-icon done" aria-hidden="true">✓</div>
+                    <h1 class="auth-heading" style="text-align:center;">Password updated successfully 🎉</h1>
+                    <p class="auth-subtext" style="text-align:center;">Please log in. Taking you to sign in…</p>
                 </div>
 
                 <!-- ======== VIEW: PHONE VERIFICATION (OTP) ======== -->
@@ -1351,14 +1416,11 @@
         var AUTH_USER_KEY  = 'mb_user';
     </script>
 
-    <!-- Firebase SDKs (App, Auth, Firestore) -->
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-
     <!-- Auth module must load before app.js -->
-    <script src="js/auth.js?v=6"></script>
-    <script src="js/api.js?v=1001"></script>
+    <div id="auth-toast" class="auth-toast" role="status" aria-live="polite"></div>
+    <script src="js/errorMessages.js?v=1"></script>
+    <script src="js/auth.js?v=7"></script>
+    <script src="js/api.js?v=1002"></script>
     <script src="js/app.js?v=999"></script>
     <script src="js/scheduler-fix.js?v=999"></script>
     <script src="js/android.js?v=1001"></script>

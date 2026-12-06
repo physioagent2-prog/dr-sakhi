@@ -17,3 +17,19 @@ def test_prod_rejects_in_memory_db():
 def test_cors_from_comma_list():
     s = Settings(CORS_ORIGINS="https://a.com, https://b.com", _env_file=None)
     assert s.CORS_ORIGINS == ["https://a.com", "https://b.com"]
+
+
+
+def test_mobile_app_served_at_app(client):
+    for path in ("/app", "/app/", "/app/index.html"):
+        r = client.get(path, follow_redirects=False)
+        assert r.status_code == 200, path
+        assert "DoctorSakhi" in r.text
+    assert client.get("/app/js/api.js").status_code == 200
+
+
+def test_security_headers(client):
+    r = client.get("/app/")
+    assert r.headers["Referrer-Policy"] == "no-referrer"
+    assert r.headers["X-Frame-Options"] == "DENY"
+    assert client.post("/api/auth/login", json={"email": "a@example.com", "password": "x"}).headers["Cache-Control"] == "no-store"
