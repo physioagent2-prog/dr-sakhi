@@ -102,3 +102,31 @@ variable "session_max_days" {
   type        = number
   default     = 30
 }
+
+variable "ai_enabled" {
+  description = "AI treatment planning with Claude on Amazon Bedrock (billed per request, capped by ai_monthly_budget_usd)"
+  type        = bool
+  default     = false
+}
+
+variable "ai_model" {
+  description = "Bedrock model or inference profile id. au. = Australia-only routing."
+  type        = string
+  default     = "au.anthropic.claude-haiku-5-5"
+}
+
+variable "ai_monthly_budget_usd" {
+  description = "Hard cap enforced by the app: AI calls stop for the month once the estimated spend reaches it"
+  type        = number
+  default     = 1.5
+}
+
+variable "ai_daily_generations_per_clinic" {
+  type    = number
+  default = 15
+}
+
+variable "ai_daily_chats_per_clinic" {
+  type    = number
+  default = 60
+}

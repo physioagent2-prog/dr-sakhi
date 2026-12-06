@@ -1,0 +1,306 @@
+"""Deterministic agents: they read only the caller's own clinic (ClinicRepo) and never call a model.
+
+* Patient Context Agent  - registration, history, assessments, goals, earlier plans
+* Clinic Resource Agent  - services, equipment, facilities, staff, session length
+* Clinical Safety Agent  - red flags, missing and conflicting information (before), plan checks (after)
+* Session Progress Agent - what earlier sessions planned, what was done and how the patient responded
+
+`for_ai()` builds the minimum, de-identified context sent to the model: no name, phone, email,
+address or date of birth (age only), no clinic contact details.
+"""
+
+import re
+from datetime import date
+from typing import Dict, List, Optional, Tuple
+
+DEFAULT_SESSION_MINUTES = 45
+
+# Words that, in the complaint, symptoms or history, need a clinician's review before exercise is planned.
+RED_FLAGS: List[Tuple[str, str]] = [
+    (r"saddle\s*(an(a)?esthesia|numb)", "Saddle anaesthesia (possible cauda equina)"),
+    (r"cauda\s*equina", "Possible cauda equina syndrome"),
+    (r"(bladder|bowel)\s*(dysfunction|incontinence|retention|control)|incontinen", "New bladder or bowel dysfunction"),
+    (r"unexplained\s*weight\s*loss", "Unexplained weight loss"),
+    (r"night\s*pain|pain\s*at\s*night|night\s*sweats", "Night pain or night sweats"),
+    (r"\bfever\b|\bfebrile\b", "Fever"),
+    (r"chest\s*pain", "Chest pain"),
+    (r"short(ness)?\s*of\s*breath|breathless", "Shortness of breath"),
+    (r"\bcancer\b|malignan|tumou?r|metasta", "History of cancer or suspected malignancy"),
+    (r"progressive\s*(weakness|numbness|neuro)", "Progressive neurological deficit"),
+    (r"\bdvt\b|deep\s*vein|calf\s*swelling", "Possible deep vein thrombosis"),
+    (r"recent\s*(fracture|trauma|fall)|suspected\s*fracture", "Recent trauma or suspected fracture"),
+    (r"bilateral\s*(numbness|tingling|weakness)", "Bilateral neurological symptoms"),
+]
+
+HOME_ITEMS = {"none", "bodyweight", "body weight", "no equipment", "chair", "wall", "towel", "pillow", "bed",
+              "stairs", "step at home", "table", "kitchen counter", "water bottle", "floor", "sofa", "door frame"}
+UNIVERSAL_CLINIC = {"none", "bodyweight", "body weight", "no equipment", "chair", "wall", "towel", "pillow",
+                    "floor", "table"}
+
+
+def _age(dob: Optional[str]) -> Optional[int]:
+    if not dob:
+        return None
+    try:
+        d = date.fromisoformat(str(dob)[:10])
+    except ValueError:
+        return None
+    t = date.today()
+    return t.year - d.year - ((t.month, t.day) < (d.month, d.day))
+
+
+def _done(a: dict) -> bool:
+    return (a.get("status") or "completed") == "completed"
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9 ]+", " ", (s or "").lower()).strip()
+
+
+# ----------------------------------------------------------------------------- Clinic Resource Agent
+
+def clinic_resources(repo) -> dict:
+    p = repo.get_clinic_profile() or {}
+    services = list((p.get("services") or {}).get("selected") or []) + list((p.get("services") or {}).get("custom") or [])
+    equipment = [{"name": e.get("name", ""), "quantity": e.get("quantity", 1), "category": e.get("category", "")}
+                 for e in (p.get("equipment") or []) if e.get("name") and int(e.get("quantity") or 0) > 0]
+    infra = p.get("infrastructure") or {}
+    cap = p.get("capacity") or {}
+    staff = p.get("staff_counts") or {}
+    clinic = p.get("clinic") or {}
+    minutes = int(cap.get("session_duration_mins") or 0)
+    return {
+        "configured": bool(p) and p.get("status") == "completed",
+        "name": clinic.get("name") or "",
+        "contact": {k: clinic.get(k, "") for k in ("address", "city", "state", "pincode", "phone", "email", "website")},
+        "services": services,
+        "equipment": equipment,
+        "facilities": list(infra.get("amenities") or []) + list(infra.get("custom_amenities") or []),
+        "treatment_rooms": int(infra.get("treatment_rooms") or 0),
+        "staff_counts": {k: int(v or 0) for k, v in staff.items()},
+        "session_minutes": minutes or DEFAULT_SESSION_MINUTES,
+        "session_minutes_from_profile": bool(minutes),
+        "concurrent_patients": int(cap.get("concurrent_patients") or 0),
+        "home_visit": bool((p.get("home_visit") or {}).get("available")),
+        "credentials": {"owner_qualification": (p.get("credentials") or {}).get("owner_qualification", ""),
+                        "registration_number": (p.get("credentials") or {}).get("registration_number", "")},
+    }
+
+
+def equipment_available(name: str, resources: dict, setting: str = "clinic") -> bool:
+    n = _norm(name)
+    if not n:
+        return True
+    allowed = HOME_ITEMS if setting == "home" else UNIVERSAL_CLINIC
+    if n in allowed or any(n == _norm(a) for a in allowed):
+        return True
+    if setting == "home":
+        # Home exercises may only use household items; anything else must be clinic equipment the patient
+        # would not have, so flag it unless the clinic lists it (it may lend or sell it).
+        pass
+    for e in resources["equipment"]:
+        en = _norm(e["name"])
+        if not en:
+            continue
+        if n == en or n in en or en in n:
+            return True
+        # token overlap for plurals and word order ("resistance band" vs "Resistance bands (set)")
+        nt = {t.rstrip("s") for t in n.split() if len(t) > 2}
+        et = {t.rstrip("s") for t in en.split() if len(t) > 2}
+        if nt and nt <= et:
+            return True
+    return False
+
+
+# ----------------------------------------------------------------------------- Patient Context Agent
+
+def patient_context(repo, patient_id: str, assessment_session: Optional[int] = None) -> dict:
+    patient = repo.get_patient(patient_id) or {}
+    assessments = sorted(repo.list_clinical("assessment", patient_id), key=lambda a: a["session_number"])
+    goals = sorted(repo.list_clinical("session_plan", patient_id), key=lambda a: a["session_number"])
+    chosen = None
+    if assessment_session is not None:
+        chosen = next((a for a in assessments if a["session_number"] == assessment_session), None)
+    else:
+        done = [a for a in assessments if _done(a)]
+        chosen = done[-1] if done else None
+    extra = patient.get("extra") or {}
+    return {
+        "patient": {
+            "id": patient.get("id"),
+            "full_name": patient.get("full_name", ""),
+            "age": _age(patient.get("date_of_birth")),
+            "date_of_birth": patient.get("date_of_birth"),
+            "gender": patient.get("gender", ""),
+            "phone": patient.get("phone", ""),
+            "occupation": patient.get("occupation", ""),
+            "medical_history": patient.get("medical_history", ""),
+            "medications": extra.get("medications", "") if isinstance(extra, dict) else "",
+            "registered_at": patient.get("created_at", ""),
+        },
+        "assessment": chosen,
+        "other_assessments": [a for a in assessments if chosen is None or a["session_number"] != chosen["session_number"]],
+        "goals": goals[-1] if goals else None,
+        "assessment_sessions": [{"session_number": a["session_number"], "status": a.get("status") or "completed",
+                                 "date": (a.get("updated_at") or "")[:10]} for a in assessments],
+    }
+
+
+def _assessment_extra(a: dict) -> dict:
+    ex = a.get("extra") or {}
+    return ex if isinstance(ex, dict) else {}
+
+
+def flags(ctx: dict, resources: dict) -> dict:
+    """Clinical Safety Agent, before planning: red flags, missing and conflicting information."""
+    p, a = ctx["patient"], ctx["assessment"] or {}
+    text = " ".join(str(x) for x in [p.get("medical_history"), a.get("chief_complaint"), a.get("symptoms"),
+                                     a.get("special_tests"), a.get("transcript"), a.get("onset")] if x).lower()
+    red = sorted({label for pat, label in RED_FLAGS if re.search(pat, text)})
+    missing, conflicts = [], []
+
+    def need(ok, label):
+        if not ok:
+            missing.append(label)
+
+    need(bool(a), "No completed assessment for this plan")
+    need(p.get("age") is not None, "Date of birth (age)")
+    need(bool(p.get("medical_history")), "Medical history")
+    need(bool(p.get("medications")) or "medication" in text, "Current medications")
+    if a:
+        need(bool(a.get("chief_complaint")), "Chief complaint")
+        need(bool(a.get("range_of_motion")), "Range of motion findings")
+        need(bool(a.get("functional_limitations")), "Functional limitations")
+        need(bool(a.get("special_tests")), "Special tests")
+        need(bool(a.get("onset")), "Onset / duration of symptoms")
+    g = ctx.get("goals") or {}
+    need(bool(g.get("short_term_goals") or g.get("long_term_goals") or _assessment_extra(a).get("goals")),
+         "Patient goals and expected outcomes")
+    if not resources["configured"]:
+        missing.append("Clinic profile not completed (equipment and services may be incomplete)")
+    if not resources["equipment"]:
+        missing.append("Clinic equipment list is empty: only body-weight and household-item exercises can be planned")
+    if not resources["session_minutes_from_profile"]:
+        missing.append(f"Clinic session length not set: {DEFAULT_SESSION_MINUTES} minutes assumed")
+
+    if a:
+        pain = a.get("pain_score")
+        complaint = f"{a.get('chief_complaint', '')} {a.get('symptoms', '')}".lower()
+        if pain == 0 and re.search(r"severe|unbearable|intense|excruciating", complaint):
+            conflicts.append("Pain score is 0/10 but the complaint describes severe pain")
+        if isinstance(pain, int) and pain >= 8 and re.search(r"\bmild\b|slight", complaint):
+            conflicts.append(f"Pain score is {pain}/10 but the complaint describes mild pain")
+        if a.get("status") == "draft":
+            conflicts.append("The assessment is still a draft (not marked completed)")
+    unverified = []
+    if a and a.get("entry_mode") == "voice":
+        unverified.append("Assessment was filled from a voice recording: check the transcribed values")
+    return {"red_flags": red, "missing": missing, "conflicts": conflicts, "unverified": unverified,
+            "high_pain": bool(a) and int(a.get("pain_score") or 0) >= 8}
+
+
+# ----------------------------------------------------------------------------- Session Progress Agent
+
+def progress_digest(sessions: List[dict], upto: int) -> dict:
+    """Deterministic summary of sessions before `upto`, and a baseline recommendation.
+    It never assumes progress: no documented outcome -> reassess/record first."""
+    prev = [s for s in sorted(sessions, key=lambda s: s["number"]) if s["number"] < upto]
+    rows, decision, reasons = [], "continue", []
+    for s in prev:
+        c, pr = s.get("content") or {}, s.get("progress") or {}
+        planned = [e.get("name") for e in c.get("exercises", []) if e.get("review") != "rejected"]
+        done_ids = set(pr.get("completed_exercise_ids") or [])
+        rows.append({
+            "session": s["number"],
+            "status": s.get("status"),
+            "objectives": c.get("objectives", []),
+            "planned_exercises": [
+                {"id": e.get("id"), "name": e.get("name"), "sets": e.get("sets"), "reps": e.get("reps"),
+                 "hold_or_duration": e.get("hold_or_duration"), "intensity": e.get("intensity"),
+                 "completed": e.get("id") in done_ids}
+                for e in c.get("exercises", []) if e.get("review") != "rejected"],
+            "planned_count": len(planned),
+            "attended": pr.get("attended", s.get("status") == "completed"),
+            "pain_before": pr.get("pain_before"), "pain_after": pr.get("pain_after"),
+            "objectives_met": pr.get("objectives_met", ""),
+            "patient_feedback": pr.get("patient_feedback", ""),
+            "findings": pr.get("findings", ""),
+            "improvements": pr.get("improvements", ""),
+            "modified": pr.get("modified", ""), "discontinued": pr.get("discontinued", ""),
+            "adverse_events": pr.get("adverse_events", ""),
+            "doctor_notes": c.get("clinical_notes", ""),
+        })
+    last = rows[-1] if rows else None
+    if last is None:
+        decision, reasons = "start", ["First session"]
+    elif last["status"] != "completed":
+        decision = "reassess"
+        reasons.append(f"Session {last['session']:02d} has no recorded outcome yet: record it before progressing")
+    else:
+        pb, pa = last["pain_before"], last["pain_after"]
+        if last["adverse_events"]:
+            decision = "reassess"
+            reasons.append("An adverse event was recorded in the last session")
+        elif pb is not None and pa is not None and pa - pb >= 2:
+            decision = "regress"
+            reasons.append(f"Pain rose from {pb}/10 to {pa}/10 during the last session")
+        elif last["objectives_met"] == "yes" and (pa is None or pa <= 3):
+            decision = "progress"
+            reasons.append("Last session's objectives were met with acceptable pain")
+        elif last["objectives_met"] in ("partly", "no"):
+            decision = "continue"
+            reasons.append(f"Last session's objectives were met: {last['objectives_met']}")
+        else:
+            decision = "continue"
+            reasons.append("Outcome recorded without clear evidence of progress")
+        firsts = [r["pain_before"] for r in rows if r["pain_before"] is not None]
+        if len(firsts) >= 2 and firsts[-1] - firsts[0] >= 2:
+            decision = "reassess"
+            reasons.append(f"Resting pain trend worsened from {firsts[0]}/10 to {firsts[-1]}/10 across sessions")
+    return {"sessions": rows, "baseline_decision": decision, "baseline_reasons": reasons}
+
+
+# ----------------------------------------------------------------------------- minimum context for the model
+
+def _clip(s, n=1200):
+    s = str(s or "").strip()
+    return s if len(s) <= n else s[:n] + "…"
+
+
+def for_ai(ctx: dict, resources: dict, fl: dict) -> dict:
+    p, a = ctx["patient"], ctx["assessment"] or {}
+    g = ctx.get("goals") or {}
+    ae = _assessment_extra(a)
+    out = {
+        "patient": {"age": p.get("age"), "gender": p.get("gender") or "not recorded",
+                    "occupation": _clip(p.get("occupation"), 120) or "not recorded",
+                    "medical_history": _clip(p.get("medical_history")) or "not recorded",
+                    "medications": _clip(p.get("medications"), 400) or "not recorded"},
+        "assessment": {k: _clip(a.get(k)) or "not recorded" for k in (
+            "chief_complaint", "onset", "symptoms", "posture_observation", "range_of_motion",
+            "special_tests", "functional_limitations")},
+        "goals": {"short_term": _clip(g.get("short_term_goals") or ae.get("goals")) or "not recorded",
+                  "long_term": _clip(g.get("long_term_goals")) or "not recorded"},
+        "clinic": {
+            "equipment": [e["name"] for e in resources["equipment"]] or ["NONE - body weight and household items only"],
+            "services": resources["services"] or ["not recorded"],
+            "facilities": resources["facilities"],
+            "treatment_rooms": resources["treatment_rooms"],
+            "physiotherapists": resources["staff_counts"].get("physiotherapists", 0),
+            "rehab_assistants": resources["staff_counts"].get("rehab_assistants", 0),
+            "session_minutes": resources["session_minutes"],
+            "home_visits": resources["home_visit"],
+        },
+        "safety_flags": {"red_flags": fl["red_flags"], "missing": fl["missing"], "conflicts": fl["conflicts"]},
+    }
+    out["assessment"]["pain_score"] = a.get("pain_score") if a else "not recorded"
+    out["assessment"]["pain_types"] = a.get("pain_types") or []
+    if ae:
+        for k in ("rom_rows", "functional_rows", "outcome_measures", "observations"):
+            if ae.get(k):
+                out["assessment"][k] = ae[k] if len(str(ae[k])) < 1500 else str(ae[k])[:1500]
+    return out
+
+
+def strip_ids(d: Dict) -> Dict:
+    return {k: v for k, v in d.items() if k not in ("id", "patient_id", "clinic_id")}

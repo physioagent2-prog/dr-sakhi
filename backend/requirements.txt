@@ -9,3 +9,5 @@ PyJWT>=2.8
 bcrypt>=4.1
 dnspython>=2.6
 mangum>=0.17
+# Claude on Amazon Bedrock (AI treatment planning). Pure Python.
+anthropic[bedrock]>=2.17,<3

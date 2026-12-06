@@ -41,15 +41,57 @@ variable "groq_api_key" {
   sensitive   = true
 }
 
+variable "budget_email" {
+  description = "Where AWS sends the USD 1 and USD 2 cost alerts. Put it in terraform.tfvars (not committed)."
+  type        = string
+  default     = ""
+}
+
 module "app" {
-  source               = "../../modules/app"
-  google_client_id     = var.google_client_id
-  google_client_secret = var.google_client_secret
-  groq_api_key         = var.groq_api_key
-  environment          = "test"
-  lambda_zip           = "${path.module}/../../build/lambda.zip"
-  allow_signup         = true  # anyone with the link can make a test account
-  deletion_protection  = false # test data is disposable
+  source                = "../../modules/app"
+  google_client_id      = var.google_client_id
+  google_client_secret  = var.google_client_secret
+  groq_api_key          = var.groq_api_key
+  environment           = "test"
+  lambda_zip            = "${path.module}/../../build/lambda.zip"
+  allow_signup          = true  # anyone with the link can make a test account
+  deletion_protection   = false # test data is disposable
+  ai_enabled            = true
+  # The app stops AI calls at this estimate; the AWS budget below emails at USD 1 and USD 2 actual spend.
+  ai_monthly_budget_usd = 1.5
+}
+
+# Account-wide cost alert (the first two AWS budgets are free): emails at USD 1 (50%) and USD 2 (100%)
+# of actual spend, and when the month's forecast passes USD 2.
+resource "aws_budgets_budget" "ai_test" {
+  count        = var.budget_email == "" ? 0 : 1
+  name         = "drsakhi-test-ai-2usd"
+  budget_type  = "COST"
+  limit_amount = "2"
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 50
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "ACTUAL"
+    subscriber_email_addresses = [var.budget_email]
+  }
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "ACTUAL"
+    subscriber_email_addresses = [var.budget_email]
+  }
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "FORECASTED"
+    subscriber_email_addresses = [var.budget_email]
+  }
 }
 
 output "url" {
