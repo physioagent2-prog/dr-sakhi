@@ -5,12 +5,55 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/auth/check-email": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Check Email",
+        "description": "Can this address receive email? Checks the format, that the domain accepts mail and that it isn't a throwaway inbox. It never says whether an account exists.",
+        "operationId": "check_email_api_auth_check_email_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCheck"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/signup": {
       "post": {
         "tags": [
           "Auth"
         ],
         "summary": "Signup",
+        "description": "With Cognito the account must be verified from the emailed link before signing in.",
         "operationId": "signup_api_auth_signup_post",
         "requestBody": {
           "content": {
@@ -28,7 +71,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TokenResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TokenResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VerificationPending"
+                    }
+                  ],
+                  "title": "Response Signup Api Auth Signup Post"
                 }
               }
             }
@@ -70,6 +121,216 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "detail.code = email_not_verified: the email link was not clicked yet"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/resend-verification": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Resend Verification",
+        "operationId": "resend_verification_api_auth_resend_verification_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/verification-status": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Verification Status",
+        "description": "Poll with the pending_token from sign up. True once the emailed link was clicked.",
+        "operationId": "verification_status_api_auth_verification_status_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PendingToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/forgot-password": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Forgot Password",
+        "operationId": "forgot_password_api_auth_forgot_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/reset-link-check": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Reset Link Check",
+        "description": "Is this reset link still valid? 410 with detail.code reset_link_invalid when not.",
+        "operationId": "reset_link_check_api_auth_reset_link_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetLinkCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetLinkInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/confirm-reset-password": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Confirm Reset Password",
+        "operationId": "confirm_reset_password_api_auth_confirm_reset_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
                 }
               }
             }
@@ -1324,6 +1585,130 @@
         ]
       }
     },
+    "/api/clinic/profile": {
+      "get": {
+        "tags": [
+          "Clinic profile"
+        ],
+        "summary": "Get Profile",
+        "operationId": "get_profile_api_clinic_profile_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ClinicProfile"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Profile Api Clinic Profile Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Clinic profile"
+        ],
+        "summary": "Save Profile",
+        "operationId": "save_profile_api_clinic_profile_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClinicProfileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicProfile"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/clinic/profile/draft": {
+      "put": {
+        "tags": [
+          "Clinic profile"
+        ],
+        "summary": "Save Draft",
+        "operationId": "save_draft_api_clinic_profile_draft_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClinicDraftIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicProfile"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/ai/chat": {
       "post": {
         "tags": [
@@ -1410,11 +1795,14 @@
           },
           "date": {
             "type": "string",
-            "title": "Date"
+            "title": "Date",
+            "description": "Empty for a request not scheduled yet",
+            "default": ""
           },
           "time": {
             "type": "string",
-            "title": "Time"
+            "title": "Time",
+            "default": ""
           },
           "session_type": {
             "type": "string",
@@ -1457,6 +1845,18 @@
               }
             ],
             "title": "Cancelled At"
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra"
           }
         },
         "type": "object",
@@ -1464,8 +1864,6 @@
           "id",
           "patient_id",
           "patient_name",
-          "date",
-          "time",
           "session_type",
           "session_number",
           "status",
@@ -1481,13 +1879,28 @@
             "title": "Patient Id"
           },
           "date": {
-            "type": "string",
-            "format": "date",
-            "title": "Date"
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date",
+            "description": "Leave out, with time, for a request not scheduled yet"
           },
           "time": {
-            "type": "string",
-            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Time",
             "description": "24h time, HH:MM"
           },
@@ -1518,13 +1931,23 @@
             "maxLength": 2000,
             "title": "Notes",
             "default": ""
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra"
           }
         },
         "type": "object",
         "required": [
-          "patient_id",
-          "date",
-          "time"
+          "patient_id"
         ],
         "title": "AppointmentIn"
       },
@@ -1607,6 +2030,18 @@
               }
             ],
             "title": "Notes"
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra"
           }
         },
         "type": "object",
@@ -1700,6 +2135,33 @@
         "type": "object",
         "title": "AssessmentIn"
       },
+      "Capacity": {
+        "properties": {
+          "patients_per_day": {
+            "type": "integer",
+            "maximum": 5000.0,
+            "minimum": 0.0,
+            "title": "Patients Per Day",
+            "default": 0
+          },
+          "session_duration_mins": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 0.0,
+            "title": "Session Duration Mins",
+            "default": 0
+          },
+          "concurrent_patients": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Concurrent Patients",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "Capacity"
+      },
       "ChangePasswordRequest": {
         "properties": {
           "current_password": {
@@ -1759,6 +2221,496 @@
         ],
         "title": "ChatResponse"
       },
+      "ClinicDraftIn": {
+        "properties": {
+          "clinic": {
+            "$ref": "#/components/schemas/ClinicInfo",
+            "default": {
+              "name": "",
+              "type": "",
+              "address": "",
+              "city": "",
+              "state": "",
+              "pincode": "",
+              "phone": "",
+              "email": "",
+              "website": "",
+              "working_days": [],
+              "opening_time": "",
+              "closing_time": "",
+              "break_start": "",
+              "break_end": ""
+            }
+          },
+          "services": {
+            "$ref": "#/components/schemas/Services",
+            "default": {
+              "selected": [],
+              "custom": []
+            }
+          },
+          "infrastructure": {
+            "$ref": "#/components/schemas/Infrastructure",
+            "default": {
+              "treatment_rooms": 0,
+              "consultation_rooms": 0,
+              "area_sq_ft": 0,
+              "amenities": [],
+              "custom_amenities": []
+            }
+          },
+          "equipment": {
+            "items": {
+              "$ref": "#/components/schemas/EquipmentItem"
+            },
+            "type": "array",
+            "maxItems": 150,
+            "title": "Equipment",
+            "default": []
+          },
+          "staff_counts": {
+            "$ref": "#/components/schemas/StaffCounts",
+            "default": {
+              "physiotherapists": 0,
+              "doctors": 0,
+              "rehab_assistants": 0,
+              "support_staff": 0,
+              "receptionists": 0,
+              "admin_staff": 0
+            }
+          },
+          "staff": {
+            "items": {
+              "$ref": "#/components/schemas/StaffMember"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Staff",
+            "default": []
+          },
+          "credentials": {
+            "$ref": "#/components/schemas/Credentials",
+            "default": {
+              "registration_number": "",
+              "registration_authority": "",
+              "owner_qualification": "",
+              "council_registration": "",
+              "established_year": 0,
+              "gst_number": ""
+            }
+          },
+          "emergency": {
+            "$ref": "#/components/schemas/Emergency",
+            "default": {
+              "first_aid_kit": false,
+              "fire_extinguisher": false,
+              "oxygen_cylinder": false,
+              "aed": false,
+              "cpr_trained_staff": false,
+              "emergency_contact": "",
+              "nearest_hospital": ""
+            }
+          },
+          "home_visit": {
+            "$ref": "#/components/schemas/HomeVisit",
+            "default": {
+              "available": false,
+              "radius_km": 0,
+              "fee": 0
+            }
+          },
+          "capacity": {
+            "$ref": "#/components/schemas/Capacity",
+            "default": {
+              "patients_per_day": 0,
+              "session_duration_mins": 0,
+              "concurrent_patients": 0
+            }
+          },
+          "onboarding_step": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Onboarding Step",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "title": "ClinicDraftIn"
+      },
+      "ClinicInfo": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 150,
+            "title": "Name",
+            "default": ""
+          },
+          "type": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Type",
+            "default": ""
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Address",
+            "default": ""
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "City",
+            "default": ""
+          },
+          "state": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "State",
+            "default": ""
+          },
+          "pincode": {
+            "type": "string",
+            "maxLength": 12,
+            "title": "Pincode",
+            "default": ""
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Phone",
+            "default": ""
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Email",
+            "default": ""
+          },
+          "website": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Website",
+            "default": ""
+          },
+          "working_days": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "Mon",
+                "Tue",
+                "Wed",
+                "Thu",
+                "Fri",
+                "Sat",
+                "Sun"
+              ]
+            },
+            "type": "array",
+            "title": "Working Days",
+            "default": []
+          },
+          "opening_time": {
+            "type": "string",
+            "maxLength": 5,
+            "title": "Opening Time",
+            "default": ""
+          },
+          "closing_time": {
+            "type": "string",
+            "maxLength": 5,
+            "title": "Closing Time",
+            "default": ""
+          },
+          "break_start": {
+            "type": "string",
+            "maxLength": 5,
+            "title": "Break Start",
+            "default": ""
+          },
+          "break_end": {
+            "type": "string",
+            "maxLength": 5,
+            "title": "Break End",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "ClinicInfo"
+      },
+      "ClinicProfile": {
+        "properties": {
+          "clinic": {
+            "$ref": "#/components/schemas/ClinicInfo",
+            "default": {
+              "name": "",
+              "type": "",
+              "address": "",
+              "city": "",
+              "state": "",
+              "pincode": "",
+              "phone": "",
+              "email": "",
+              "website": "",
+              "working_days": [],
+              "opening_time": "",
+              "closing_time": "",
+              "break_start": "",
+              "break_end": ""
+            }
+          },
+          "services": {
+            "$ref": "#/components/schemas/Services",
+            "default": {
+              "selected": [],
+              "custom": []
+            }
+          },
+          "infrastructure": {
+            "$ref": "#/components/schemas/Infrastructure",
+            "default": {
+              "treatment_rooms": 0,
+              "consultation_rooms": 0,
+              "area_sq_ft": 0,
+              "amenities": [],
+              "custom_amenities": []
+            }
+          },
+          "equipment": {
+            "items": {
+              "$ref": "#/components/schemas/EquipmentItem"
+            },
+            "type": "array",
+            "maxItems": 150,
+            "title": "Equipment",
+            "default": []
+          },
+          "staff_counts": {
+            "$ref": "#/components/schemas/StaffCounts",
+            "default": {
+              "physiotherapists": 0,
+              "doctors": 0,
+              "rehab_assistants": 0,
+              "support_staff": 0,
+              "receptionists": 0,
+              "admin_staff": 0
+            }
+          },
+          "staff": {
+            "items": {
+              "$ref": "#/components/schemas/StaffMember"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Staff",
+            "default": []
+          },
+          "credentials": {
+            "$ref": "#/components/schemas/Credentials",
+            "default": {
+              "registration_number": "",
+              "registration_authority": "",
+              "owner_qualification": "",
+              "council_registration": "",
+              "established_year": 0,
+              "gst_number": ""
+            }
+          },
+          "emergency": {
+            "$ref": "#/components/schemas/Emergency",
+            "default": {
+              "first_aid_kit": false,
+              "fire_extinguisher": false,
+              "oxygen_cylinder": false,
+              "aed": false,
+              "cpr_trained_staff": false,
+              "emergency_contact": "",
+              "nearest_hospital": ""
+            }
+          },
+          "home_visit": {
+            "$ref": "#/components/schemas/HomeVisit",
+            "default": {
+              "available": false,
+              "radius_km": 0,
+              "fee": 0
+            }
+          },
+          "capacity": {
+            "$ref": "#/components/schemas/Capacity",
+            "default": {
+              "patients_per_day": 0,
+              "session_duration_mins": 0,
+              "concurrent_patients": 0
+            }
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "owner_id": {
+            "type": "string",
+            "title": "Owner Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "completed"
+            ],
+            "title": "Status"
+          },
+          "onboarding_step": {
+            "type": "integer",
+            "title": "Onboarding Step",
+            "default": 1
+          },
+          "my_role": {
+            "type": "string",
+            "title": "My Role",
+            "default": "owner"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "owner_id",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ClinicProfile"
+      },
+      "ClinicProfileIn": {
+        "properties": {
+          "clinic": {
+            "$ref": "#/components/schemas/ClinicInfo",
+            "default": {
+              "name": "",
+              "type": "",
+              "address": "",
+              "city": "",
+              "state": "",
+              "pincode": "",
+              "phone": "",
+              "email": "",
+              "website": "",
+              "working_days": [],
+              "opening_time": "",
+              "closing_time": "",
+              "break_start": "",
+              "break_end": ""
+            }
+          },
+          "services": {
+            "$ref": "#/components/schemas/Services",
+            "default": {
+              "selected": [],
+              "custom": []
+            }
+          },
+          "infrastructure": {
+            "$ref": "#/components/schemas/Infrastructure",
+            "default": {
+              "treatment_rooms": 0,
+              "consultation_rooms": 0,
+              "area_sq_ft": 0,
+              "amenities": [],
+              "custom_amenities": []
+            }
+          },
+          "equipment": {
+            "items": {
+              "$ref": "#/components/schemas/EquipmentItem"
+            },
+            "type": "array",
+            "maxItems": 150,
+            "title": "Equipment",
+            "default": []
+          },
+          "staff_counts": {
+            "$ref": "#/components/schemas/StaffCounts",
+            "default": {
+              "physiotherapists": 0,
+              "doctors": 0,
+              "rehab_assistants": 0,
+              "support_staff": 0,
+              "receptionists": 0,
+              "admin_staff": 0
+            }
+          },
+          "staff": {
+            "items": {
+              "$ref": "#/components/schemas/StaffMember"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Staff",
+            "default": []
+          },
+          "credentials": {
+            "$ref": "#/components/schemas/Credentials",
+            "default": {
+              "registration_number": "",
+              "registration_authority": "",
+              "owner_qualification": "",
+              "council_registration": "",
+              "established_year": 0,
+              "gst_number": ""
+            }
+          },
+          "emergency": {
+            "$ref": "#/components/schemas/Emergency",
+            "default": {
+              "first_aid_kit": false,
+              "fire_extinguisher": false,
+              "oxygen_cylinder": false,
+              "aed": false,
+              "cpr_trained_staff": false,
+              "emergency_contact": "",
+              "nearest_hospital": ""
+            }
+          },
+          "home_visit": {
+            "$ref": "#/components/schemas/HomeVisit",
+            "default": {
+              "available": false,
+              "radius_km": 0,
+              "fee": 0
+            }
+          },
+          "capacity": {
+            "$ref": "#/components/schemas/Capacity",
+            "default": {
+              "patients_per_day": 0,
+              "session_duration_mins": 0,
+              "concurrent_patients": 0
+            }
+          }
+        },
+        "type": "object",
+        "title": "ClinicProfileIn"
+      },
       "ClinicalRecord": {
         "properties": {
           "id": {
@@ -1792,6 +2744,49 @@
           "updated_at"
         ],
         "title": "ClinicalRecord"
+      },
+      "Credentials": {
+        "properties": {
+          "registration_number": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Registration Number",
+            "default": ""
+          },
+          "registration_authority": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Registration Authority",
+            "default": ""
+          },
+          "owner_qualification": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Owner Qualification",
+            "default": ""
+          },
+          "council_registration": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Council Registration",
+            "default": ""
+          },
+          "established_year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 0.0,
+            "title": "Established Year",
+            "default": 0
+          },
+          "gst_number": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Gst Number",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "Credentials"
       },
       "DashboardStats": {
         "properties": {
@@ -1842,6 +2837,114 @@
         ],
         "title": "DashboardStats"
       },
+      "EmailCheck": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "EmailCheck"
+      },
+      "EmailRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "EmailRequest"
+      },
+      "Emergency": {
+        "properties": {
+          "first_aid_kit": {
+            "type": "boolean",
+            "title": "First Aid Kit",
+            "default": false
+          },
+          "fire_extinguisher": {
+            "type": "boolean",
+            "title": "Fire Extinguisher",
+            "default": false
+          },
+          "oxygen_cylinder": {
+            "type": "boolean",
+            "title": "Oxygen Cylinder",
+            "default": false
+          },
+          "aed": {
+            "type": "boolean",
+            "title": "Aed",
+            "default": false
+          },
+          "cpr_trained_staff": {
+            "type": "boolean",
+            "title": "Cpr Trained Staff",
+            "default": false
+          },
+          "emergency_contact": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Emergency Contact",
+            "default": ""
+          },
+          "nearest_hospital": {
+            "type": "string",
+            "maxLength": 150,
+            "title": "Nearest Hospital",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "Emergency"
+      },
+      "EquipmentItem": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Category",
+            "default": ""
+          },
+          "quantity": {
+            "type": "integer",
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Quantity",
+            "default": 1
+          },
+          "custom": {
+            "type": "boolean",
+            "title": "Custom",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "EquipmentItem"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1888,6 +2991,76 @@
         ],
         "title": "Health"
       },
+      "HomeVisit": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "default": false
+          },
+          "radius_km": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Radius Km",
+            "default": 0
+          },
+          "fee": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Fee",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "HomeVisit"
+      },
+      "Infrastructure": {
+        "properties": {
+          "treatment_rooms": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Treatment Rooms",
+            "default": 0
+          },
+          "consultation_rooms": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Consultation Rooms",
+            "default": 0
+          },
+          "area_sq_ft": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Area Sq Ft",
+            "default": 0
+          },
+          "amenities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 60,
+            "title": "Amenities",
+            "default": []
+          },
+          "custom_amenities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Custom Amenities",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "Infrastructure"
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -1906,6 +3079,19 @@
           "password"
         ],
         "title": "LoginRequest"
+      },
+      "MessageResponse": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "MessageResponse"
       },
       "Patient": {
         "properties": {
@@ -1973,6 +3159,19 @@
             "maxLength": 5000,
             "title": "Medical History",
             "default": ""
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra",
+            "description": "Free-form data kept for the client, e.g. the Android app's clinical snapshot"
           },
           "id": {
             "type": "string",
@@ -2067,6 +3266,19 @@
             "maxLength": 5000,
             "title": "Medical History",
             "default": ""
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra",
+            "description": "Free-form data kept for the client, e.g. the Android app's clinical snapshot"
           }
         },
         "type": "object",
@@ -2198,10 +3410,119 @@
               }
             ],
             "title": "Medical History"
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra"
           }
         },
         "type": "object",
         "title": "PatientUpdate"
+      },
+      "PendingToken": {
+        "properties": {
+          "pending_token": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 10,
+            "title": "Pending Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pending_token"
+        ],
+        "title": "PendingToken"
+      },
+      "ResetLinkCheck": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 10,
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "ResetLinkCheck"
+      },
+      "ResetLinkInfo": {
+        "properties": {
+          "email_hint": {
+            "type": "string",
+            "title": "Email Hint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email_hint"
+        ],
+        "title": "ResetLinkInfo"
+      },
+      "ResetPasswordRequest": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 10,
+            "title": "Token",
+            "description": "The `t` value from the reset link"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Code"
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "New Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "code",
+          "new_password"
+        ],
+        "title": "ResetPasswordRequest"
+      },
+      "Services": {
+        "properties": {
+          "selected": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 60,
+            "title": "Selected",
+            "default": []
+          },
+          "custom": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Custom",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "Services"
       },
       "SessionPlanIn": {
         "properties": {
@@ -2266,6 +3587,18 @@
             ],
             "title": "Status",
             "default": "Active"
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra"
           }
         },
         "type": "object",
@@ -2295,6 +3628,12 @@
             "maxLength": 30,
             "title": "Phone",
             "default": ""
+          },
+          "clinic_name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Clinic Name",
+            "default": ""
           }
         },
         "type": "object",
@@ -2304,6 +3643,101 @@
           "full_name"
         ],
         "title": "SignupRequest"
+      },
+      "StaffCounts": {
+        "properties": {
+          "physiotherapists": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Physiotherapists",
+            "default": 0
+          },
+          "doctors": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Doctors",
+            "default": 0
+          },
+          "rehab_assistants": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Rehab Assistants",
+            "default": 0
+          },
+          "support_staff": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Support Staff",
+            "default": 0
+          },
+          "receptionists": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Receptionists",
+            "default": 0
+          },
+          "admin_staff": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Admin Staff",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "StaffCounts"
+      },
+      "StaffMember": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Role"
+          },
+          "qualification": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Qualification",
+            "default": ""
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Phone",
+            "default": ""
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Email",
+            "default": ""
+          },
+          "experience_years": {
+            "type": "integer",
+            "maximum": 70.0,
+            "minimum": 0.0,
+            "title": "Experience Years",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "role"
+        ],
+        "title": "StaffMember"
       },
       "TokenResponse": {
         "properties": {
@@ -2376,6 +3810,18 @@
             ],
             "title": "Status",
             "default": "Active"
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra"
           }
         },
         "type": "object",
@@ -2430,6 +3876,11 @@
           "phone": {
             "type": "string",
             "title": "Phone",
+            "default": ""
+          },
+          "clinic_name": {
+            "type": "string",
+            "title": "Clinic Name",
             "default": ""
           },
           "role": {
@@ -2490,6 +3941,50 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VerificationPending": {
+        "properties": {
+          "next_step": {
+            "type": "string",
+            "const": "verify-email",
+            "title": "Next Step",
+            "default": "verify-email"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "pending_token": {
+            "type": "string",
+            "title": "Pending Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "message",
+          "pending_token"
+        ],
+        "title": "VerificationPending",
+        "description": "Sign up worked, but the email must be verified first. A link was emailed.\nPoll POST /api/auth/verification-status with `pending_token` to know when the link was clicked."
+      },
+      "VerificationStatus": {
+        "properties": {
+          "verified": {
+            "type": "boolean",
+            "title": "Verified"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verified"
+        ],
+        "title": "VerificationStatus"
       }
     },
     "securitySchemes": {

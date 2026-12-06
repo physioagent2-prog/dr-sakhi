@@ -16,3 +16,9 @@ First structured version.
 - Double booking is blocked inside DynamoDB with a transaction, not just checked beforehand.
 - Android: native Kotlin + Jetpack Compose app replacing the WebView wrapper, covering every web app feature; Robolectric Compose UI tests, unit tests and an emulator test in CI; signed APK published to GitHub Releases by a workflow.
 - Old Supabase / Firebase / Cognito / RDS code moved to `legacy/` for reference.
+- Clinic onboarding & Profile: a doctor's first sign-in opens a five-step clinic setup (clinic information, clinical services,
+  infrastructure & amenities, equipment inventory, workforce, plus optional credentials, emergency preparedness, home visits
+  and capacity). Progress is saved as a draft after each step; a completed profile never shows onboarding again.
+  Clinic Profile in the top-right menu shows every section with Edit Profile. API: `GET/PUT /api/clinic/profile`,
+  `PUT /api/clinic/profile/draft`. DynamoDB: `CLINIC#<id>/PROFILE` plus `MEMBER#<user>/CLINIC#<id>` memberships, ready for
+  staff accounts. The Android app's native Clinic Setup dialog is replaced by these screens.

@@ -297,6 +297,8 @@ function showApp(user) {
     var authPage = $('auth-page');
     if (authPage) authPage.style.display = 'none';
     if (typeof setupAuthenticatedUI === 'function') setupAuthenticatedUI();
+    // First sign-in: opens clinic onboarding when the doctor has no completed clinic profile yet
+    if (window.ClinicProfile) window.ClinicProfile.onSignedIn(user);
 }
 
 /** Sign in with the v1 backend and open the app. */
@@ -328,6 +330,7 @@ async function doLogout(reason) {
     if (loggingOut) return;
     loggingOut = true;
     clearSession();
+    if (window.ClinicProfile) window.ClinicProfile.onSignedOut();
     if (window.AndroidBridge && typeof window.AndroidBridge.logout === 'function') {
         try { window.AndroidBridge.logout(); } catch (e) {}
     }
