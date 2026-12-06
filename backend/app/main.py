@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from . import db
 from .config import ROOT_DIR, get_settings
 from .routes import ai as ai_routes
-from .routes import appointments, auth, clinical, dashboard, patients
+from .routes import appointments, auth, clinic, clinical, dashboard, patients
 from .schemas import Health
 from .services import ai
 
@@ -65,6 +65,7 @@ def create_app() -> FastAPI:
     app.include_router(clinical.router, prefix="/api/patients", tags=["Clinical records"])
     app.include_router(appointments.router, prefix="/api/appointments", tags=["Appointments"])
     app.include_router(dashboard.router, prefix="/api/dashboard", tags=["Dashboard"])
+    app.include_router(clinic.router, prefix="/api/clinic", tags=["Clinic profile"])
     app.include_router(ai_routes.router, prefix="/api/ai", tags=["AI assistant"])
 
     @app.get("/api/health", response_model=Health, tags=["System"])
@@ -77,6 +78,11 @@ def create_app() -> FastAPI:
             "database": "connected" if error is None else "unreachable",
             "ai_enabled": ai.is_enabled(),
         }
+
+    # The Android app's screens (the original mobile web app in frontend/), shown in its WebView.
+    mobile_dir = ROOT_DIR / "frontend"
+    if (mobile_dir / "index.html").exists():
+        app.mount("/app", StaticFiles(directory=mobile_dir, html=True), name="mobile-app")
 
     # Serve the built React app (npm run build in web/) so one port serves everything,
     # which is also what the Android app's WebView loads.

@@ -3,7 +3,7 @@
 from datetime import date as Date
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 AppointmentStatus = Literal["Pending", "Confirmed", "Completed", "Cancelled"]
 TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
@@ -67,6 +67,7 @@ class PatientIn(BaseModel):
     address: str = Field(default="", max_length=300)
     occupation: str = Field(default="", max_length=120)
     medical_history: str = Field(default="", max_length=5000)
+    extra: Optional[dict] = Field(default=None, description="Free-form data kept for the client, e.g. the Android app's clinical snapshot")
 
 
 class PatientUpdate(BaseModel):
@@ -78,6 +79,7 @@ class PatientUpdate(BaseModel):
     address: Optional[str] = Field(default=None, max_length=300)
     occupation: Optional[str] = Field(default=None, max_length=120)
     medical_history: Optional[str] = Field(default=None, max_length=5000)
+    extra: Optional[dict] = None
 
 
 class Patient(PatientIn):
@@ -92,12 +94,21 @@ class Patient(PatientIn):
 
 class AppointmentIn(BaseModel):
     patient_id: str
-    date: Date
-    time: str = Field(pattern=TIME_PATTERN, description="24h time, HH:MM")
+    date: Optional[Date] = Field(default=None, description="Leave out, with time, for a request not scheduled yet")
+    time: Optional[str] = Field(default=None, pattern=TIME_PATTERN, description="24h time, HH:MM")
     session_type: str = Field(default="Initial Assessment", max_length=80)
     session_number: int = Field(default=1, ge=1, le=999)
     status: Literal["Pending", "Confirmed"] = "Pending"
     notes: str = Field(default="", max_length=2000)
+    extra: Optional[dict] = None
+
+    @model_validator(mode="after")
+    def _schedule_rules(self):
+        if (self.date is None) != (self.time is None):
+            raise ValueError("Give both date and time, or neither")
+        if self.date is None and self.status == "Confirmed":
+            raise ValueError("A confirmed appointment needs a date and time")
+        return self
 
 
 class AppointmentUpdate(BaseModel):
@@ -107,6 +118,7 @@ class AppointmentUpdate(BaseModel):
     session_number: Optional[int] = Field(default=None, ge=1, le=999)
     status: Optional[AppointmentStatus] = None
     notes: Optional[str] = Field(default=None, max_length=2000)
+    extra: Optional[dict] = None
 
 
 class Appointment(BaseModel):
@@ -114,8 +126,8 @@ class Appointment(BaseModel):
     id: str
     patient_id: str
     patient_name: str
-    date: str
-    time: str
+    date: str = Field(default="", description="Empty for a request not scheduled yet")
+    time: str = ""
     session_type: str
     session_number: int
     status: AppointmentStatus
@@ -123,6 +135,7 @@ class Appointment(BaseModel):
     created_at: str
     updated_at: str
     cancelled_at: Optional[str] = None
+    extra: Optional[dict] = None
 
 
 class PatientProfile(BaseModel):
@@ -156,6 +169,7 @@ class SessionPlanIn(BaseModel):
     modalities: List[str] = []
     therapist_notes: str = Field(default="", max_length=5000)
     status: Literal["Active", "Completed", "Draft"] = "Active"
+    extra: Optional[dict] = None
 
 
 class TreatmentPlanIn(BaseModel):
@@ -164,6 +178,7 @@ class TreatmentPlanIn(BaseModel):
     content: str = Field(default="", max_length=20000)
     exercises: List[dict] = []
     status: Literal["Active", "Completed", "Draft"] = "Active"
+    extra: Optional[dict] = None
 
 
 class ClinicalRecord(BaseModel):
@@ -172,6 +187,30 @@ class ClinicalRecord(BaseModel):
     patient_id: str
     session_number: int
     created_at: str
+    updated_at: str
+
+
+# ---------- clinic profile ----------
+
+class ClinicProfileIn(BaseModel):
+    clinic_name: str = Field(default="", max_length=200)
+    qualification: str = Field(default="", max_length=200)
+    reg_number: str = Field(default="", max_length=100)
+    address: str = Field(default="", max_length=500)
+    working_days: List[str] = []
+    morning_timing: str = Field(default="", max_length=60)
+    evening_timing: str = Field(default="", max_length=60)
+    session_duration_mins: int = Field(default=0, ge=0, le=600)
+    home_visit_available: bool = False
+    machines: List[str] = []
+    instruments: List[str] = []
+    consumables_medicines: List[str] = []
+    specializations: List[str] = []
+
+
+class ClinicProfile(ClinicProfileIn):
+    model_config = ConfigDict(extra="ignore")
+    uid: str
     updated_at: str
 
 

@@ -185,6 +185,11 @@ def _is_active(a: dict) -> bool:
     return a["status"] != "Cancelled"
 
 
+def _holds_slot(a: dict) -> bool:
+    """Only scheduled, not cancelled appointments own a time slot. Unscheduled requests have no date/time."""
+    return _is_active(a) and bool(a.get("date")) and bool(a.get("time"))
+
+
 def _transact(ops: List[dict]) -> None:
     """Write several items all-or-nothing. A failed slot condition means the time is taken."""
     try:
@@ -231,7 +236,7 @@ def _release_slot_op(a: dict) -> dict:
 def create_appointment(data: dict, patient_name: str) -> dict:
     appt = {**data, "id": new_id(), "patient_name": patient_name, "created_at": now_iso(), "updated_at": now_iso()}
     ops = [_put_op(_appointment_item(appt), "attribute_not_exists(PK)")]
-    if _is_active(appt):
+    if _holds_slot(appt):
         ops.insert(0, _claim_slot_op(appt))
     _transact(ops)
     return appt
@@ -293,9 +298,9 @@ def update_appointment(appt_id: str, changes: dict) -> Optional[dict]:
 
     moved = (old["date"], old["time"]) != (appt["date"], appt["time"])
     ops = []
-    if _is_active(old) and (not _is_active(appt) or moved):
+    if _holds_slot(old) and (not _holds_slot(appt) or moved):
         ops.append(_release_slot_op(old))
-    if _is_active(appt) and (not _is_active(old) or moved):
+    if _holds_slot(appt) and (not _holds_slot(old) or moved):
         ops.append(_claim_slot_op(appt))
     ops.append(_put_op(_appointment_item(appt), "attribute_exists(PK)"))
     _transact(ops)
@@ -341,3 +346,16 @@ def list_clinical(kind: str, patient_id: str) -> List[dict]:
         KeyConditionExpression=Key("PK").eq(f"PATIENT#{patient_id}") & Key("SK").begins_with(f"{prefix}#")
     )
     return [_clean(i) for i in items]
+
+
+# ---------- clinic profile (one per signed-in user, set up from the Android app) ----------
+
+def get_clinic_profile(user_id: str) -> Optional[dict]:
+    resp = get_table().get_item(Key={"PK": f"CLINIC#{user_id}", "SK": "PROFILE"})
+    return _clean(resp.get("Item"))
+
+
+def save_clinic_profile(user_id: str, data: dict) -> dict:
+    profile = {**data, "uid": user_id, "updated_at": now_iso()}
+    _put({"PK": f"CLINIC#{user_id}", "SK": "PROFILE", "type": "clinic", **profile})
+    return _from_dynamo(_to_dynamo(profile))

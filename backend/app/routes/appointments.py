@@ -21,6 +21,8 @@ def _slot_taken(date: str, time: str) -> HTTPException:
 
 
 def _check_slot(date: str, time: str, exclude_id: str = "") -> None:
+    if not date or not time:
+        return  # an unscheduled request holds no slot
     clash = repository.find_slot_conflict(date, time, exclude_id)
     if clash:
         raise HTTPException(
@@ -49,6 +51,8 @@ def book_appointment(body: AppointmentIn):
     if patient is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Patient not found")
     data = body.model_dump(mode="json")
+    data["date"] = data["date"] or ""
+    data["time"] = data["time"] or ""
     _check_slot(data["date"], data["time"])
     try:
         return repository.create_appointment(data, patient_name=patient["full_name"])
@@ -68,6 +72,8 @@ def update_appointment(appt_id: str, body: AppointmentUpdate):
     if not changes:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nothing to update")
     new_status = changes.get("status", appt["status"])
+    if new_status == "Confirmed" and not (changes.get("date", appt["date"]) and changes.get("time", appt["time"])):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Pick a date and time before confirming")
     if new_status != "Cancelled":
         _check_slot(changes.get("date", appt["date"]), changes.get("time", appt["time"]), exclude_id=appt_id)
     return _update(appt_id, changes)
