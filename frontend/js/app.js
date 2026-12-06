@@ -251,47 +251,27 @@ function renderPendingPatients(patients) {
     badge.textContent = patients.length;
     
     if (patients.length === 0) {
-        container.innerHTML = `
-            <div style="text-align: center; padding: 40px 10px;">
-                <div style="font-size: 28px; margin-bottom: 8px;">✅</div>
-                <div style="font-size: 13px; color: var(--color-text-secondary);">All patients are scheduled!</div>
-            </div>
-        `;
+        container.innerHTML = window.DS
+            ? DS.empty({ icon: 'circle-check', title: 'Everyone is scheduled', text: 'New registrations that still need a session time will appear here.' })
+            : '<div style="text-align:center;padding:40px 10px;font-size:13px;">All patients are scheduled!</div>';
         return;
     }
-    
+
     let html = '';
     patients.forEach((p, i) => {
-        const initials = p.full_name.split(' ').map(n => n[0]).join('').toUpperCase();
+        const initials = p.full_name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
         const regDate = new Date(p.created_at);
         const timeAgo = getTimeAgo(regDate);
-        
+        const phone = p.phone || (allPatientsRaw.find(x => x.id === p.id) || {}).phone || 'No phone';
+
         html += `
-        <div class="pending-patient-row" style="
-            display: flex; align-items: center; gap: 12px; padding: 12px;
-            border-radius: 10px; margin-bottom: 8px;
-            background: ${i === 0 ? 'linear-gradient(135deg, rgba(230,126,34,0.08), rgba(243,156,18,0.05))' : '#f8f9fa'};
-            border: 1px solid ${i === 0 ? 'rgba(230,126,34,0.2)' : '#eee'};
-            transition: all 0.2s ease;
-            animation: slideInPending 0.3s ease ${i * 0.05}s both;
-        " onmouseover="this.style.transform='translateX(4px)';this.style.boxShadow='0 2px 8px rgba(0,0,0,0.06)'" 
-           onmouseout="this.style.transform='';this.style.boxShadow=''">
-            <div style="
-                width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
-                background: linear-gradient(135deg, #E67E22, #F39C12);
-                color: #fff; font-size: 12px; font-weight: 700;
-                display: flex; align-items: center; justify-content: center;
-            ">${initials}</div>
-            <div style="flex: 1; min-width: 0;">
-                <div style="font-size: 13px; font-weight: 600; color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${p.full_name}</div>
-                <div style="font-size: 11px; color: var(--color-text-secondary);">${p.phone || (allPatientsRaw.find(x => x.id === p.id) || {}).phone || 'No phone'} · ${timeAgo}</div>
+        <div class="pending-patient-row ds-prow${i === 0 ? ' first' : ''}" style="animation-delay:${Math.min(i, 8) * 40}ms">
+            <div class="ds-prow-av">${initials}</div>
+            <div class="ds-prow-info">
+                <div class="ds-prow-name">${p.full_name}</div>
+                <div class="ds-prow-sub">${phone} · ${timeAgo}</div>
             </div>
-            <button onclick="navigateToBooking('${p.id}', '${p.full_name}', '${p.appointment_id || ''}')" style="
-                background: none; border: 1px solid var(--color-primary); color: var(--color-primary);
-                font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer;
-                white-space: nowrap; transition: all 0.2s;
-            " onmouseover="this.style.background='var(--color-primary)';this.style.color='#fff'"
-               onmouseout="this.style.background='none';this.style.color='var(--color-primary)'">Schedule</button>
+            <button class="ds-prow-btn" onclick="navigateToBooking('${p.id}', '${p.full_name}', '${p.appointment_id || ''}')">Schedule</button>
         </div>
         `;
     });
@@ -2382,12 +2362,9 @@ function renderAppointmentsBoard() {
     
     // Render Rows
     if(tTotal === 0) {
-        listContainer.innerHTML = `
-            <div class="b-empty">
-                <div class="b-empty-icon">📅</div>
-                <p>No appointments scheduled for this selection.</p>
-            </div>
-        `;
+        listContainer.innerHTML = window.DS
+            ? DS.empty({ art: 'calendar', title: 'No appointments here', text: 'Nothing is booked for this day or range. Register a patient or pick another date.' })
+            : '<div class="b-empty"><p>No appointments scheduled for this selection.</p></div>';
         return;
     }
     
@@ -2414,15 +2391,17 @@ function renderAppointmentsBoard() {
         // Show date subtitle on week and pick-date views
         let subLabel = (activeBoardFilter === 'week' || activeBoardFilter === 'pickdate')
             ? `<div class="a-time-lbl">${appt.date}</div>`
-            : `<div class="a-time-lbl">Today</div>`;
+            : `<div class="a-time-lbl">${activeBoardFilter === 'tomorrow' ? 'Tomorrow' : 'Today'}</div>`;
+        const pInitials = pName.split(' ').map(n => n[0] || '').join('').toUpperCase().slice(0, 2);
         
         html += `
-        <div class="a-row">
+        <div class="a-row ds-arow" data-status="${badgeClass}">
             <div class="a-time">
                 <div class="a-time-val">${display12}</div>
                 ${subLabel}
             </div>
             <div class="a-details">
+                <div class="ds-arow-av" aria-hidden="true">${pInitials}</div>
                 <div class="a-name">${pName}</div>
                 <div class="a-type">${appt.session_type || 'Regular therapy session'}</div>
             </div>
@@ -2525,7 +2504,7 @@ function renderPatientView(data) {
             <div class="vp-history-item">
                 <div class="vp-h-info">
                     <div>${h.session_type || 'Physiotherapy Session'}</div>
-                    <div>${h.date} at ${h.time.substring(0,5)}</div>
+                    <div>${h.date ? h.date + (h.time ? " at " + h.time.substring(0,5) : "") : "Date not set yet"}</div>
                 </div>
                 <div class="vp-h-status badge-${h.status ? h.status.toLowerCase() : 'confirmed'}" 
                      style="color: var(--mb-navy); opacity: 0.8;">
@@ -2944,12 +2923,9 @@ function renderTrashList(cancelled) {
     badge.style.display = cancelled.length > 0 ? 'flex' : 'none';
 
     if (cancelled.length === 0) {
-        container.innerHTML = `
-            <div style="text-align: center; color: var(--color-text-secondary); padding: 40px 10px;">
-                <div style="font-size: 24px; margin-bottom: 8px;">✨</div>
-                <div style="font-size: 13px;">Trash is empty.</div>
-            </div>
-        `;
+        container.innerHTML = window.DS
+            ? DS.empty({ icon: 'trash-2', title: 'Trash is empty', text: 'Cancelled sessions and registrations stay here for 7 days so you can restore them.' })
+            : '<div style="text-align:center;padding:40px 10px;font-size:13px;">Trash is empty.</div>';
         return;
     }
 

@@ -4,7 +4,7 @@
    ============================================================ */
 
 /* Import Inter from Google Fonts (fallback if not cached) */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+/* Inter is self-hosted in css/premium.css (no third-party font request). */
 
 /* ---------- Tokens ---------- */
 :root {

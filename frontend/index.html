@@ -4,14 +4,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#1B3A5C">
+    <meta name="theme-color" content="#0B7A70">
     <title>DoctorSakhi — Clinical & Physiotherapy Companion</title>
     <link rel="stylesheet" href="css/style.css?v=10">
     <link rel="stylesheet" href="css/scheduler-fix.css?v=10">
-    <link rel="stylesheet" href="css/android.css?v=1">
     <link rel="stylesheet" href="css/auth.css?v=1">
     <link rel="stylesheet" href="css/clinic.css?v=1">
     <link rel="stylesheet" href="css/treatment-ai.css?v=2">
+    <link rel="preload" href="fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 
     <script>
         window.AUTH_TOKEN_KEY = 'mb_token';
@@ -33,17 +33,18 @@
         <!-- LEFT: Branding Panel (desktop only) -->
         <aside class="auth-brand-panel" aria-hidden="true">
             <div class="auth-logo-wrap">
-                <div class="auth-logo-box" style="background:linear-gradient(135deg,#0ea5e9,#0284c7);">DS</div>
-                <div class="auth-logo-name">DoctorSakhi<span>Your Trusted Health Companion</span></div>
+                <div class="auth-logo-box ds-auth-logo" data-ds-icon="heart-pulse" data-size="24"></div>
+                <div class="auth-logo-name">DoctorSakhi<span>Physiotherapy &amp; rehabilitation clinic suite</span></div>
             </div>
             <div class="auth-brand-body">
+                <div class="ds-auth-art" data-ds-art="welcome" aria-hidden="true"></div>
                 <h2 class="auth-brand-headline">Better clinic management.<br>More time for patient care.</h2>
                 <p class="auth-brand-sub">Manage your clinic, patients, appointments and treatment workflows — all in one secure, professional platform.</p>
                 <div class="auth-brand-features">
-                    <div class="auth-brand-feat"><div class="auth-feat-dot">🗓</div><span>Smart appointment scheduling with conflict detection</span></div>
-                    <div class="auth-brand-feat"><div class="auth-feat-dot">📋</div><span>Complete patient registration and assessment records</span></div>
-                    <div class="auth-brand-feat"><div class="auth-feat-dot">🤖</div><span>AI-assisted clinical documentation and treatment plans</span></div>
-                    <div class="auth-brand-feat"><div class="auth-feat-dot">🔒</div><span>Secure, HIPAA-aware data storage on AWS</span></div>
+                    <div class="auth-brand-feat"><div class="auth-feat-dot" data-ds-icon="calendar-days" data-size="16"></div><span>Smart appointment scheduling with conflict detection</span></div>
+                    <div class="auth-brand-feat"><div class="auth-feat-dot" data-ds-icon="clipboard-list" data-size="16"></div><span>Complete patient registration and assessment records</span></div>
+                    <div class="auth-brand-feat"><div class="auth-feat-dot" data-ds-icon="sparkles" data-size="16"></div><span>AI-assisted clinical documentation and treatment plans</span></div>
+                    <div class="auth-brand-feat"><div class="auth-feat-dot" data-ds-icon="shield-check" data-size="16"></div><span>Secure, HIPAA-aware data storage on AWS</span></div>
                 </div>
             </div>
             <div class="auth-brand-footer">© 2026 DoctorSakhi · Smart Healthcare Platform</div>
@@ -55,7 +56,7 @@
 
                 <!-- Mobile logo -->
                 <div class="auth-mobile-logo">
-                    <div class="auth-mobile-logo-box" style="background:linear-gradient(135deg,#0ea5e9,#0284c7);">DS</div>
+                    <div class="auth-mobile-logo-box ds-auth-logo" data-ds-icon="heart-pulse" data-size="20"></div>
                     <span class="auth-mobile-logo-name">DoctorSakhi</span>
                 </div>
 
@@ -458,40 +459,62 @@
 
             <!-- DASHBOARD -->
             <div id="dashboard" class="section active">
-                <div class="msg" id="dashboard-welcome">Welcome back! Fetching your clinic overview...</div>
-                <div class="grid4" style="margin-bottom:16px">
-                    <div class="stat-card">
-                        <div class="stat-num" id="stat-patients">--</div>
-                        <div class="stat-lbl">Active Patients</div>
+                <!-- Hero: greeting, today's summary (filled by loadDashboard) and the three most used actions -->
+                <div class="ds-hero" data-tour="dash-hero">
+                    <div class="ds-hero-txt">
+                        <div class="ds-hero-date" id="ds-hero-date"></div>
+                        <h2 class="ds-hero-hi" id="ds-hero-hi">Welcome back</h2>
+                        <div class="msg ds-hero-msg" id="dashboard-welcome">Fetching your clinic overview…</div>
+                        <div class="ds-quick" role="group" aria-label="Quick actions">
+                            <button type="button" class="ds-quick-btn" onclick="DSShell.go('register')"><span data-ds-icon="user-plus" data-size="18"></span>Register patient</button>
+                            <button type="button" class="ds-quick-btn" onclick="DSShell.go('assessment')"><span data-ds-icon="clipboard-pen-line" data-size="18"></span>New assessment</button>
+                            <button type="button" class="ds-quick-btn" onclick="DSShell.go('treatment-plan')"><span data-ds-icon="sparkles" data-size="18"></span>Treatment plans</button>
+                        </div>
                     </div>
-                    <div class="stat-card" style="border-left: 4px solid var(--color-warning);">
-                        <div class="stat-num" id="stat-pending">--</div>
-                        <div class="stat-lbl">Pending Appointments</div>
+                    <div class="ds-hero-art" data-ds-art="hero" aria-hidden="true"></div>
+                </div>
+
+                <div class="grid4 ds-kpis" style="margin-bottom:16px" data-tour="dash-stats">
+                    <div class="stat-card ds-kpi" data-tone="teal">
+                        <span class="ds-kpi-ic" data-ds-icon="users" data-size="20"></span>
+                        <div class="ds-kpi-body"><div class="stat-num" id="stat-patients">--</div>
+                        <div class="stat-lbl">Active Patients</div></div>
+                        <button type="button" class="ds-info" data-tip="Patients registered in your clinic who are not archived." aria-label="About active patients"><span data-ds-icon="info" data-size="15"></span></button>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-num" id="stat-appointments">--</div>
-                        <div class="stat-lbl">Today's Appointments</div>
+                    <div class="stat-card ds-kpi" data-tone="amber">
+                        <span class="ds-kpi-ic" data-ds-icon="calendar-clock" data-size="20"></span>
+                        <div class="ds-kpi-body"><div class="stat-num" id="stat-pending">--</div>
+                        <div class="stat-lbl">Pending Appointments</div></div>
+                        <button type="button" class="ds-info" data-tip="Registered patients still waiting for a session time. Schedule them from the Pending list." aria-label="About pending appointments"><span data-ds-icon="info" data-size="15"></span></button>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-num" id="stat-sessions">--</div>
-                        <div class="stat-lbl">Sessions (Week)</div>
+                    <div class="stat-card ds-kpi" data-tone="blue">
+                        <span class="ds-kpi-ic" data-ds-icon="calendar-days" data-size="20"></span>
+                        <div class="ds-kpi-body"><div class="stat-num" id="stat-appointments">--</div>
+                        <div class="stat-lbl">Today's Appointments</div></div>
+                        <button type="button" class="ds-info" data-tip="Sessions booked for today, any status except cancelled." aria-label="About today's appointments"><span data-ds-icon="info" data-size="15"></span></button>
+                    </div>
+                    <div class="stat-card ds-kpi" data-tone="coral">
+                        <span class="ds-kpi-ic" data-ds-icon="activity" data-size="20"></span>
+                        <div class="ds-kpi-body"><div class="stat-num" id="stat-sessions">--</div>
+                        <div class="stat-lbl">Sessions (Week)</div></div>
+                        <button type="button" class="ds-info" data-tip="Sessions booked in the last 7 days." aria-label="About sessions this week"><span data-ds-icon="info" data-size="15"></span></button>
                     </div>
                 </div>
-                <div class="grid2">
-                    <div class="card-white" id="dashboard-schedule-card" style="padding: 24px;">
+                <div class="grid2 ds-dash-grid">
+                    <div class="card-white ds-board" id="dashboard-schedule-card" data-tour="dash-board">
                         <div class="b-header-top">
                             <div class="b-title">
-                                <h2>Appointments Overview</h2>
-                                <p>Manage today’s and upcoming patient sessions efficiently.</p>
+                                <h2><span class="ds-h-ic" data-ds-icon="calendar-days" data-size="18"></span>Appointments</h2>
+                                <p>Today's and upcoming sessions. Tap View to open the patient.</p>
                             </div>
-                            <div class="b-filters">
+                            <div class="b-filters" role="tablist" aria-label="Show appointments for">
                                 <button class="b-filter-btn active" id="bf-today" onclick="setBoardFilter('today', this)">Today</button>
                                 <button class="b-filter-btn" id="bf-tomorrow" onclick="setBoardFilter('tomorrow', this)">Tomorrow</button>
                                 <button class="b-filter-btn" id="bf-week" onclick="setBoardFilter('week', this)">This Week</button>
                                 <!-- The (invisible) date field sits on top of the button, so a tap opens the phone's own
                                      date picker; a hidden 0x0 field could not be opened in the Android WebView. -->
                                 <span class="b-pick-wrap" style="position:relative; display:inline-flex; flex-shrink:0; overflow:hidden; border-radius:99px;">
-                                    <button type="button" class="b-filter-btn" id="bf-pick" tabindex="-1">&#128197; Pick Date</button>
+                                    <button type="button" class="b-filter-btn" id="bf-pick" tabindex="-1"><span data-ds-icon="calendar" data-size="14"></span> Pick Date</button>
                                     <input type="date" id="board-date-picker" aria-label="Pick a date"
                                            style="position:absolute; inset:0; width:100%; height:100%; min-height:0; opacity:0; cursor:pointer; border:0; padding:0; margin:0; z-index:2;"
                                            onclick="try { this.showPicker(); } catch (e) {}"
@@ -501,27 +524,37 @@
                         </div>
                         
                         <div class="b-mini-stats">
-                            <div class="m-stat"><div class="m-stat-val" id="ms-total">0</div><div class="m-stat-lbl">Total</div></div>
-                            <div class="m-stat" style="border-bottom: 2px solid #639922;"><div class="m-stat-val" id="ms-confirmed">0</div><div class="m-stat-lbl">Confirmed</div></div>
-                            <div class="m-stat" style="border-bottom: 2px solid #E67E22;"><div class="m-stat-val" id="ms-pending">0</div><div class="m-stat-lbl">Pending</div></div>
-                            <div class="m-stat" style="border-bottom: 2px solid var(--mb-cyan);"><div class="m-stat-val" id="ms-completed">0</div><div class="m-stat-lbl">Completed</div></div>
+                            <div class="m-stat" data-s="total"><div class="m-stat-val" id="ms-total">0</div><div class="m-stat-lbl">Total</div></div>
+                            <div class="m-stat" data-s="ok"><div class="m-stat-val" id="ms-confirmed">0</div><div class="m-stat-lbl">Confirmed</div></div>
+                            <div class="m-stat" data-s="warn"><div class="m-stat-val" id="ms-pending">0</div><div class="m-stat-lbl">Pending</div></div>
+                            <div class="m-stat" data-s="info"><div class="m-stat-val" id="ms-completed">0</div><div class="m-stat-lbl">Completed</div></div>
                         </div>
 
                         <div class="b-list" id="appointments-board-list">
                             <!-- Populated via JS -->
                         </div>
                     </div>
-                    <!-- PENDING APPOINTMENTS PANEL -->
-                    <div class="card-white" style="padding: 24px; display: flex; flex-direction: column; max-height: 520px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-                            <div>
-                                <h2 style="font-size: 16px; font-weight: 600; margin: 0;">Pending Appointments</h2>
-                                <p style="font-size: 12px; color: var(--color-text-secondary); margin: 4px 0 0;">Patients awaiting scheduling</p>
+                    <div class="ds-dash-side">
+                        <!-- PENDING APPOINTMENTS PANEL -->
+                        <div class="card-white ds-pending-card" data-tour="dash-pending">
+                            <div class="ds-card-head">
+                                <div>
+                                    <h2><span class="ds-h-ic warn" data-ds-icon="calendar-clock" data-size="18"></span>Pending Appointments</h2>
+                                    <p>Patients awaiting a session time</p>
+                                </div>
+                                <div id="pending-count-badge" class="ds-count-badge" aria-label="Pending count">0</div>
                             </div>
-                            <div id="pending-count-badge" style="background: linear-gradient(135deg, #E67E22, #F39C12); color: #fff; font-size: 13px; font-weight: 700; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center;">0</div>
+                            <div id="pending-patients-list" class="ds-pending-list"></div>
                         </div>
-                        <div id="pending-patients-list" style="flex: 1; overflow-y: auto; padding-right: 4px;">
-                            <div style="text-align: center; color: var(--color-text-secondary); font-size: 12px; padding: 30px 0;">Loading...</div>
+                        <!-- WEEK CHART: drawn from the appointments the dashboard already loaded (no extra request) -->
+                        <div class="card-white ds-week-card">
+                            <div class="ds-card-head">
+                                <div>
+                                    <h2><span class="ds-h-ic info" data-ds-icon="trending-up" data-size="18"></span>Sessions this week</h2>
+                                    <p id="ds-week-sub">Booked sessions per day, Monday to Sunday</p>
+                                </div>
+                            </div>
+                            <div id="ds-week-chart" class="ds-week-chart"></div>
                         </div>
                     </div>
                 </div>
@@ -529,15 +562,21 @@
 
             <!-- REGISTRATION -->
             <div id="register" class="section">
-                <div class="section-title">Patient registration</div>
-                <form id="patient-reg-form">
+                <div class="ds-page-head">
+                    <span class="ds-ph-ic" data-ds-icon="user-plus" data-size="22"></span>
+                    <div><h2>Register a new patient</h2><p>Add the patient's details and history, then choose their first session time.</p></div>
+                </div>
+                <div class="ds-steps" aria-hidden="true">
+                    <span class="on"><b>1</b>Patient details</span><i></i><span><b>2</b>Pick a session time</span><i></i><span><b>3</b>Assessment</span>
+                </div>
+                <form id="patient-reg-form" data-tour="reg-form">
                     <div class="grid2">
                         <!-- COLUMN 1: PERSONAL INFORMATION -->
                         <div class="card-white" style="padding: 24px;">
-                            <div style="font-size:14px; font-weight:600; color:var(--mb-navy); margin-bottom:16px;">Personal information</div>
+                            <div class="ds-form-head"><span class="ds-h-ic" data-ds-icon="user" data-size="18"></span><div><b>Personal information</b><small>Name and contact number are required</small></div></div>
                             
-                            <label>Full name</label>
-                            <input type="text" id="reg-name" placeholder="Patient full name" required>
+                            <label for="reg-name">Full name <span class="ds-req">*</span></label>
+                            <input type="text" id="reg-name" autocomplete="off" placeholder="Patient full name" required>
                             
                             <label>Date of birth</label>
                             <input type="date" id="reg-dob">
@@ -552,7 +591,7 @@
                                     </select>
                                 </div>
                                 <div>
-                                    <label>Contact number</label>
+                                    <label for="reg-phone">Contact number <span class="ds-req">*</span></label>
                                     <input type="tel" id="reg-phone" placeholder="+91 XXXXXXXXXX" required>
                                 </div>
                             </div>
@@ -566,7 +605,7 @@
 
                         <!-- COLUMN 2: MEDICAL HISTORY -->
                         <div class="card-white" style="padding: 24px;">
-                            <div style="font-size:14px; font-weight:600; color:var(--mb-navy); margin-bottom:16px;">Medical history</div>
+                            <div class="ds-form-head"><span class="ds-h-ic warn" data-ds-icon="heart-pulse" data-size="18"></span><div><b>Medical history</b><small>Optional, helps the assessment and AI plan</small></div></div>
                             
                             <label style="font-size:12px; margin-bottom:10px; display:block; color:var(--color-text-secondary);">Known conditions (check all that apply)</label>
                             <div class="conditions-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:15px;">
@@ -595,10 +634,11 @@
                         </div>
                     </div>
                     
-                    <!-- BOTTOM CENTER SUBMIT -->
-                    <div style="display: flex; justify-content: center; margin-top: 32px; padding-bottom: 20px;">
-                        <button type="submit" class="btn btn-primary" style="padding: 14px 60px; font-size: 15px; font-weight: 700; border-radius: 50px; box-shadow: 0 10px 20px rgba(46, 204, 113, 0.2), 0 4px 6px rgba(0,0,0,0.1); transform: translateY(0); transition: all 0.2s ease;">
-                            Schedule Appointment
+                    <!-- SUBMIT: saves the patient, then opens the scheduler (unchanged handler) -->
+                    <div class="ds-submit-bar">
+                        <div class="ds-submit-hint"><span data-ds-icon="calendar-clock" data-size="18"></span>Next you'll pick the first session time.</div>
+                        <button type="submit" class="btn btn-primary ds-submit-btn">
+                            Schedule Appointment <span data-ds-icon="chevron-right" data-size="18"></span>
                         </button>
                     </div>
                 </form>
@@ -606,17 +646,18 @@
 
             <!-- ASSESSMENT -->
             <div id="assessment" class="section">
-                <div class="assessment-header-banner" style="background: rgba(41, 128, 185, 0.05); padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid rgba(41, 128, 185, 0.1);">
-                    <div style="font-size: 16px; font-weight: 600; color: #2c3e50;">Physical therapy assessment</div>
-                    <div style="font-size: 12px; color: #7f8c8d; margin-top: 4px;">Select a patient and choose your assessment methodology below.</div>
+                <div class="assessment-header-banner ds-page-head">
+                    <span class="ds-ph-ic" data-ds-icon="clipboard-list" data-size="22"></span>
+                    <div><h2>Physiotherapy assessment</h2><p>Pick the patient and session, then fill the form or dictate voice notes. Save as draft anytime.</p></div>
+                    <span class="ds-as-art" data-ds-art="knee" aria-hidden="true"></span>
                 </div>
 
                 <!-- STEP 1: PATIENT IDENTIFICATION (Always Visible) -->
-                <div class="assessment-main-header card-white" style="padding: 24px; margin-bottom: 30px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
+                <div class="assessment-main-header card-white" data-tour="as-picker" style="padding: 24px; margin-bottom: 30px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; align-items: flex-end;">
                         <!-- PATIENT & SESSION SELECT -->
                         <div class="form-group" style="position: relative; margin-bottom: 0;">
-                            <label class="as-step-indicator"><span>1.</span> Select Patient & Session</label>
+                            <label class="as-step-indicator" for="assessment-patient-search"><span>1</span> Patient &amp; session <button type="button" class="ds-info" data-tip="Search by name or phone. The session number links this assessment to that visit; pick an existing one or type a new number." aria-label="About patient and session"><span data-ds-icon="info" data-size="15"></span></button></label>
                             <div style="display: grid; grid-template-columns: 1fr 110px; gap: 10px;">
                                 <div class="searchable-select-wrapper">
                                     <input type="text" id="assessment-patient-search" placeholder="Type name or phone to search..." class="reg-input" autocomplete="off" style="padding: 12px 16px; border-radius: 8px;">
@@ -624,7 +665,7 @@
                                     <input type="hidden" id="assessment-patient-id">
                                 </div>
                                 <div>
-                                    <input type="number" id="assessment-session-select" list="assessment-sessions-list" class="reg-input" style="padding: 12px; border-radius: 8px; font-weight: 600;" placeholder="Sess #">
+                                    <input type="number" id="assessment-session-select" list="assessment-sessions-list" class="reg-input" style="padding: 12px; border-radius: 8px; font-weight: 600;" placeholder="Sess #" aria-label="Session number">
                                     <datalist id="assessment-sessions-list"></datalist>
                                 </div>
                             </div>
@@ -632,15 +673,17 @@
 
                         <!-- STEP 2: METHODOLOGY SELECT (Hidden Initially) -->
                         <div id="as-step-2-container" class="form-group" style="margin-bottom: 0; display: none;">
-                            <label class="as-step-indicator"><span>2.</span> Assessment Method</label>
+                            <label class="as-step-indicator"><span>2</span> How do you want to record it?</label>
                             <div style="display: flex; gap: 15px; margin-top: 10px;">
-                                <div id="mode-btn-manual" class="mode-option-v2" onclick="selectAssessmentMode('manual')">
+                                <div id="mode-btn-manual" class="mode-option-v2" role="button" tabindex="0" onclick="selectAssessmentMode('manual')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
                                     <span id="dot-manual" class="status-dot"></span>
-                                    ✏️ Fill form manually
+                                    <span class="ds-mode-ic" data-ds-icon="pencil" data-size="20"></span>
+                                    <span class="ds-mode-t"><b>Fill the form</b><small>Tap through the clinical fields</small></span>
                                 </div>
-                                <div id="mode-btn-audio" class="mode-option-v2" onclick="selectAssessmentMode('audio')">
+                                <div id="mode-btn-audio" class="mode-option-v2" role="button" tabindex="0" onclick="selectAssessmentMode('audio')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
                                     <span id="dot-audio" class="status-dot"></span>
-                                    🎙️ Via audio script
+                                    <span class="ds-mode-ic" data-ds-icon="mic" data-size="20"></span>
+                                    <span class="ds-mode-t"><b>Voice notes</b><small>Dictate; AI fills the form for review</small></span>
                                 </div>
                             </div>
                             <!-- Saved assessment for this session (draft or completed) and the patient's other sessions -->
@@ -687,7 +730,7 @@
                     
                     <!-- LEFT COLUMN -->
                     <div class="assessment-col" id="as-manual-col-left" style="position: relative; transition: all 0.3s ease;">
-                        <h4 style="font-size: 14px; margin-bottom:15px; border-bottom: 1px solid #eee; padding-bottom: 8px;">Chief complaint & pain</h4>
+                        <h4 class="ds-as-h"><span data-ds-icon="activity" data-size="18"></span>Chief complaint &amp; pain</h4>
                         
                         <div class="form-group">
                             <label>Chief complaint</label>
@@ -744,7 +787,7 @@
 
                     <!-- RIGHT COLUMN -->
                     <div class="assessment-col" id="as-manual-col-right" style="position: relative; transition: all 0.3s ease;">
-                        <h4 style="font-size: 14px; margin-bottom:15px; border-bottom: 1px solid #eee; padding-bottom: 8px;">Range of motion & posture</h4>
+                        <h4 class="ds-as-h"><span data-ds-icon="bone" data-size="18"></span>Range of motion &amp; posture</h4>
                         
                         <div class="form-group">
                             <label>Posture observation</label>
@@ -853,10 +896,10 @@
                             </div>
                         </div>
 
-                        <div class="assessment-footer" style="margin-top: 40px; display:flex; align-items:center; gap: 20px;">
+                        <div class="assessment-footer ds-as-footer" style="margin-top: 40px; display:flex; align-items:center; gap: 20px;">
                             <button class="btn btn-primary" onclick="saveAssessment()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save assessment</button>
                             <button type="button" class="btn btn-primary btn-draft" onclick="saveAssessment('draft')" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save as draft</button>
-                            <button type="button" id="as-generate-plan" class="btn btn-primary txp-gen-btn" style="display:none; padding: 14px 30px; font-size: 14px; font-weight: 700;" onclick="openTreatmentPlanFromAssessment()">✨ Generate Treatment Plan</button>
+                            <button type="button" id="as-generate-plan" class="btn btn-primary txp-gen-btn" style="display:none; padding: 14px 30px; font-size: 14px; font-weight: 700;" onclick="openTreatmentPlanFromAssessment()"><span data-ds-icon="sparkles" data-size="18"></span> Generate Treatment Plan</button>
                         </div>
                     </div>
 
@@ -972,13 +1015,30 @@
 
             <!-- ADMIN -->
             <div id="admin" class="section">
-                <div class="section-title">Clinic Administration</div>
-                <div class="msg">This area is restricted to Admin users only.</div>
-                <div class="grid2">
-                    <div class="card-white">
-                        <h4>Manage Staff</h4>
-                        <div id="admin-user-list">Fetching users...</div>
+                <div class="ds-page-head">
+                    <span class="ds-ph-ic" data-ds-icon="shield-check" data-size="22"></span>
+                    <div><h2>Clinic administration</h2><p>Your team, clinic details and account security in one place. Changes need an owner or admin role.</p></div>
+                </div>
+                <div class="ds-admin-grid">
+                    <button type="button" class="ds-admin-tile" onclick="window.ClinicProfile && ClinicProfile.openProfile()">
+                        <span class="ds-admin-ic" data-ds-icon="building-2" data-size="22"></span>
+                        <b>Clinic Profile</b><small>Hours, services, rooms and equipment the AI plans with</small>
+                    </button>
+                    <button type="button" class="ds-admin-tile" onclick="window.AccountScreens && AccountScreens.openTeam()">
+                        <span class="ds-admin-ic blue" data-ds-icon="users" data-size="22"></span>
+                        <b>Team</b><small>Invite colleagues and set their roles</small>
+                    </button>
+                    <button type="button" class="ds-admin-tile" onclick="window.AccountScreens && AccountScreens.openSecurity()">
+                        <span class="ds-admin-ic coral" data-ds-icon="monitor-smartphone" data-size="22"></span>
+                        <b>Devices &amp; security</b><small>Signed-in devices and password</small>
+                    </button>
+                </div>
+                <div class="card-white ds-admin-staff">
+                    <div class="ds-card-head">
+                        <div><h2><span class="ds-h-ic" data-ds-icon="users" data-size="18"></span>Manage Staff</h2><p>Everyone who can sign in to this clinic</p></div>
+                        <button type="button" class="ds-btn ds-btn-soft" onclick="window.AccountScreens && AccountScreens.openTeam()">Manage</button>
                     </div>
+                    <div id="admin-user-list"></div>
                 </div>
             </div>
 
@@ -990,8 +1050,8 @@
     <div class="pt-panel" id="pt-panel">
         <div class="pt-panel-header" style="background: #2c3e50; color: white; display:flex; justify-content:space-between; align-items:center; padding: 16px 20px;">
             <div style="display:flex; align-items:center; gap:10px;">
-                <span style="font-size:20px;">🤖</span>
-                <h2 style="font-size:16px; margin:0;">Physical Therapy Assistant</h2>
+                <span data-ds-icon="mic" data-size="20" aria-hidden="true"></span>
+                <h2 style="font-size:16px; margin:0;">Voice notes assistant</h2>
             </div>
             <button class="pt-panel-close" onclick="closePTPanel()" style="background:none; border:none; color:white; font-size:24px; cursor:pointer;">&times;</button>
         </div>
@@ -1274,15 +1334,18 @@
     <script src="js/auth.js?v=9"></script>
     <script src="js/api.js?v=1004"></script>
     <script src="js/app.js?v=1000"></script>
+    <script src="js/ui-kit.js?v=1"></script>
+    <script src="js/ui-enhance.js?v=1"></script>
     <script src="js/scheduler-fix.js?v=999"></script>
     <script src="js/android.js?v=1005"></script>
     <script src="js/clinic-profile.js?v=2"></script>
     <script src="js/account.js?v=1"></script>
     <script src="js/treatment-ai.js?v=2"></script>
+    <script src="js/tour.js?v=1"></script>
 
     <!-- TRASH BIN FAB -->
-    <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()">
-        <span class="trash-icon">🗑️</span>
+    <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 7 days">
+        <span class="trash-icon" data-ds-icon="trash-2" data-size="22" aria-hidden="true">🗑️</span>
         <div id="trash-badge" class="trash-badge">0</div>
     </div>
 
@@ -1300,10 +1363,7 @@
             <div class="view-panel-body">
                 <div id="trash-list-container">
                     <!-- Cancelled items will be rendered here -->
-                    <div style="text-align: center; color: var(--color-text-secondary); padding: 40px 10px;">
-                        <div style="font-size: 24px; margin-bottom: 8px;">✨</div>
-                        <div style="font-size: 13px;">Trash is empty.</div>
-                    </div>
+                    <div class="ds-empty"><div class="ds-empty-ic" data-ds-icon="trash-2" data-size="24"></div><div class="ds-empty-t">Trash is empty</div><div class="ds-empty-s">Cancelled sessions and registrations stay here for 7 days so you can restore them.</div></div>
                 </div>
             </div>
             
@@ -1328,6 +1388,8 @@
             </div>
         </div>
     </div>
+    <!-- Design system: loaded last so it layers over the older styles -->
+    <link rel="stylesheet" href="css/premium.css?v=1">
 </body>
 
 
