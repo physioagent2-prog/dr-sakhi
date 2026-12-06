@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.movebetter.physio.data.network.ApiException
 import com.movebetter.physio.data.repository.AuthGateway
 import com.movebetter.physio.data.repository.AuthResult
+import com.movebetter.physio.ui.login.ErrorMessages.Page
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,11 +33,20 @@ data class AuthUiState(
     val emailVerified: Boolean = false,
     // Sign in page: the account exists but the link was never clicked.
     val unverified: Boolean = false,
-    // Red message under the email field ("Please fill a correct email ID.").
+    // Server's verdict on the email (red under the field), with links to Log in / Forgot password / Resend.
     val emailError: String? = null,
+    val emailAction: EmailAction = EmailAction.None,
+    // Server's verdict on the password (e.g. too weak).
+    val passwordError: String? = null,
+    // Top banner: red for errors, blue for info.
     val error: String? = null,
-    val notice: String? = null
+    val notice: String? = null,
+    // One-time success message shown as a toast.
+    val toast: String? = null
 )
+
+/** Extra links shown under the sign-up email field. */
+enum class EmailAction { None, Exists, Unverified }
 
 class AuthViewModel(
     private val repository: AuthGateway
@@ -70,7 +80,10 @@ class AuthViewModel(
         viewModelScope.launch {
             val user = repository.restoreSession()
             if (_state.value.authenticated) return@launch // Google sign-in finished first
-            if (user != null) signedIn(user) else update { it.copy(loading = false) }
+            if (user != null) signedIn(user)
+            else update {
+                it.copy(loading = false, error = if (repository.sessionExpired) ErrorMessages.codes["session_expired"] else null)
+            }
         }
     }
 
@@ -79,6 +92,7 @@ class AuthViewModel(
         update {
             it.copy(
                 screen = screen, busy = false, error = null, notice = null, emailError = null,
+                emailAction = EmailAction.None, passwordError = null,
                 unverified = if (screen == AuthScreen.SignIn) it.unverified else false
             )
         }
@@ -86,18 +100,24 @@ class AuthViewModel(
 
     fun signInWithEmail(email: String, password: String) {
         val cleanEmail = email.trim()
-        if (cleanEmail.isBlank() || password.isBlank()) {
-            update { it.copy(error = "Please enter both email and password.", notice = null) }
-            return
-        }
+        if (AuthValidation.email(cleanEmail) != null || AuthValidation.loginPassword(password) != null) return
         update { it.copy(busy = true, error = null, notice = null, emailError = null, unverified = false) }
         viewModelScope.launch {
             when (val res = repository.login(cleanEmail, password)) {
-                is AuthResult.Success -> signedIn(res.user)
-                is AuthResult.VerificationRequired -> update {
-                    it.copy(busy = false, unverified = true, emailVerified = false, error = "Please verify your email first")
+                is AuthResult.Success -> {
+                    signedIn(res.user)
+                    update { it.copy(toast = ErrorMessages.Success.LOGIN) }
                 }
-                is AuthResult.Failure -> update { it.copy(busy = false, error = res.message) }
+                is AuthResult.VerificationRequired -> update {
+                    it.copy(
+                        busy = false, unverified = true, emailVerified = false,
+                        error = ErrorMessages.codes["email_not_verified"]
+                    )
+                }
+                // The same message whether the email or the password was wrong.
+                is AuthResult.Failure -> update {
+                    it.copy(busy = false, error = ErrorMessages.forError(res.code, res.status, Page.Login))
+                }
             }
         }
     }
@@ -110,35 +130,38 @@ class AuthViewModel(
         password: String,
         confirm: String
     ) {
-        val cleanName = fullName.trim()
-        val cleanPhone = phone.trim()
-        val cleanClinic = clinicName.trim()
         val cleanEmail = email.trim()
-
-        val problem = when {
-            cleanName.length < 2 -> "Please enter your full name."
-            cleanPhone.length < 8 -> "Please enter a valid phone number."
-            cleanClinic.length < 2 -> "Please enter your clinic name."
-            !PasswordRules.allMet(password, confirm) -> "Your password doesn't meet all the rules yet."
-            else -> null
-        }
-        if (!EMAIL_SHAPE.matches(cleanEmail)) {
-            update { it.copy(emailError = BAD_EMAIL, error = null, notice = null) }
-            return
-        }
-        if (problem != null) {
-            update { it.copy(error = problem, notice = null) }
+        val invalid = listOf(
+            AuthValidation.fullName(fullName), AuthValidation.phone(phone), AuthValidation.clinic(clinicName),
+            AuthValidation.email(cleanEmail, signUp = true), AuthValidation.newPassword(password),
+            AuthValidation.confirm(password, confirm)
+        ).any { it != null }
+        if (invalid) return
+        if (!PasswordRules.allMet(password, confirm)) {
+            update { it.copy(passwordError = ErrorMessages.Field.PASSWORD_WEAK) }
             return
         }
 
-        update { it.copy(busy = true, error = null, notice = null, emailError = null) }
+        update {
+            it.copy(busy = true, error = null, notice = null, emailError = null, emailAction = EmailAction.None,
+                passwordError = null)
+        }
         viewModelScope.launch {
-            when (val res = repository.signup(cleanName, cleanPhone, cleanClinic, cleanEmail, password)) {
+            when (val res = repository.signup(fullName.trim(), phone.trim(), clinicName.trim(), cleanEmail, password)) {
                 is AuthResult.Success -> signedIn(res.user)
-                is AuthResult.VerificationRequired -> startVerificationWait(res.email, res.pendingToken)
+                is AuthResult.VerificationRequired -> {
+                    startVerificationWait(res.email, res.pendingToken)
+                    update { it.copy(toast = ErrorMessages.Success.signup(res.email)) }
+                }
                 is AuthResult.Failure -> update {
-                    if (res.code == "bad_email") it.copy(busy = false, emailError = res.message.ifBlank { BAD_EMAIL })
-                    else it.copy(busy = false, error = res.message)
+                    val text = ErrorMessages.forError(res.code, res.status, Page.SignUp)
+                    when (res.code) {
+                        "email_invalid" -> it.copy(busy = false, emailError = text)
+                        "account_exists" -> it.copy(busy = false, emailError = text, emailAction = EmailAction.Exists)
+                        "account_unverified" -> it.copy(busy = false, emailError = text, emailAction = EmailAction.Unverified)
+                        "password_weak", "password_spaces" -> it.copy(busy = false, passwordError = text)
+                        else -> it.copy(busy = false, error = text)
+                    }
                 }
             }
         }
@@ -160,8 +183,8 @@ class AuthViewModel(
                 delay(POLL_EVERY_MS)
                 val res = repository.verificationStatus(pendingToken)
                 val err = res.exceptionOrNull()
-                if (err is ApiException && err.status == 400) {
-                    update { it.copy(error = err.message) }
+                if (err is ApiException && err.code == "verify_link_invalid") {
+                    update { it.copy(error = ErrorMessages.codes["verify_link_invalid"]) }
                     return@launch
                 }
                 if (res.getOrNull() == true) {
@@ -170,7 +193,7 @@ class AuthViewModel(
                     update {
                         it.copy(
                             screen = AuthScreen.SignIn, prefillEmail = email, emailVerified = true,
-                            unverified = false, error = null, notice = "Email verified. Sign in to continue."
+                            unverified = false, error = null, toast = ErrorMessages.Success.VERIFIED
                         )
                     }
                     return@launch
@@ -180,34 +203,49 @@ class AuthViewModel(
         }
     }
 
-    fun resendVerification(email: String) {
+    fun resendVerification(email: String, page: Page = Page.SignUp) {
         val cleanEmail = email.trim()
-        if (cleanEmail.isBlank()) {
-            update { it.copy(emailError = "Enter your email to resend the verify link.") }
+        if (AuthValidation.email(cleanEmail) != null) {
+            update { it.copy(emailError = AuthValidation.email(cleanEmail)) }
             return
         }
         update { it.copy(busy = true, error = null, notice = null) }
         viewModelScope.launch {
             repository.resendVerificationEmail(cleanEmail).fold(
-                onSuccess = { msg -> update { it.copy(busy = false, notice = msg) } },
-                onFailure = { err -> update { it.copy(busy = false, error = err.message) } }
+                onSuccess = { update { it.copy(busy = false, toast = ErrorMessages.Success.RESEND) } },
+                onFailure = { err -> update { it.copy(busy = false, error = failureText(err, page)) } }
             )
         }
     }
 
     fun sendPasswordReset(email: String) {
         val cleanEmail = email.trim()
-        if (!EMAIL_SHAPE.matches(cleanEmail)) {
-            update { it.copy(emailError = BAD_EMAIL, notice = null) }
-            return
-        }
+        if (AuthValidation.email(cleanEmail) != null) return
         update { it.copy(busy = true, error = null, notice = null, emailError = null, pendingEmail = cleanEmail) }
         viewModelScope.launch {
             repository.forgotPassword(cleanEmail).fold(
-                onSuccess = { msg -> update { it.copy(busy = false, screen = AuthScreen.ForgotSent, notice = msg) } },
-                onFailure = { err -> update { it.copy(busy = false, error = err.message) } }
+                // Always the same message, whether or not the account exists.
+                onSuccess = {
+                    update {
+                        it.copy(busy = false, screen = AuthScreen.ForgotSent, notice = ErrorMessages.Success.FORGOT_SENT)
+                    }
+                },
+                onFailure = { err -> update { it.copy(busy = false, error = failureText(err, Page.Forgot)) } }
             )
         }
+    }
+
+    fun phoneResetTapped() {
+        update { it.copy(error = null, notice = ErrorMessages.Success.PHONE_SOON) }
+    }
+
+    fun toastShown() {
+        update { it.copy(toast = null) }
+    }
+
+    private fun failureText(err: Throwable, page: Page): String {
+        val api = err as? ApiException
+        return ErrorMessages.forError(api?.code.orEmpty(), api?.status ?: 0, page)
     }
 
     fun signInWithGoogle(activity: android.app.Activity) {
@@ -226,7 +264,9 @@ class AuthViewModel(
             when (val res = repository.finishGoogleSignIn(token, error)) {
                 is AuthResult.Success -> signedIn(res.user)
                 is AuthResult.VerificationRequired -> update { it.copy(busy = false, notice = res.message) }
-                is AuthResult.Failure -> update { it.copy(loading = false, busy = false, error = res.message) }
+                is AuthResult.Failure -> update {
+                    it.copy(loading = false, busy = false, error = ErrorMessages.forError(res.code, res.status, Page.Login))
+                }
             }
         }
     }
@@ -244,8 +284,9 @@ class AuthViewModel(
     /** Typing clears old messages. The green "verified" email stays until the email is changed. */
     fun clearMessages() {
         val s = _state.value
-        if (s.error != null || s.notice != null || s.emailError != null) {
-            _state.value = s.copy(error = null, notice = null, emailError = null)
+        if (s.error != null || s.notice != null || s.emailError != null || s.passwordError != null) {
+            _state.value = s.copy(error = null, notice = null, emailError = null, emailAction = EmailAction.None,
+                passwordError = null)
         }
     }
 
@@ -257,8 +298,6 @@ class AuthViewModel(
     }
 
     companion object {
-        const val BAD_EMAIL = "Please fill a correct email ID."
-        private val EMAIL_SHAPE = Regex("^[^@\\s]+@[^@\\s]+\\.[A-Za-z]{2,}$")
         private const val POLL_EVERY_MS = 3_000L
         private const val POLL_LIMIT_MS = 30 * 60 * 1_000L
     }

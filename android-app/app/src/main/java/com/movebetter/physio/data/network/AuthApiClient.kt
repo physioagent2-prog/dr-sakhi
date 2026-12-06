@@ -106,7 +106,7 @@ internal fun call(
     val (status, json) = try {
         httpRequest(method, endpoint, payload, token)
     } catch (e: java.io.IOException) {
-        throw ApiException(0, "Cannot reach the server. Check your internet connection.")
+        throw ApiException(0, "Something went wrong. Please check your connection and try again.", "network")
     }
     if (status !in 200..299) {
         val (code, message) = extractDetail(json, status)

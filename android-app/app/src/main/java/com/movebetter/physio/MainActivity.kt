@@ -2,6 +2,7 @@ package com.movebetter.physio
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,6 +17,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModel
@@ -62,6 +64,15 @@ class MainActivity : ComponentActivity() {
                 val vm = authViewModel
                 val state by vm.state.collectAsState()
                 val nav = rememberNavController()
+                val context = LocalContext.current
+
+                // Success messages (account created, link sent, welcome back) show as a toast.
+                LaunchedEffect(state.toast) {
+                    state.toast?.let {
+                        Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+                        vm.toastShown()
+                    }
+                }
 
                 LaunchedEffect(state.loading, state.authenticated) {
                     if (!state.loading) {
@@ -100,6 +111,7 @@ class MainActivity : ComponentActivity() {
                                     onGoogleSignInError = { err -> vm.setError(err) },
                                     onResendVerification = { email -> vm.resendVerification(email) },
                                     onForgotPassword = { email -> vm.sendPasswordReset(email) },
+                                    onPhoneReset = vm::phoneResetTapped,
                                     onShowScreen = vm::showScreen,
                                     onEmailEdited = vm::emailEdited,
                                     onClear = { vm.clearMessages() }

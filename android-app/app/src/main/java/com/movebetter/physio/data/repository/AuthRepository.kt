@@ -24,7 +24,7 @@ sealed class AuthResult {
     data class Success(val user: UserProfile) : AuthResult()
     data class VerificationRequired(val email: String, val message: String, val pendingToken: String = "") : AuthResult()
     /** [code] is the server's reason, e.g. "bad_email" when the address can't receive mail. */
-    data class Failure(val message: String, val code: String = "") : AuthResult()
+    data class Failure(val message: String, val code: String = "", val status: Int = -1) : AuthResult()
 }
 
 interface AuthGateway {
@@ -43,6 +43,8 @@ interface AuthGateway {
     suspend fun verificationStatus(pendingToken: String): Result<Boolean>
     suspend fun forgotPassword(email: String): Result<String>
     suspend fun restoreSession(): UserProfile?
+    /** True when the last restoreSession found a saved sign-in that had expired. */
+    val sessionExpired: Boolean
     fun getCachedSession(): StoredUserSession?
     fun logout()
 }
@@ -80,7 +82,10 @@ class MoveBetterAuthRepository(
                     is AuthOutcome.VerifyEmail -> AuthResult.VerificationRequired(it.email, it.message, it.pendingToken)
                 }
             },
-            onFailure = { AuthResult.Failure(it.message ?: fallback, (it as? ApiException)?.code.orEmpty()) }
+            onFailure = {
+                val api = it as? ApiException
+                AuthResult.Failure(it.message ?: fallback, api?.code.orEmpty(), api?.status ?: 0)
+            }
         )
 
     override suspend fun signup(
@@ -122,7 +127,11 @@ class MoveBetterAuthRepository(
     override suspend fun forgotPassword(email: String): Result<String> =
         apiClient.forgotPassword(email)
 
+    override var sessionExpired: Boolean = false
+        private set
+
     override suspend fun restoreSession(): UserProfile? {
+        sessionExpired = false
         val stored = sessionStore.read() ?: return null
         if (stored.token.isBlank()) return null
         val me = apiClient.me(stored.token)
@@ -135,6 +144,7 @@ class MoveBetterAuthRepository(
         val err = me.exceptionOrNull()
         if (err is ApiException && err.status == 401) {
             sessionStore.clear() // expired: sign in again
+            sessionExpired = true
             return null
         }
         // Offline: keep the cached session; the app screens show their own connection error.
