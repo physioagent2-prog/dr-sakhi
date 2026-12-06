@@ -330,9 +330,17 @@ const API = {
             special_tests: V1.str(data.special_tests).slice(0, 2000),
             functional_limitations: V1.str(data.functional_limitations).slice(0, 2000),
             transcript: V1.str(data.transcript).slice(0, 20000),
+            status: data.status === 'draft' ? 'draft' : 'completed',
+            entry_mode: data.entry_mode === 'voice' ? 'voice' : 'manual',
             extra: data,
         };
         return V1.recordIn(await this._fetch(`/patients/${pid}/assessments`, 'PUT', body));
+    },
+
+    // Every saved assessment of a patient (one per session), oldest session first.
+    async listAssessments(patientId) {
+        const rows = (await this._fetch(`/patients/${patientId}/assessments`, 'GET')) || [];
+        return rows.map(V1.recordIn).sort((a, b) => a.session_number - b.session_number);
     },
 
     async getAssessment(patientId, sessionNumber = null) {
@@ -340,9 +348,9 @@ const API = {
         return V1.recordIn(await this._fetch(`/patients/${patientId}/assessments/latest${q}`, 'GET'));
     },
 
-    async saveAudioTranscript(patientId, transcript, snapshot = null, sessionNumber = 1) {
+    async saveAudioTranscript(patientId, transcript, snapshot = null, sessionNumber = 1, status = 'completed') {
         const existing = await this.getAssessment(patientId, sessionNumber);
-        const data = { ...(existing || {}), patient_id: patientId, session_number: sessionNumber, transcript, entry_mode: 'voice' };
+        const data = { ...(existing || {}), patient_id: patientId, session_number: sessionNumber, transcript, entry_mode: 'voice', status };
         if (!data.chief_complaint && !data.complaint) {
             // Use the AI notes' Chief Complaint line when there is one, so lists and plans show something useful.
             const m = transcript.match(/Chief Complaint:?\s*\n?\s*-?\s*([^\n]+)/i);

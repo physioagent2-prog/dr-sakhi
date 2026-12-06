@@ -638,7 +638,25 @@
                                     🎙️ Via audio script
                                 </div>
                             </div>
+                            <!-- Saved assessment for this session (draft or completed) and the patient's other sessions -->
+                            <div id="as-existing-banner" class="as-existing-banner" style="display:none;"></div>
+                            <div id="as-session-chips" class="as-session-chips"></div>
                         </div>
+                        <style>
+                            .as-existing-banner{margin-top:14px;padding:10px 14px;border-radius:10px;font-size:13px;line-height:1.45;color:#2d3748;border:1px solid #e2e8f0;background:#f7fafc}
+                            .as-existing-banner.draft{background:#fffaf0;border-color:#fbd38d;color:#7b341e}
+                            .as-existing-banner.done{background:#f0fff4;border-color:#9ae6b4;color:#22543d}
+                            .as-existing-banner.new{background:#ebf8ff;border-color:#bee3f8;color:#2a4365}
+                            .as-session-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+                            .as-chip{border:1px solid #cbd5e0;background:#fff;color:#2d3748;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+                            .as-chip.draft{background:#fffaf0;border-color:#f6ad55;color:#9c4221}
+                            .as-chip.done{background:#f0fff4;border-color:#68d391;color:#22543d}
+                            .as-chip.add{border-style:dashed;color:#2b6cb0}
+                            .as-chip.on{outline:2px solid #3AAECC;outline-offset:1px}
+                            span.as-chip{cursor:default}
+                            .btn-draft{background:#fff!important;color:#1B3A5C!important;border:1.5px solid #1B3A5C!important;box-shadow:none!important}
+                            .vp-assessment-item{gap:10px}
+                        </style>
                     </div>
                 </div>
 
@@ -814,6 +832,7 @@
 
                         <div class="assessment-footer" style="margin-top: 40px; display:flex; align-items:center; gap: 20px;">
                             <button class="btn btn-primary" onclick="saveAssessment()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save assessment</button>
+                            <button type="button" class="btn btn-primary btn-draft" onclick="saveAssessment('draft')" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save as draft</button>
                             <button type="button" class="btn btn-primary" onclick="generateProfessionalPDF()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Print form</button>
                         </div>
                     </div>
@@ -1203,6 +1222,9 @@
                     <button type="button" class="btn btn-primary" onclick="saveAudioAssessment()" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding: 12px; font-weight: 700;">
                         <span>💾</span> Save assessment
                     </button>
+                    <button type="button" class="btn btn-primary btn-draft" onclick="saveAudioAssessment('draft')" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding: 12px; font-weight: 700;">
+                        <span>📝</span> Save as draft
+                    </button>
                     <button type="button" class="btn btn-primary" onclick="generateProfessionalPDF()" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding: 12px; font-weight: 700;">
                         <span>🖨️</span> Print form
                     </button>
@@ -1324,6 +1346,14 @@
                             <textarea id="vp-edit-injuries" class="reg-input" style="width:100%; min-height:60px;"></textarea>
                         </div>
                     </div>
+                </div>
+
+                <div class="vp-section">
+                    <div class="vp-section-title" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                        <span>Assessments</span>
+                        <button class="a-btn" id="vp-add-assessment-btn" onclick="addAssessmentFor(currentViewPatientId)">+ Add assessment</button>
+                    </div>
+                    <div id="vp-assessment-list"></div>
                 </div>
 
                 <div class="vp-section">

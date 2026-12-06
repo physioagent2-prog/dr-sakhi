@@ -226,6 +226,10 @@ class AssessmentIn(BaseModel):
     special_tests: str = Field(default="", max_length=2000)
     functional_limitations: str = Field(default="", max_length=2000)
     transcript: str = Field(default="", max_length=20000)
+    # draft = saved part-way to finish later; completed = done. Old records without it count as completed.
+    status: Literal["draft", "completed"] = "completed"
+    # How it was filled: manual form or voice (audio script)
+    entry_mode: Literal["manual", "voice"] = "manual"
     extra: Optional[dict] = None
 
 
