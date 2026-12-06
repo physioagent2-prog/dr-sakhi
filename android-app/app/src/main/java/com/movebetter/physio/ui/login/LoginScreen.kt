@@ -620,8 +620,10 @@ private fun VerifyWaitPage(state: AuthUiState, onResend: () -> Unit, onBack: () 
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, Color(0xFFCBD5E1))
         ) { Text("Resend link", color = MidBlue, fontWeight = FontWeight.SemiBold) }
-        TextButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("Back to Sign In", color = MidBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            TextButton(onClick = onBack) {
+                Text("Back to Sign In", color = MidBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
