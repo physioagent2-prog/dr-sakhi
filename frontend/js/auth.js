@@ -192,7 +192,7 @@ function rememberClinicName(email, clinicName) {
 function toSessionUser(u) {
     u = u || {};
     return {
-        sub: u.id, id: u.id, email: u.email || '', full_name: u.full_name || 'Doctor',
+        sub: u.id, id: u.id, uid: u.id, email: u.email || '', full_name: u.full_name || 'Doctor',
         clinic_name: clinicNameFor(u.email || ''), phone_number: u.phone || '',
         role: u.role || 'Admin', email_verified: true
     };

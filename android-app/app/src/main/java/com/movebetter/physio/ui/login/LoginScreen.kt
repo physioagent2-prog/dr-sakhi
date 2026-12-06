@@ -389,7 +389,7 @@ fun LoginScreen(
 
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Secured by Firebase Authentication",
+                            "Secured by Amazon Web Services",
                             color = Muted,
                             fontSize = 11.sp,
                             modifier = Modifier.align(Alignment.CenterHorizontally)

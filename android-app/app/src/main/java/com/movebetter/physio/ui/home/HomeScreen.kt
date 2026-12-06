@@ -52,10 +52,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.google.firebase.auth.FirebaseAuth
 import com.movebetter.physio.AndroidAuthBridge
 import com.movebetter.physio.data.repository.ClinicProfile
 import com.movebetter.physio.data.repository.ClinicRepository
+import com.movebetter.physio.data.network.ApiConfig
+import com.movebetter.physio.di.ServiceLocator
 import com.movebetter.physio.ui.theme.MidBlue
 import com.movebetter.physio.ui.theme.Muted
 import com.movebetter.physio.ui.theme.Navy
@@ -65,7 +66,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-private const val DEFAULT_CLINIC_URL = "http://127.0.0.1:8000"
+// The app screens on the Dr. Sakhi v1 backend (set at build time, defaults to the AWS test server)
+private val DEFAULT_CLINIC_URL = ApiConfig.CLINIC_APP_URL
+private val OLD_LOCAL_URLS = setOf("http://10.0.2.2:8000", "http://127.0.0.1:8000")
 
 private fun normalizeAccountKey(raw: String): String {
     val clean = raw.trim().lowercase()
@@ -134,7 +137,7 @@ fun HomeScreen(
 
     val savedUrl = remember {
         val stored = prefs.getString("server_url", null)
-        if (stored.isNullOrBlank() || stored == "http://10.0.2.2:8000") DEFAULT_CLINIC_URL else stored
+        if (stored.isNullOrBlank() || stored in OLD_LOCAL_URLS) DEFAULT_CLINIC_URL else stored
     }
 
     var serverUrl by remember { mutableStateOf(savedUrl) }
@@ -144,21 +147,12 @@ fun HomeScreen(
     var loadError by remember { mutableStateOf<String?>(null) }
     var filePathCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
 
-    var nativeUid by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser?.uid.orEmpty()) }
+    val session = remember { ServiceLocator.repository(context).getCachedSession() }
+    var nativeUid by remember { mutableStateOf(session?.uid.orEmpty()) }
     var webSyncedUid by remember { mutableStateOf("") }
     var lastCheckedUid by remember { mutableStateOf("") }
 
-    DisposableEffect(Unit) {
-        val auth = FirebaseAuth.getInstance()
-        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            nativeUid = firebaseAuth.currentUser?.uid.orEmpty()
-        }
-        auth.addAuthStateListener(listener)
-        onDispose { auth.removeAuthStateListener(listener) }
-    }
-
-    val currentUser = FirebaseAuth.getInstance().currentUser
-    val userEmail = currentUser?.email?.takeIf { it.isNotBlank() } ?: phoneNumber
+    val userEmail = session?.email?.takeIf { it.isNotBlank() } ?: phoneNumber
     val displayName = fullName.trim().ifBlank { userEmail.substringBefore("@").ifBlank { "Doctor" } }
 
     // WebView active account always overrides native fallback
@@ -207,11 +201,11 @@ fun HomeScreen(
 
     LaunchedEffect(serverUrl, isLoading, loadError) {
         if (isLoading && loadError == null) {
-            delay(8000)
+            delay(20000)
             if (isLoading && loadError == null) {
                 webViewRef?.stopLoading()
                 isLoading = false
-                loadError = "Connection timed out (8s). Ensure FastAPI server is running on port 8000 and USB reverse / Wi-Fi IP is active."
+                loadError = "Connection timed out. Check your internet connection and try again."
             }
         }
     }
@@ -253,7 +247,6 @@ fun HomeScreen(
                             AndroidBridge(
                                 onLogoutCallback = {
                                     post {
-                                        FirebaseAuth.getInstance().signOut()
                                         nativeUid = ""
                                         webSyncedUid = ""
                                         lastCheckedUid = ""
@@ -286,8 +279,7 @@ fun HomeScreen(
                                         val normalized = normalizeAccountKey(uidFromWeb)
                                         if (normalized.isBlank()) {
                                             if (webSyncedUid.isNotBlank() || nativeUid.isNotBlank()) {
-                                                FirebaseAuth.getInstance().signOut()
-                                                nativeUid = ""
+                                                        nativeUid = ""
                                                 webSyncedUid = ""
                                                 lastCheckedUid = ""
                                                 clinicProfile = null
@@ -342,8 +334,10 @@ fun HomeScreen(
                                 super.onPageFinished(view, url)
                                 if (loadError != null) return
 
-                                val currentNativeUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-                                val userSyncSnippet = if (currentNativeUid.isNotBlank()) {
+                                val currentSession = ServiceLocator.repository(context).getCachedSession()
+                                val currentNativeUid = currentSession?.uid.orEmpty()
+                                val nativeToken = currentSession?.token.orEmpty()
+                                val userSyncSnippet = if (currentNativeUid.isNotBlank() && nativeToken.isNotBlank()) {
                                     val resolvedEmail = if (userEmail.contains("@")) userEmail else "$currentNativeUid@movebetter.local"
                                     val userJson = JSONObject().apply {
                                         put("id", currentNativeUid)
@@ -351,11 +345,11 @@ fun HomeScreen(
                                         put("phone", phoneNumber)
                                         put("full_name", displayName)
                                         put("email", resolvedEmail)
-                                        put("role", "Admin")
+                                        put("role", currentSession?.role ?: "Therapist")
                                     }.toString()
-                                    val token = "firebase:$currentNativeUid:$resolvedEmail"
+                                    val token = nativeToken
                                     """
-                                        if (!localStorage.getItem('mb_user')) {
+                                        if (localStorage.getItem('mb_token') !== ${JSONObject.quote(token)}) {
                                             localStorage.setItem('mb_token', ${JSONObject.quote(token)});
                                             localStorage.setItem('mb_user', ${JSONObject.quote(userJson)});
                                             if (typeof checkSession === 'function') { checkSession(); }
@@ -373,24 +367,11 @@ fun HomeScreen(
 
                                         function getActiveWebUid() {
                                             try {
-                                                if (window.firebase && firebase.auth && firebase.auth().currentUser) {
-                                                    var u = firebase.auth().currentUser;
-                                                    return String(u.uid || u.email || '');
-                                                }
-                                            } catch (e) {}
-                                            try {
                                                 var raw = localStorage.getItem('mb_user');
                                                 if (raw) {
                                                     var parsed = JSON.parse(raw);
-                                                    var id = parsed.uid || parsed.email || parsed.id || '';
-                                                    if (id && id !== 'firebase-user') return String(id);
-                                                }
-                                            } catch (e) {}
-                                            try {
-                                                var tok = localStorage.getItem('mb_token') || '';
-                                                if (tok.indexOf('firebase:') === 0) {
-                                                    var parts = tok.split(':');
-                                                    if (parts[1] && parts[1] !== 'firebase-user') return String(parts[1]);
+                                                    var id = parsed.uid || parsed.id || parsed.email || '';
+                                                    if (id) return String(id);
                                                 }
                                             } catch (e) {}
                                             return '';
@@ -402,17 +383,6 @@ fun HomeScreen(
                                                 window.AndroidBridge.syncWebUser(uid);
                                             }
                                         }
-
-                                        try {
-                                            if (window.firebase && firebase.auth) {
-                                                firebase.auth().onAuthStateChanged(function(user) {
-                                                    var uid = user ? String(user.uid || user.email || '') : getActiveWebUid();
-                                                    if (window.AndroidBridge && typeof window.AndroidBridge.syncWebUser === 'function') {
-                                                        window.AndroidBridge.syncWebUser(uid);
-                                                    }
-                                                });
-                                            }
-                                        } catch (e) {}
 
                                         syncUidToAndroid();
                                         setInterval(syncUidToAndroid, 1000);
@@ -495,7 +465,7 @@ fun HomeScreen(
                 OutlinedTextField(
                     value = urlInput,
                     onValueChange = { urlInput = it },
-                    label = { Text("Server URL (USB: http://127.0.0.1:8000)") },
+                    label = { Text("Server URL") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -542,7 +512,6 @@ fun HomeScreen(
                 Spacer(Modifier.height(10.dp))
                 OutlinedButton(
                     onClick = {
-                        FirebaseAuth.getInstance().signOut()
                         nativeUid = ""
                         webSyncedUid = ""
                         lastCheckedUid = ""

@@ -1,5 +1,6 @@
 package com.movebetter.physio.data.network
 
+import com.movebetter.physio.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -10,321 +11,185 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object ApiConfig {
-    // AWS API Gateway HTTP API v2 (Production — Cognito-backed)
-    var BASE_URL = "https://vsj7akvjq4.execute-api.ap-southeast-2.amazonaws.com/api"
+    // Dr. Sakhi v1 backend. Set at build time (DRSAKHI_API_URL); defaults to the AWS test server.
+    val SERVER_URL: String = BuildConfig.SERVER_URL.trimEnd('/')
+    val BASE_URL: String = "$SERVER_URL/api"
+    // The app's screens (the original mobile web app), served by the same backend.
+    val CLINIC_APP_URL: String = "$SERVER_URL/app/"
 }
 
 // ─── Data models ────────────────────────────────────────────────────────────
 
+data class UserDto(
+    val id: String,
+    val email: String,
+    val fullName: String,
+    val phone: String = "",
+    val role: String = "Therapist"
+)
+
 data class LoginResponse(
     val accessToken: String,
-    val idToken: String,
-    val refreshToken: String,
     val expiresIn: Int,
-    val tokenType: String,
     val user: UserDto
 )
 
-data class SignupResponse(
-    val userSub: String,
-    val email: String,
-    val confirmed: Boolean,
-    val verificationDestination: String,
-    val nextStep: String,  // "verify-email"
-    val message: String
-)
+/** What the server said about a sign in or sign up. */
+sealed class AuthOutcome {
+    data class SignedIn(val response: LoginResponse) : AuthOutcome()
+    data class VerifyEmail(val email: String, val message: String) : AuthOutcome()
+}
 
-data class UserDto(
-    val sub: String,
-    val email: String,
-    val fullName: String,
-    val role: String,
-    val emailVerified: Boolean = false,
-    val phoneNumber: String = "",
-    val phoneVerified: Boolean = false
-)
-
-data class TokenRefreshResponse(
-    val accessToken: String,
-    val idToken: String,
-    val expiresIn: Int
-)
+class ApiException(val status: Int, message: String, val code: String = "") : Exception(message)
 
 // ─── HTTP helper ─────────────────────────────────────────────────────────────
 
-private fun httpPost(endpoint: String, payload: JSONObject, token: String? = null): Pair<Int, JSONObject?> {
+internal fun httpRequest(
+    method: String,
+    endpoint: String,
+    payload: JSONObject? = null,
+    token: String? = null
+): Pair<Int, JSONObject?> {
     val url = URL("${ApiConfig.BASE_URL}/$endpoint")
     val conn = (url.openConnection() as HttpURLConnection).apply {
-        requestMethod = "POST"
-        setRequestProperty("Content-Type", "application/json")
+        requestMethod = method
         setRequestProperty("Accept", "application/json")
         if (token != null) setRequestProperty("Authorization", "Bearer $token")
         connectTimeout = 20_000
-        readTimeout = 20_000
-        doOutput = true
+        readTimeout = 30_000
+        if (payload != null) {
+            setRequestProperty("Content-Type", "application/json")
+            doOutput = true
+        }
     }
-    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
-    val code = conn.responseCode
-    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-    val body = try {
-        JSONObject(BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText())
-    } catch (_: Exception) { null }
-    return Pair(code, body)
+    try {
+        if (payload != null) {
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
+        }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() }.orEmpty()
+        val body = try {
+            if (text.isBlank() || text == "null") null else JSONObject(text)
+        } catch (_: Exception) {
+            null
+        }
+        return Pair(code, body)
+    } finally {
+        conn.disconnect()
+    }
 }
 
-private fun httpGet(endpoint: String, token: String): Pair<Int, JSONObject?> {
-    val url = URL("${ApiConfig.BASE_URL}/$endpoint")
-    val conn = (url.openConnection() as HttpURLConnection).apply {
-        requestMethod = "GET"
-        setRequestProperty("Authorization", "Bearer $token")
-        setRequestProperty("Accept", "application/json")
-        connectTimeout = 15_000
-        readTimeout = 15_000
+/** FastAPI puts the reason in `detail`: a string, or {code, message}, or a list of field errors. */
+internal fun extractDetail(json: JSONObject?, status: Int): Pair<String, String> {
+    val fallback = if (status >= 500) "Server error. Please try again." else "Request failed ($status)"
+    val detail = json?.opt("detail") ?: return Pair("", fallback)
+    return when (detail) {
+        is String -> Pair("", detail)
+        is JSONObject -> Pair(detail.optString("code"), detail.optString("message", fallback))
+        is org.json.JSONArray -> {
+            val parts = (0 until detail.length()).mapNotNull { detail.optJSONObject(it)?.optString("msg") }
+            Pair("", parts.joinToString("; ").ifBlank { fallback })
+        }
+        else -> Pair("", fallback)
     }
-    val code = conn.responseCode
-    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-    val body = try {
-        JSONObject(BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText())
-    } catch (_: Exception) { null }
-    return Pair(code, body)
 }
 
-private fun extractDetail(json: JSONObject?): String =
-    json?.optString("detail") ?: json?.optString("message") ?: "Request failed"
+internal fun call(
+    method: String,
+    endpoint: String,
+    payload: JSONObject? = null,
+    token: String? = null
+): JSONObject? {
+    val (status, json) = try {
+        httpRequest(method, endpoint, payload, token)
+    } catch (e: java.io.IOException) {
+        throw ApiException(0, "Cannot reach the server. Check your internet connection.")
+    }
+    if (status !in 200..299) {
+        val (code, message) = extractDetail(json, status)
+        throw ApiException(status, message, code)
+    }
+    return json
+}
+
+private fun parseUser(o: JSONObject) = UserDto(
+    id = o.optString("id"),
+    email = o.optString("email"),
+    fullName = o.optString("full_name", "Doctor"),
+    phone = o.optString("phone"),
+    role = o.optString("role", "Therapist")
+)
+
+private fun parseOutcome(json: JSONObject?, email: String): AuthOutcome {
+    if (json != null && json.has("access_token")) {
+        return AuthOutcome.SignedIn(
+            LoginResponse(
+                accessToken = json.getString("access_token"),
+                expiresIn = json.optInt("expires_in", 3600),
+                user = parseUser(json.getJSONObject("user"))
+            )
+        )
+    }
+    return AuthOutcome.VerifyEmail(
+        email = json?.optString("email")?.ifBlank { email } ?: email,
+        message = json?.optString("message")?.ifBlank { null }
+            ?: "Verification link sent to $email! Please click the link in your email, then Sign In."
+    )
+}
 
 // ─── Auth API Client ─────────────────────────────────────────────────────────
 
 class AuthApiClient {
 
-    /**
-     * Login with email + password via Cognito.
-     * Returns access_token (for API calls), id_token, refresh_token.
-     */
-    suspend fun login(email: String, password: String): Result<LoginResponse> = withContext(Dispatchers.IO) {
-        try {
+    suspend fun login(email: String, password: String): Result<AuthOutcome> = withContext(Dispatchers.IO) {
+        runCatching {
             val payload = JSONObject().put("email", email.trim()).put("password", password)
-            val (code, json) = httpPost("auth/login", payload)
-            if (code in 200..299 && json != null) {
-                val userObj = json.getJSONObject("user")
-                Result.success(
-                    LoginResponse(
-                        accessToken = json.getString("access_token"),
-                        idToken = json.optString("id_token", ""),
-                        refreshToken = json.optString("refresh_token", ""),
-                        expiresIn = json.optInt("expires_in", 3600),
-                        tokenType = json.optString("token_type", "Bearer"),
-                        user = UserDto(
-                            sub = userObj.optString("sub", ""),
-                            email = userObj.optString("email", email),
-                            fullName = userObj.optString("full_name", "Doctor"),
-                            role = userObj.optString("role", "Admin"),
-                            emailVerified = userObj.optBoolean("email_verified", false),
-                            phoneNumber = userObj.optString("phone_number", ""),
-                            phoneVerified = userObj.optBoolean("phone_verified", false)
-                        )
-                    )
-                )
-            } else {
-                Result.failure(Exception(extractDetail(json)))
+            try {
+                parseOutcome(call("POST", "auth/login", payload), email.trim())
+            } catch (e: ApiException) {
+                if (e.code == "email_not_verified") {
+                    AuthOutcome.VerifyEmail(email.trim(), e.message ?: "Please verify your email first!")
+                } else {
+                    throw e
+                }
             }
-        } catch (e: Exception) {
-            Result.failure(Exception("Cannot reach server: ${e.localizedMessage}"))
         }
     }
 
-    /**
-     * Register a new user. Returns signup response with next_step = "verify-email".
-     */
     suspend fun signup(
-        fullName: String,
         email: String,
         password: String,
-        phone: String = ""
-    ): Result<SignupResponse> = withContext(Dispatchers.IO) {
-        try {
-            val payload = JSONObject().apply {
-                put("full_name", fullName.trim())
-                put("email", email.trim())
-                put("password", password)
-                put("consent_given", true)
-                if (phone.isNotBlank()) put("phone", phone.trim())
-            }
-            val (code, json) = httpPost("auth/signup", payload)
-            if (code in 200..299 && json != null) {
-                Result.success(
-                    SignupResponse(
-                        userSub = json.optString("user_sub", ""),
-                        email = json.optString("email", email),
-                        confirmed = json.optBoolean("confirmed", false),
-                        verificationDestination = json.optString("verification_destination", email),
-                        nextStep = json.optString("next_step", "verify-email"),
-                        message = json.optString("message", "Account created!")
-                    )
-                )
-            } else {
-                Result.failure(Exception(extractDetail(json)))
-            }
-        } catch (e: Exception) {
-            Result.failure(Exception("Cannot reach server: ${e.localizedMessage}"))
-        }
-    }
-
-    /**
-     * Confirm signup with 6-digit email verification code.
-     */
-    suspend fun verifyEmail(email: String, code: String): Result<String> = withContext(Dispatchers.IO) {
-        try {
-            val payload = JSONObject().put("email", email.trim()).put("code", code.trim())
-            val (statusCode, json) = httpPost("auth/verify-email", payload)
-            if (statusCode in 200..299) {
-                Result.success(json?.optString("message") ?: "Email verified!")
-            } else {
-                Result.failure(Exception(extractDetail(json)))
-            }
-        } catch (e: Exception) {
-            Result.failure(Exception("Verification failed: ${e.localizedMessage}"))
-        }
-    }
-
-    /**
-     * Resend email verification code.
-     */
-    suspend fun resendVerification(email: String): Result<String> = withContext(Dispatchers.IO) {
-        try {
-            val payload = JSONObject().put("email", email.trim())
-            val (statusCode, json) = httpPost("auth/resend-verification", payload)
-            if (statusCode in 200..299) {
-                Result.success(json?.optString("message") ?: "Code resent!")
-            } else {
-                Result.failure(Exception(extractDetail(json)))
-            }
-        } catch (e: Exception) {
-            Result.failure(Exception("Resend failed: ${e.localizedMessage}"))
-        }
-    }
-
-    /**
-     * Trigger forgot password — sends OTP code to user's email.
-     */
-    suspend fun forgotPassword(email: String): Result<String> = withContext(Dispatchers.IO) {
-        try {
-            val payload = JSONObject().put("email", email.trim())
-            val (statusCode, json) = httpPost("auth/forgot-password", payload)
-            // Always success from client side (server never reveals existence)
-            Result.success(json?.optString("message") ?: "Password reset code sent.")
-        } catch (e: Exception) {
-            Result.failure(Exception("Cannot reach server: ${e.localizedMessage}"))
-        }
-    }
-
-    /**
-     * Confirm password reset with OTP code from email + new password.
-     */
-    suspend fun confirmResetPassword(
-        email: String,
-        code: String,
-        newPassword: String,
-        confirmPassword: String
-    ): Result<String> = withContext(Dispatchers.IO) {
-        try {
-            val payload = JSONObject().apply {
-                put("email", email.trim())
-                put("code", code.trim())
-                put("new_password", newPassword)
-                put("confirm_password", confirmPassword)
-            }
-            val (statusCode, json) = httpPost("auth/confirm-reset-password", payload)
-            if (statusCode in 200..299) {
-                Result.success(json?.optString("message") ?: "Password reset successfully!")
-            } else {
-                Result.failure(Exception(extractDetail(json)))
-            }
-        } catch (e: Exception) {
-            Result.failure(Exception("Reset failed: ${e.localizedMessage}"))
-        }
-    }
-
-    /**
-     * Refresh tokens using refresh_token.
-     */
-    suspend fun refreshToken(refreshToken: String): Result<TokenRefreshResponse> = withContext(Dispatchers.IO) {
-        try {
-            val payload = JSONObject().put("refresh_token", refreshToken)
-            val (statusCode, json) = httpPost("auth/refresh", payload)
-            if (statusCode in 200..299 && json != null) {
-                Result.success(
-                    TokenRefreshResponse(
-                        accessToken = json.getString("access_token"),
-                        idToken = json.optString("id_token", ""),
-                        expiresIn = json.optInt("expires_in", 3600)
-                    )
-                )
-            } else {
-                Result.failure(Exception(extractDetail(json)))
-            }
-        } catch (e: Exception) {
-            Result.failure(Exception("Token refresh failed: ${e.localizedMessage}"))
-        }
-    }
-
-    /**
-     * Validate current access token and get user info.
-     */
-    suspend fun checkSession(accessToken: String): Result<UserDto> = withContext(Dispatchers.IO) {
-        try {
-            val (statusCode, json) = httpGet("auth/me", accessToken)
-            if (statusCode in 200..299 && json != null) {
-                Result.success(
-                    UserDto(
-                        sub = json.optString("sub", json.optString("id", "")),
-                        email = json.optString("email", ""),
-                        fullName = json.optString("full_name", "Doctor"),
-                        role = json.optString("role", "Admin"),
-                        emailVerified = json.optBoolean("email_verified", false),
-                        phoneNumber = json.optString("phone_number", ""),
-                        phoneVerified = json.optBoolean("phone_verified", false)
-                    )
-                )
-            } else {
-                Result.failure(Exception("Session expired (Code $statusCode)"))
-            }
-        } catch (e: Exception) {
-            Result.failure(Exception("Session check failed: ${e.localizedMessage}"))
-        }
-    }
-
-    /**
-     * Global sign-out — invalidates all Cognito tokens server-side.
-     */
-    suspend fun logout(accessToken: String): Result<String> = withContext(Dispatchers.IO) {
-        try {
-            val payload = JSONObject()
-            val (_, json) = httpPost("auth/logout", payload, accessToken)
-            Result.success(json?.optString("message") ?: "Logged out successfully.")
-        } catch (e: Exception) {
-            // Non-fatal — always clear local tokens regardless
-            Result.success("Logged out locally.")
-        }
-    }
-    suspend fun sendWelcomeEmail(
-        email: String,
         fullName: String,
+        phone: String,
         clinicName: String
-    ): Result<String> = withContext(Dispatchers.IO) {
-        try {
-            val payload = JSONObject().apply {
-                put("email", email.trim())
-                put("full_name", fullName.trim())
-                put("clinic_name", clinicName.trim())
-            }
-            val (statusCode, json) = httpPost("auth/send-welcome-email", payload)
-            if (statusCode in 200..299) {
-                Result.success(json?.optString("message") ?: "Welcome email sent!")
-            } else {
-                Result.failure(Exception(extractDetail(json)))
-            }
-        } catch (e: Exception) {
-            Result.failure(Exception("Local server unreachable: ${e.localizedMessage}"))
+    ): Result<AuthOutcome> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject()
+                .put("email", email.trim())
+                .put("password", password)
+                .put("full_name", fullName.trim())
+                .put("phone", phone.trim())
+                .put("clinic_name", clinicName.trim())
+            parseOutcome(call("POST", "auth/signup", payload), email.trim())
         }
+    }
+
+    suspend fun resendVerification(email: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val json = call("POST", "auth/resend-verification", JSONObject().put("email", email.trim()))
+            json?.optString("message")?.ifBlank { null } ?: "Verification link resent to ${email.trim()}."
+        }
+    }
+
+    suspend fun forgotPassword(email: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val json = call("POST", "auth/forgot-password", JSONObject().put("email", email.trim()))
+            json?.optString("message")?.ifBlank { null } ?: "Password reset link sent to ${email.trim()}."
+        }
+    }
+
+    suspend fun me(accessToken: String): Result<UserDto> = withContext(Dispatchers.IO) {
+        runCatching { parseUser(call("GET", "auth/me", token = accessToken) ?: JSONObject()) }
     }
 }
