@@ -2,8 +2,11 @@ name: Android release
 
 # Builds a signed release APK and attaches it to a GitHub Release, which gives a free,
 # permanent download link to share (CI artifacts expire; release assets do not).
-# Runs when a release is published on GitHub, or by hand from the Actions tab.
+# Runs when android-app/RELEASE_VERSION changes (bump it to ship an update), when a release is
+# published on GitHub, or by hand from the Actions tab.
 on:
+  push:
+    paths: [android-app/RELEASE_VERSION]
   release:
     types: [published]
   workflow_dispatch:
@@ -16,7 +19,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-release-${{ github.event.release.tag_name || inputs.tag }}
+  group: android-release-${{ github.ref }}
 
 jobs:
   apk:
@@ -24,10 +27,16 @@ jobs:
     defaults:
       run:
         working-directory: android-app
-    env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Work out the release tag
+        env:
+          GIVEN_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          TAG="${GIVEN_TAG:-android-v$(tr -d '[:space:]' < RELEASE_VERSION)}"
+          echo "Release tag: $TAG"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -73,7 +82,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title "Dr. Sakhi Android $TAG" \
-              --notes "Download the APK below and open it on your Android phone to install."
+            # Builds from a branch other than main are marked as pre-releases.
+            PRE=""; [ "$GITHUB_REF" != "refs/heads/main" ] && [ "$GITHUB_EVENT_NAME" = "push" ] && PRE="--prerelease"
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "Dr. Sakhi Android ${TAG#android-v}" $PRE \
+              --notes "Download the APK below and open it on your Android phone to install it (allow \"Install unknown apps\" when asked). If an earlier test version of the app is on the phone, uninstall it first."
           fi
           gh release upload "$TAG" "$APK" --clobber
