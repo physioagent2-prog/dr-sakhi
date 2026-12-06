@@ -14,4 +14,5 @@ First structured version.
 - CI on GitHub Actions.
 - AWS: Terraform for test and prod (DynamoDB with deletion protection, TTL and encryption; Lambda with a function URL; budget alert), all inside the free tier.
 - Double booking is blocked inside DynamoDB with a transaction, not just checked beforehand.
+- Android: native Kotlin + Jetpack Compose app replacing the WebView wrapper, covering every web app feature; Robolectric Compose UI tests, unit tests and an emulator test in CI; signed APK published to GitHub Releases by a workflow.
 - Old Supabase / Firebase / Cognito / RDS code moved to `legacy/` for reference.
