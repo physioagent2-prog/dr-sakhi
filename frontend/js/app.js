@@ -1003,8 +1003,15 @@ function stopActiveRecordingUI() {
 }
 
 async function processAudioTranscription(file, target) {
-    const patientId = document.getElementById('tpv-patient-id').value || document.getElementById('assessment-patient-id').value || document.getElementById('tp-patient-id').value;
-    const sessionStr = document.getElementById('tp-session-select')?.value || document.getElementById('assessment-session-select')?.value;
+    // Voice notes belong to the patient and session picked on Assess. (Reading a removed field,
+    // tpv-patient-id, crashed here with "Cannot read properties of null" after every recording.)
+    const val = id => document.getElementById(id)?.value || '';
+    const patientId = target === 'notes'
+        ? (val('assessment-patient-id') || val('tp-patient-id'))
+        : (val('tpv-patient-id') || val('tp-patient-id') || val('assessment-patient-id'));
+    const sessionStr = target === 'notes'
+        ? (val('assessment-session-select') || val('tp-session-select'))
+        : (val('tp-session-select') || val('assessment-session-select'));
     const sessionNumber = parseInt(sessionStr) || 1;
 
     if (!patientId) {
