@@ -408,15 +408,89 @@ def list_clinical(kind: str, patient_id: str) -> List[dict]:
 
 # ---------- clinic profile (one per signed-in user, set up from the Android app) ----------
 
+# Keys:
+#   CLINIC#<clinic_id> / PROFILE            the clinic profile (one per clinic)
+#   MEMBER#<user_id>   / CLINIC#<clinic_id>  a user's membership of a clinic, with their role.
+#                                            GSI1 (CLINICSTAFF#<clinic_id>) lists a clinic's members.
+# A doctor's own clinic uses their user id as the clinic id, so repeated logins or two
+# devices onboarding at once always write the same records and can never make a duplicate.
+# Staff accounts added later get a MEMBER# record pointing at the same clinic id.
+
+CLINIC_EDIT_ROLES = {"owner", "admin"}
+
+
+def _membership(user_id: str) -> Optional[dict]:
+    items = _query_all(KeyConditionExpression=Key("PK").eq(f"MEMBER#{user_id}"), ConsistentRead=True)
+    return _clean(items[0]) if items else None
+
+
+def _legacy_clinic_profile(old: dict) -> dict:
+    """The earlier Clinic Setup dialog's flat record, mapped onto the onboarding sections as a draft."""
+    days = {"monday": "Mon", "tuesday": "Tue", "wednesday": "Wed", "thursday": "Thu", "friday": "Fri",
+            "saturday": "Sat", "sunday": "Sun"}
+    equipment = [{"name": n, "quantity": 1, "category": "", "custom": True}
+                 for n in (old.get("machines") or []) + (old.get("instruments") or []) if n]
+    return {
+        "clinic": {
+            "name": old.get("clinic_name", ""), "address": old.get("address", ""),
+            "working_days": [days.get(str(d).lower(), str(d)[:3].title()) for d in old.get("working_days") or []],
+        },
+        "services": {"selected": [], "custom": old.get("specializations") or []},
+        "equipment": equipment,
+        "credentials": {"registration_number": old.get("reg_number", ""),
+                        "owner_qualification": old.get("qualification", "")},
+        "home_visit": {"available": bool(old.get("home_visit_available"))},
+        "capacity": {"session_duration_mins": int(old.get("session_duration_mins") or 0)},
+        "legacy": True,
+    }
+
+
 def get_clinic_profile(user_id: str) -> Optional[dict]:
-    resp = get_table().get_item(Key={"PK": f"CLINIC#{user_id}", "SK": "PROFILE"})
-    return _clean(resp.get("Item"))
+    """The signed-in user's clinic, or None when they have none yet."""
+    member = _membership(user_id)
+    clinic_id = member["clinic_id"] if member else user_id
+    resp = get_table().get_item(Key={"PK": f"CLINIC#{clinic_id}", "SK": "PROFILE"}, ConsistentRead=True)
+    item = _clean(resp.get("Item"))
+    if item is None:
+        return None
+    if "status" not in item:  # saved by the earlier Clinic Setup dialog: offer it as a pre-filled draft
+        draft = _legacy_clinic_profile(item)
+        draft.update({"id": clinic_id, "owner_id": user_id, "status": "draft", "onboarding_step": 1,
+                      "created_at": item.get("updated_at") or now_iso(), "updated_at": item.get("updated_at") or now_iso()})
+        return {**draft, "my_role": "owner"}
+    return {**item, "my_role": member["role"] if member else "owner"}
 
 
-def save_clinic_profile(user_id: str, data: dict) -> dict:
-    profile = {**data, "uid": user_id, "updated_at": now_iso()}
-    _put({"PK": f"CLINIC#{user_id}", "SK": "PROFILE", "type": "clinic", **profile})
-    return _from_dynamo(_to_dynamo(profile))
+def can_edit_clinic(profile: Optional[dict]) -> bool:
+    return profile is None or profile.get("my_role") in CLINIC_EDIT_ROLES
+
+
+def save_clinic_profile(user: dict, data: dict, status: str, onboarding_step: int = 5) -> dict:
+    """Create or update the user's clinic. `status` is "draft" (onboarding in progress) or "completed"."""
+    existing = get_clinic_profile(user["id"])
+    clinic_id = existing["id"] if existing else user["id"]
+    now = now_iso()
+    created = bool(existing) and not existing.get("legacy")
+    profile = {
+        **data,
+        "id": clinic_id,
+        "owner_id": existing["owner_id"] if created else user["id"],
+        "status": status,
+        "onboarding_step": onboarding_step,
+        "created_at": existing["created_at"] if created else now,
+        "updated_at": now,
+        "updated_by": user["id"],
+        "completed_at": (existing or {}).get("completed_at") or (now if status == "completed" else None),
+    }
+    if not existing or (existing.get("my_role") == "owner" and not _membership(user["id"])):
+        _put({"PK": f"MEMBER#{user['id']}", "SK": f"CLINIC#{clinic_id}", "GSI1PK": f"CLINICSTAFF#{clinic_id}",
+              "GSI1SK": user["id"], "type": "clinic_member", "clinic_id": clinic_id, "user_id": user["id"],
+              "role": "owner", "created_at": now})
+    _put({"PK": f"CLINIC#{clinic_id}", "SK": "PROFILE", "type": "clinic", **profile})
+    name = (data.get("clinic") or {}).get("name", "")
+    if status == "completed" and name and user.get("clinic_name") != name:
+        update_user(user["email"], {"clinic_name": name})
+    return {**_from_dynamo(_to_dynamo(profile)), "my_role": (existing or {}).get("my_role", "owner")}
 
 
 # ---------- rate limits (sign-in, sign-up and email sending) ----------

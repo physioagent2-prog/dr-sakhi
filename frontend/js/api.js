@@ -492,6 +492,7 @@ const API = {
             const err = new Error(this._message(data, response.status));
             err.status = response.status;
             err.code = (data && data.detail && data.detail.code) || '';
+            err.detail = data && data.detail;
             console.error(`API Error [${endpoint}]:`, err.message);
             throw err;
         }
