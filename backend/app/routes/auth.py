@@ -179,6 +179,10 @@ def login(body: LoginRequest, request: Request):
             try:
                 cognito.import_user(email, body.password, user["full_name"])
             except cognito.CognitoError as imp:
+                if imp.code == "InvalidPasswordException":
+                    # The old password is weaker than today's rules: let them in this time. Cognito takes
+                    # over once they set a new password with "Forgot password?".
+                    return _token_response(user)
                 if imp.code != "UsernameExistsException":
                     raise _cognito_failed(imp) from None
                 raise _cognito_failed(exc) from None

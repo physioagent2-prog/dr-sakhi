@@ -336,3 +336,37 @@
   to   { opacity: 1; transform: translateY(0);   }
 }
 .auth-card { animation: authFadeIn 0.3s ease; }
+
+/* ---------- Reset options (Email / Phone) ---------- */
+.auth-options { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 16px; }
+.auth-option {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  padding: 14px; border: 1px solid #cbd5e1; border-radius: var(--auth-radius-sm);
+  background: #fff; font-family: inherit; cursor: pointer; transition: border-color .15s, background .15s;
+}
+.auth-option:hover:not(:disabled) { border-color: var(--auth-navy); background: #f8fafc; }
+.auth-option:disabled { cursor: not-allowed; opacity: .6; background: #f8fafc; }
+.auth-option-ic { width: 40px; height: 40px; border-radius: 10px; background: #e0f2fe; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+.auth-option-txt { flex: 1; display: flex; flex-direction: column; }
+.auth-option-txt b { font-size: 14px; color: #0f172a; }
+.auth-option-txt small { font-size: 12px; color: var(--auth-muted); }
+.auth-option-go { font-size: 22px; color: var(--auth-muted); }
+.auth-option-soon { font-size: 11px; font-weight: 600; color: #64748b; background: #f1f5f9; border-radius: 99px; padding: 4px 8px; white-space: nowrap; }
+
+/* ---------- Waiting / done / error states ---------- */
+.auth-wait { text-align: center; margin-bottom: 8px; }
+.auth-wait .auth-success-icon { margin: 0 auto 12px; }
+.auth-wait-title { font-size: 18px; font-weight: 700; color: #0f172a; margin: 0 0 6px; }
+.auth-wait-icon {
+  width: 64px; height: 64px; border-radius: 50%; margin: 0 auto 16px;
+  display: flex; align-items: center; justify-content: center; font-size: 30px;
+  background: #f1f5f9; border: 2px solid #e2e8f0; transition: background .3s, border-color .3s, color .3s;
+}
+.auth-wait-icon.done { background: var(--auth-success-bg); border-color: #86efac; color: var(--auth-success); font-weight: 700; }
+.auth-wait-icon.error { background: #fef2f2; border-color: #fecaca; }
+.auth-wait-spinner {
+  width: 30px; height: 30px; border: 3px solid #cbd5e1; border-top-color: var(--auth-navy);
+  border-radius: 50%; animation: authSpin .8s linear infinite;
+}
+@keyframes authSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .auth-wait-spinner { animation-duration: 2s; } }

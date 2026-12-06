@@ -147,8 +147,20 @@ const API = {
         return this._fetch('/auth/forgot-password', 'POST', { email });
     },
 
-    async confirmResetPassword(email, code, newPassword) {
-        return this._fetch('/auth/confirm-reset-password', 'POST', { email, code, new_password: newPassword });
+    async checkEmail(email) {
+        return this._fetch('/auth/check-email', 'POST', { email });
+    },
+
+    async verificationStatus(pendingToken) {
+        return this._fetch('/auth/verification-status', 'POST', { pending_token: pendingToken });
+    },
+
+    async resetLinkCheck(token) {
+        return this._fetch('/auth/reset-link-check', 'POST', { token });
+    },
+
+    async confirmResetPassword(token, code, newPassword) {
+        return this._fetch('/auth/confirm-reset-password', 'POST', { token, code, new_password: newPassword });
     },
 
     async me() {

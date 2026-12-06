@@ -10,8 +10,11 @@ var AUTH_USER_KEY  = window.AUTH_USER_KEY  = 'mb_user';
 var CLINIC_NAMES_KEY = 'mb_clinic_names';
 var RESEND_COOLDOWN_S = 60;
 
-var pendingVerificationCreds = null;
-var resetParams = null;
+var pendingVerificationCreds = null;   // { email, password } kept in memory only, never stored
+var resetParams = null;                // { token, code } from the reset link
+var POLL_MS = 3000;
+var POLL_MAX_MS = 30 * 60 * 1000;
+var PENDING_KEY = 'mb_pending_verify';  // sessionStorage: { email, token } so a refresh keeps waiting
 
 var $ = function(id) { return document.getElementById(id); };
 
@@ -85,12 +88,13 @@ function validatePassword(val) {
 }
 
 function validateStrongPassword(val) {
+    // Same rules as the Cognito password policy and the server.
     var checks = {
         length: val.length >= 8,
         uppercase: /[A-Z]/.test(val),
         lowercase: /[a-z]/.test(val),
         number: /\d/.test(val),
-        special: /[!@#$%^&*(),.?":{}|<>_\-\[\]\\\/\'\`;~+=]/.test(val)
+        special: /[^A-Za-z0-9\s]/.test(val)
     };
     var failed = Object.keys(checks).filter(function(k) { return !checks[k]; });
     if (failed.length > 0) {
@@ -112,16 +116,35 @@ function validateClinicName(val) {
     return { ok: true, val: v };
 }
 
-function updateStrengthMeter(password) {
+
+/* ---------- Live password checklist ---------- */
+
+/** Ticks each rule as it is met. Returns true when every rule and the match are met. */
+function updateRules(prefix, password, confirmVal) {
+    var res = validateStrongPassword(password || '');
+    var checks = res.checks || {};
+    var match = !!password && password === confirmVal;
+    var map = { length: checks.length, upper: checks.uppercase, lower: checks.lowercase,
+                number: checks.number, special: checks.special, match: match };
+    Object.keys(map).forEach(function(k) {
+        var el = $(prefix + 'ck-' + k);
+        if (!el) return;
+        var pass = !!map[k];
+        el.classList.toggle('pass', pass);
+        el.classList.toggle('fail', !pass);
+        var icon = el.querySelector('.ck');
+        if (icon) icon.textContent = pass ? '✓' : '○';
+    });
+    return res.ok && match;
+}
+
+function updateStrengthBar(password) {
     var wrap = $('signup-strength-wrap');
     var fill = $('signup-strength-fill');
     var lbl  = $('signup-strength-label');
     if (!wrap || !fill || !lbl) return;
-    if (!password) { wrap.classList.remove('show'); return; }
     wrap.classList.add('show');
-
-    var res = validateStrongPassword(password);
-    var checks = res.checks || {};
+    var checks = validateStrongPassword(password || '').checks || {};
     var score = Object.keys(checks).filter(function(k) { return checks[k]; }).length;
     var levels = [
         { pct: 10, color: '#dc2626', text: 'Very weak' },
@@ -130,22 +153,11 @@ function updateStrengthMeter(password) {
         { pct: 78, color: '#16a34a', text: 'Strong' },
         { pct: 100, color: '#16a34a', text: 'Very strong' }
     ];
-    var level = levels[Math.max(0, score - 1)] || levels[0];
+    var level = password ? (levels[Math.max(0, score - 1)] || levels[0]) : { pct: 0, color: '#e2e8f0', text: '' };
     fill.style.width = level.pct + '%';
     fill.style.background = level.color;
     lbl.textContent = level.text;
     lbl.style.color = level.color;
-
-    var map = { 'ck-length': checks.length, 'ck-upper': checks.uppercase, 'ck-lower': checks.lowercase, 'ck-number': checks.number, 'ck-special': checks.special };
-    Object.keys(map).forEach(function(id) {
-        var el = $(id);
-        if (!el) return;
-        var pass = !!map[id];
-        el.classList.toggle('pass', pass);
-        el.classList.toggle('fail', !pass);
-        var icon = el.querySelector('.ck');
-        if (icon) icon.textContent = pass ? '✓' : '○';
-    });
 }
 
 function setupPasswordToggle(inputId, btnId) {
@@ -240,26 +252,6 @@ function clearSession() {
     window.currentUser = null;
 }
 
-/** On page load: if a saved token is still valid, go straight into the app. */
-async function checkSession() {
-    var afterRedirect = readAuthRedirect();
-    var token = localStorage.getItem(AUTH_TOKEN_KEY);
-    if (!token) { showAuthPage(); if (afterRedirect) afterRedirect(); return; }
-    try {
-        var me = await API.me();
-        var user = toSessionUser(me);
-        storeSession(token, user);
-        if (window.AndroidBridge && typeof window.AndroidBridge.onLogin === 'function') {
-            try { window.AndroidBridge.onLogin(token, JSON.stringify(user)); } catch (e) {}
-        }
-        showApp(user);
-    } catch (e) {
-        clearSession();
-        showAuthPage();
-        if (afterRedirect) afterRedirect();
-    }
-}
-
 var loggingOut = false;
 async function doLogout() {
     if (loggingOut) return;
@@ -272,43 +264,95 @@ async function doLogout() {
     loggingOut = false;
 }
 
+
+/* ---------- Session ---------- */
+
+/** On page load: links from emails win; otherwise a saved, still valid token goes straight into the app. */
+async function checkSession() {
+    var redirect = readAuthRedirect();
+    var token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (redirect && redirect.forceAuth) { showAuthPage(); redirect.after(); return; }
+    if (!token) {
+        showAuthPage();
+        if (redirect) redirect.after(); else resumePendingVerification();
+        return;
+    }
+    try {
+        var me = await API.me();
+        var user = toSessionUser(me);
+        storeSession(token, user);
+        if (window.AndroidBridge && typeof window.AndroidBridge.onLogin === 'function') {
+            try { window.AndroidBridge.onLogin(token, JSON.stringify(user)); } catch (e) {}
+        }
+        showApp(user);
+    } catch (e) {
+        clearSession();
+        showAuthPage();
+        if (redirect) redirect.after();
+    }
+}
+
+/* ---------- Login ---------- */
+
+function showLoginResend(show) {
+    var row = $('login-resend-row');
+    if (row) row.style.display = show ? 'flex' : 'none';
+}
+
 function initLoginForm() {
     setupPasswordToggle('login-password', 'login-pw-toggle');
     var form = $('login-form');
     if (!form) return;
     var submitting = false;
-
     form.addEventListener('submit', async function(e) {
         e.preventDefault();
         if (submitting) return;
         clearAlert('login-alert');
+        showLoginResend(false);
         clearField('login-email', 'login-email-msg');
         clearField('login-password', 'login-pw-msg');
 
         var emailVal = ($('login-email') ? $('login-email').value : '').trim().toLowerCase();
         var pwVal = $('login-password') ? $('login-password').value : '';
-
         var emailCheck = validateEmail(emailVal);
         if (!emailCheck.ok) { setFieldError('login-email', 'login-email-msg', emailCheck.msg); return; }
-        var pwCheck = validatePassword(pwVal);
-        if (!pwCheck.ok) { setFieldError('login-password', 'login-pw-msg', pwCheck.msg); return; }
+        if (!pwVal) { setFieldError('login-password', 'login-pw-msg', 'Password is required.'); return; }
 
         submitting = true;
         setButtonLoading('login-btn', true, 'Signing in…');
         try {
             var res = await API.login(emailVal, pwVal);
+            if ($('login-password')) $('login-password').value = '';
             await finalizeLogin(res);
         } catch (err) {
             if (err && err.code === 'email_not_verified') {
-                showVerifyEmail(emailVal, pwVal, 'warn', 'Please verify your email first! Click the verification link sent to your inbox.');
-                return;
+                pendingVerificationCreds = { email: emailVal, password: pwVal };
+                setFieldError('login-email', 'login-email-msg', 'Email not verified');
+                setAlert('login-alert', 'warn', 'Please verify your email first. Click the link we emailed you, or get a new one.');
+                showLoginResend(true);
+            } else if (err && err.status === 401) {
+                setAlert('login-alert', 'error', 'Incorrect email or password. Please try again.');
+            } else if (err && err.status === 429) {
+                setAlert('login-alert', 'error', err.message);
+            } else {
+                setAlert('login-alert', 'error', (err && err.message) || 'Could not sign in. Please try again.');
             }
-            var msg = (err && err.message) || 'Incorrect email or password.';
-            if (err && err.status === 401) msg = 'Incorrect email or password.';
-            setAlert('login-alert', 'error', msg);
         } finally {
             submitting = false;
             setButtonLoading('login-btn', false, 'Sign in');
+        }
+    });
+
+    var resend = $('login-resend-btn');
+    if (resend) resend.addEventListener('click', async function() {
+        var email = ($('login-email') ? $('login-email').value : '').trim().toLowerCase();
+        if (!validateEmail(email).ok) return;
+        startResendCountdown('login-resend-btn', 'login-resend-label');
+        try {
+            await API.resendVerification(email);
+            setAlert('login-alert', 'success', 'A new verification link is on its way to ' + email + '. Check your inbox (and spam folder).');
+        } catch (err) {
+            setAlert('login-alert', 'error', (err && err.message) || 'Could not resend the link.');
         }
     });
 }
@@ -328,12 +372,45 @@ function initGoogleSignIn() {
     });
 }
 
-function showVerifyEmail(email, password, type, msg) {
-    pendingVerificationCreds = { email: email, password: password };
-    if ($('verify-email-addr')) $('verify-email-addr').textContent = email;
-    clearAlert('verify-email-alert');
-    showView('view-verify-email');
-    if (msg) setAlert('verify-email-alert', type, msg);
+/* ---------- Sign up ---------- */
+
+var signupEmailState = { value: '', ok: false, message: '' };
+
+async function checkSignupEmail(force) {
+    var input = $('signup-email');
+    var v = (input ? input.value : '').trim().toLowerCase();
+    var basic = validateEmail(v);
+    if (!basic.ok) {
+        signupEmailState = { value: v, ok: false, message: 'Please fill a correct email ID.' };
+        if (v || force) setFieldError('signup-email', 'signup-email-msg', signupEmailState.message);
+        return false;
+    }
+    if (signupEmailState.value === v && signupEmailState.checked) {
+        if (!signupEmailState.ok) setFieldError('signup-email', 'signup-email-msg', signupEmailState.message);
+        return signupEmailState.ok;
+    }
+    var msgEl = $('signup-email-msg');
+    if (msgEl) { msgEl.className = 'auth-field-msg hint show'; msgEl.textContent = 'Checking email…'; }
+    try {
+        var r = await API.checkEmail(v);
+        signupEmailState = { value: v, ok: !!r.ok, message: r.message || 'Please fill a correct email ID.', checked: true };
+    } catch (e) {
+        // Can't reach the check: let the server decide on submit.
+        signupEmailState = { value: v, ok: true, message: '', checked: false };
+    }
+    if (($('signup-email') ? $('signup-email').value : '').trim().toLowerCase() !== v) return false;  // changed meanwhile
+    if (signupEmailState.ok) setFieldOk('signup-email', 'signup-email-msg');
+    else setFieldError('signup-email', 'signup-email-msg', signupEmailState.message);
+    return signupEmailState.ok;
+}
+
+function signupRulesMet() {
+    return updateRules('', $('signup-password') ? $('signup-password').value : '', $('signup-confirm') ? $('signup-confirm').value : '');
+}
+
+function refreshSignupButton() {
+    var btn = $('signup-btn');
+    if (btn && !btn.classList.contains('loading')) btn.disabled = !signupRulesMet();
 }
 
 function initSignupForm() {
@@ -341,22 +418,30 @@ function initSignupForm() {
     setupPasswordToggle('signup-confirm', 'signup-confirm-toggle');
 
     var pwInput = $('signup-password');
-    if (pwInput) pwInput.addEventListener('input', function() { updateStrengthMeter(pwInput.value); });
-
     var confirmInput = $('signup-confirm');
-    if (confirmInput) {
-        confirmInput.addEventListener('input', function() {
-            var pw = $('signup-password') ? $('signup-password').value : '';
-            if (!confirmInput.value) { clearField('signup-confirm', 'signup-confirm-msg'); return; }
-            if (confirmInput.value === pw) setFieldOk('signup-confirm', 'signup-confirm-msg');
+    var onPw = function() {
+        updateStrengthBar(pwInput ? pwInput.value : '');
+        refreshSignupButton();
+        if (confirmInput && confirmInput.value) {
+            if (confirmInput.value === pwInput.value) setFieldOk('signup-confirm', 'signup-confirm-msg');
             else setFieldError('signup-confirm', 'signup-confirm-msg', 'Passwords do not match.');
-        });
+        } else {
+            clearField('signup-confirm', 'signup-confirm-msg');
+        }
+    };
+    if (pwInput) { pwInput.addEventListener('input', onPw); pwInput.addEventListener('focus', function() { updateStrengthBar(pwInput.value); }); }
+    if (confirmInput) confirmInput.addEventListener('input', onPw);
+    refreshSignupButton();
+
+    var emailInput = $('signup-email');
+    if (emailInput) {
+        emailInput.addEventListener('blur', function() { if (emailInput.value.trim()) checkSignupEmail(false); });
+        emailInput.addEventListener('input', function() { clearField('signup-email', 'signup-email-msg'); });
     }
 
     var form = $('signup-form');
     if (!form) return;
     var submitting = false;
-
     form.addEventListener('submit', async function(e) {
         e.preventDefault();
         if (submitting) return;
@@ -367,63 +452,186 @@ function initSignupForm() {
         if (!nameCheck.ok) { setFieldError('signup-name', 'signup-name-msg', nameCheck.msg); valid = false; }
         else setFieldOk('signup-name', 'signup-name-msg');
 
-        var emailCheck = validateEmail($('signup-email') ? $('signup-email').value : '');
-        if (!emailCheck.ok) { setFieldError('signup-email', 'signup-email-msg', emailCheck.msg); valid = false; }
-        else setFieldOk('signup-email', 'signup-email-msg');
-
         var phoneCode = $('signup-phone-code') ? $('signup-phone-code').value : '+91';
         var phoneNum = ($('signup-phone-num') ? $('signup-phone-num').value : '').replace(/[\s\-()]/g, '');
-        if (!phoneNum || phoneNum.length < 7) {
-            setFieldError('signup-phone-num', 'signup-phone-msg', 'Valid mobile number is required.');
+        if (phoneNum && !/^\d{7,15}$/.test(phoneNum)) {
+            setFieldError('signup-phone-num', 'signup-phone-msg', 'Enter a valid mobile number, or leave it empty.');
             valid = false;
-        } else {
-            setFieldOk('signup-phone-num', 'signup-phone-msg');
         }
-        var fullPhone = phoneCode + phoneNum;
+        var fullPhone = phoneNum ? phoneCode + phoneNum : '';
 
         var clinicCheck = validateClinicName($('signup-clinic') ? $('signup-clinic').value : '');
         if (!clinicCheck.ok) { setFieldError('signup-clinic', 'signup-clinic-msg', clinicCheck.msg); valid = false; }
         else setFieldOk('signup-clinic', 'signup-clinic-msg');
 
         var pwVal = $('signup-password') ? $('signup-password').value : '';
-        var pwCheck = validateStrongPassword(pwVal);
-        if (!pwCheck.ok) { setFieldError('signup-password', 'signup-pw-msg', pwCheck.msg); valid = false; }
-
-        var confirmVal = $('signup-confirm') ? $('signup-confirm').value : '';
-        if (!confirmVal || confirmVal !== pwVal) {
-            setFieldError('signup-confirm', 'signup-confirm-msg', 'Passwords do not match.');
-            valid = false;
-        }
+        if (!signupRulesMet()) { setFieldError('signup-password', 'signup-pw-msg', 'Meet every password rule below.'); valid = false; }
+        else clearField('signup-password', 'signup-pw-msg');
 
         var consent = $('signup-consent') ? $('signup-consent').checked : false;
-        if (!consent) {
-            setAlert('signup-alert', 'warn', 'Please accept the Terms of Service and Privacy Policy.');
-            valid = false;
-        }
-
-        if (!valid) return;
+        if (!consent) { setAlert('signup-alert', 'warn', 'Please accept the Terms of Service and Privacy Policy.'); valid = false; }
 
         submitting = true;
+        setButtonLoading('signup-btn', true, 'Checking…');
+        var emailOk = await checkSignupEmail(true);
+        if (!emailOk) {
+            valid = false;
+            if ($('signup-email')) $('signup-email').focus();
+        }
+        if (!valid) {
+            submitting = false;
+            setButtonLoading('signup-btn', false, 'Create account');
+            refreshSignupButton();
+            return;
+        }
+
+        var emailVal = signupEmailState.value;
         setButtonLoading('signup-btn', true, 'Creating account…');
         try {
-            rememberClinicName(emailCheck.val, clinicCheck.val);
-            var res = await API.signup(emailCheck.val, pwVal, nameCheck.val, fullPhone, clinicCheck.val);
+            rememberClinicName(emailVal, clinicCheck.val);
+            var res = await API.signup(emailVal, pwVal, nameCheck.val, fullPhone, clinicCheck.val);
             if (res && res.access_token) {
                 await finalizeLogin(res);
             } else {
-                showVerifyEmail(emailCheck.val, pwVal, 'success',
-                    'Verification link sent! Click the link in your inbox, then click "I\'ve Verified — Sign In".');
+                form.reset();
+                updateStrengthBar('');
+                startVerificationWait(emailVal, res.pending_token, pwVal);
             }
         } catch (err) {
-            setAlert('signup-alert', 'error', (err && err.message) || 'Registration failed.');
+            if (err && err.code === 'bad_email') {
+                setFieldError('signup-email', 'signup-email-msg', err.message);
+            } else if (err && err.status === 409) {
+                setFieldError('signup-email', 'signup-email-msg', 'An account with this email already exists.');
+                setAlert('signup-alert', 'info', 'This email already has an account. Sign in instead, or use "Forgot password?".');
+            } else {
+                setAlert('signup-alert', 'error', (err && err.message) || 'Registration failed. Please try again.');
+            }
         } finally {
             submitting = false;
             setButtonLoading('signup-btn', false, 'Create account');
+            refreshSignupButton();
         }
     });
 }
 
+/* ---------- Waiting for the verify link ---------- */
+
+var pollTimer = null;
+
+function setVerifyState(state, email) {
+    var icon = $('verify-wait-icon'), title = $('verify-wait-title'), text = $('verify-wait-text');
+    var field = $('verify-email-field'), msg = $('verify-email-field-msg');
+    if (field) field.value = email || '';
+    if (state === 'waiting') {
+        if (icon) { icon.className = 'auth-wait-icon'; icon.innerHTML = '<span class="auth-wait-spinner"></span>'; }
+        if (title) title.textContent = 'Check your inbox';
+        if (text) text.innerHTML = 'Check your inbox and click the verify link we sent to<br><strong style="color:#0f172a;"></strong>.<br>This page continues by itself once your email is verified.';
+        if (text && text.querySelector('strong')) text.querySelector('strong').textContent = email || '';
+        if (field) { field.classList.add('is-invalid'); field.classList.remove('is-valid'); }
+        if (msg) { msg.className = 'auth-field-msg error show'; msg.textContent = 'Email not verified'; }
+    } else {
+        if (icon) { icon.className = 'auth-wait-icon done'; icon.textContent = '✓'; }
+        if (title) title.textContent = 'Email verified!';
+        if (text) text.textContent = 'Taking you to sign in…';
+        if (field) { field.classList.remove('is-invalid'); field.classList.add('is-valid'); }
+        if (msg) { msg.className = 'auth-field-msg show success'; msg.textContent = '✓ Email verified'; }
+    }
+}
+
+function stopPolling() { if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; } }
+
+function startVerificationWait(email, pendingToken, password) {
+    pendingVerificationCreds = password ? { email: email, password: password } : null;
+    try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({ email: email, token: pendingToken })); } catch (e) {}
+    clearAlert('verify-email-alert');
+    var manual = $('verify-email-submit-btn');
+    if (manual) manual.style.display = 'none';
+    setVerifyState('waiting', email);
+    showView('view-verify-email');
+    stopPolling();
+    var started = Date.now();
+    var tick = async function() {
+        if (!$('view-verify-email').classList.contains('active')) { stopPolling(); return; }
+        try {
+            var r = await API.verificationStatus(pendingToken);
+            if (r && r.verified) { onVerified(email); return; }
+        } catch (err) {
+            if (err && err.status === 400) {
+                setAlert('verify-email-alert', 'error', err.message);
+                try { sessionStorage.removeItem(PENDING_KEY); } catch (e) {}
+                return;
+            }
+        }
+        if (Date.now() - started > POLL_MAX_MS) {
+            if (manual) manual.style.display = '';
+            setAlert('verify-email-alert', 'info', 'Still waiting. After clicking the link, tap "I\'ve Verified — Sign In".');
+            return;
+        }
+        pollTimer = setTimeout(tick, POLL_MS);
+    };
+    pollTimer = setTimeout(tick, POLL_MS);
+}
+
+function onVerified(email) {
+    stopPolling();
+    try { sessionStorage.removeItem(PENDING_KEY); } catch (e) {}
+    setVerifyState('verified', email);
+    setTimeout(function() {
+        showView('view-login');
+        showLoginResend(false);
+        var le = $('login-email');
+        if (le) le.value = email;
+        setFieldOk('login-email', 'login-email-msg');
+        var m = $('login-email-msg');
+        if (m) m.textContent = '✓ Email verified';
+        setAlert('login-alert', 'success', 'Your email is verified. Sign in with your password.');
+        var lp = $('login-password');
+        if (lp) lp.focus();
+    }, 1800);
+}
+
+function resumePendingVerification() {
+    try {
+        var p = JSON.parse(sessionStorage.getItem(PENDING_KEY) || 'null');
+        if (p && p.email && p.token) startVerificationWait(p.email, p.token, null);
+    } catch (e) {}
+}
+
+/* ---------- Forgot password ---------- */
+
+function forgotStep(step) {
+    var opts = $('forgot-options'), form = $('forgot-form'), sent = $('forgot-sent'), resend = $('forgot-resend-wrap'), sub = $('forgot-subtext');
+    if (opts) opts.style.display = step === 'choose' ? 'flex' : 'none';
+    if (form) form.style.display = step === 'email' ? 'block' : 'none';
+    if (sent) sent.style.display = step === 'sent' ? 'block' : 'none';
+    if (resend) resend.style.display = step === 'sent' ? 'flex' : 'none';
+    if (sub) {
+        sub.style.display = step === 'sent' ? 'none' : '';
+        sub.textContent = step === 'email' ? "Enter your account email and we'll send you a link to reset your password."
+                                          : "Choose how you'd like to reset your password.";
+    }
+}
+
+var lastForgotEmail = '';
+
+async function sendResetLink(email) {
+    var res = await API.forgotPassword(email);
+    lastForgotEmail = email;
+    if ($('forgot-sent-email')) $('forgot-sent-email').textContent = email;
+    forgotStep('sent');
+    startResendCountdown('forgot-resend-btn', 'forgot-resend-label');
+    return res;
+}
+
 function initForgotPasswordForm() {
+    var optEmail = $('forgot-opt-email');
+    if (optEmail) optEmail.addEventListener('click', function() {
+        clearAlert('forgot-alert');
+        forgotStep('email');
+        var le = $('login-email'), fe = $('forgot-email');
+        if (fe && le && !fe.value) fe.value = le.value;
+        if (fe) fe.focus();
+    });
     var form = $('forgot-form');
     if (!form) return;
     var submitting = false;
@@ -431,27 +639,65 @@ function initForgotPasswordForm() {
         e.preventDefault();
         if (submitting) return;
         clearAlert('forgot-alert');
+        clearField('forgot-email', 'forgot-email-msg');
         var emailCheck = validateEmail($('forgot-email') ? $('forgot-email').value : '');
-        if (!emailCheck.ok) { setFieldError('forgot-email', 'forgot-email-msg', emailCheck.msg); return; }
+        if (!emailCheck.ok) { setFieldError('forgot-email', 'forgot-email-msg', 'Please fill a correct email ID.'); return; }
         submitting = true;
         setButtonLoading('forgot-btn', true, 'Sending…');
         try {
-            var res = await API.forgotPassword(emailCheck.val);
-            setAlert('forgot-alert', 'success', (res && res.message) || ('Password reset link sent to ' + emailCheck.val + '! Check your inbox.'));
+            await sendResetLink(emailCheck.val);
             form.reset();
-            startResendCountdown('forgot-resend-btn', 'forgot-resend-label');
         } catch (err) {
-            setAlert('forgot-alert', 'error', (err && err.message) || 'Could not send reset email.');
+            setAlert('forgot-alert', 'error', (err && err.message) || 'Could not send the reset link. Please try again.');
         } finally {
             submitting = false;
             setButtonLoading('forgot-btn', false, 'Send reset link');
         }
     });
+    var resend = $('forgot-resend-btn');
+    if (resend) resend.addEventListener('click', async function() {
+        if (!lastForgotEmail) return;
+        clearAlert('forgot-alert');
+        try {
+            await sendResetLink(lastForgotEmail);
+            setAlert('forgot-alert', 'success', 'Sent again. Check your inbox and spam folder.');
+        } catch (err) {
+            setAlert('forgot-alert', 'error', (err && err.message) || 'Could not resend.');
+        }
+    });
+}
+
+/* ---------- Reset password (from the emailed link) ---------- */
+
+function showLinkProblem(kind) {
+    var title = $('link-expired-title'), text = $('link-expired-text'), btn = $('link-expired-btn');
+    var lbl = btn ? btn.querySelector('.auth-btn-label') : null;
+    if (kind === 'verify-expired' || kind === 'verify-invalid') {
+        if (title) title.textContent = kind === 'verify-expired' ? 'This verification link has expired' : 'This verification link is not valid';
+        if (text) text.textContent = 'No problem. Sign in with your email and password, then tap "Resend link" to get a new one.';
+        if (lbl) lbl.textContent = 'Go to sign in';
+        if (btn) btn.dataset.target = 'login';
+    } else {
+        if (title) title.textContent = kind === 'reset-invalid' ? 'This reset link is not valid' : 'This reset link has expired';
+        if (text) text.textContent = 'For your security, reset links work once and only for 1 hour. Request a new link and use it within the hour.';
+        if (lbl) lbl.textContent = 'Request a new link';
+        if (btn) btn.dataset.target = 'forgot';
+    }
+    showView('view-link-expired');
+}
+
+function resetRulesMet() {
+    return updateRules('reset-', $('reset-password') ? $('reset-password').value : '', $('reset-confirm') ? $('reset-confirm').value : '');
 }
 
 function initResetPasswordForm() {
     setupPasswordToggle('reset-password', 'reset-pw-toggle');
     setupPasswordToggle('reset-confirm', 'reset-confirm-toggle');
+    var btn = $('reset-btn');
+    var refresh = function() { if (btn && !btn.classList.contains('loading')) btn.disabled = !resetRulesMet(); };
+    ['reset-password', 'reset-confirm'].forEach(function(id) { var el = $(id); if (el) el.addEventListener('input', refresh); });
+    refresh();
+
     var form = $('reset-form');
     if (!form) return;
     var submitting = false;
@@ -459,69 +705,99 @@ function initResetPasswordForm() {
         e.preventDefault();
         if (submitting) return;
         clearAlert('reset-alert');
-        var pw = $('reset-password') ? $('reset-password').value : '';
-        var confirmVal = $('reset-confirm') ? $('reset-confirm').value : '';
-        var pwCheck = validateStrongPassword(pw);
-        if (!pwCheck.ok) { setFieldError('reset-password', 'reset-pw-msg', pwCheck.msg); return; }
-        clearField('reset-password', 'reset-pw-msg');
-        if (pw !== confirmVal) { setFieldError('reset-confirm', 'reset-confirm-msg', 'Passwords do not match.'); return; }
-        if (!resetParams) { showView('view-forgot-password'); return; }
+        if (!resetRulesMet()) { setAlert('reset-alert', 'warn', 'Meet every password rule first.'); return; }
+        if (!resetParams) { showLinkProblem('reset-invalid'); return; }
         submitting = true;
         setButtonLoading('reset-btn', true, 'Saving…');
         try {
-            await API.confirmResetPassword(resetParams.email, resetParams.code, pw);
-            var email = resetParams.email;
+            await API.confirmResetPassword(resetParams.token, resetParams.code, $('reset-password').value);
             resetParams = null;
             form.reset();
-            showView('view-login');
-            if ($('login-email')) $('login-email').value = email;
-            setAlert('login-alert', 'success', 'Password changed! Sign in with your new password.');
+            refresh();
+            showView('view-password-updated');
+            setTimeout(function() {
+                showView('view-login');
+                setAlert('login-alert', 'success', 'Password updated 🎉 Sign in with your new password.');
+            }, 2500);
         } catch (err) {
-            setAlert('reset-alert', 'error', (err && err.message) || 'Could not change the password.');
+            if (err && (err.status === 410 || err.status === 400) && /link/.test(err.code || '')) {
+                showLinkProblem(err.code === 'link_invalid' ? 'reset-invalid' : 'reset-expired');
+            } else {
+                setAlert('reset-alert', 'error', (err && err.message) || 'Could not change the password.');
+            }
         } finally {
             submitting = false;
             setButtonLoading('reset-btn', false, 'Set new password');
+            refresh();
         }
     });
+}
+
+async function openResetLink(token, code) {
+    // Show the verified step while the link is checked, then move to the new password form.
+    if ($('verified-title')) $('verified-title').textContent = 'Email verified ✅';
+    if ($('verified-text')) $('verified-text').textContent = 'Checking your reset link…';
+    var btn = $('verified-continue-btn');
+    if (btn) { btn.style.display = 'none'; btn.dataset.target = 'reset'; }
+    showView('view-email-verified');
+    try {
+        var info = await API.resetLinkCheck(token);
+        resetParams = { token: token, code: code };
+        if ($('reset-email-hint')) $('reset-email-hint').textContent = info.email_hint || 'your account';
+        if ($('verified-text')) $('verified-text').textContent = 'Now choose a new password.';
+        setTimeout(function() { showView('view-reset-password'); if ($('reset-password')) $('reset-password').focus(); }, 1500);
+    } catch (err) {
+        showLinkProblem(err && err.code === 'link_invalid' ? 'reset-invalid' : 'reset-expired');
+    }
 }
 
 /** Links from emails and Google sign-in come back to this page with details in the address. */
 function readAuthRedirect() {
     var q = new URLSearchParams(window.location.search);
     var h = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    var handled = false;
-    if (h.get('sso_token')) {
-        localStorage.setItem(AUTH_TOKEN_KEY, h.get('sso_token'));
-        handled = true;
-    }
+    if (!h.toString() && !q.toString()) return null;
+    // Remove codes and tokens from the address bar and history right away.
+    history.replaceState(null, '', window.location.pathname);
+    if (h.get('sso_token')) localStorage.setItem(AUTH_TOKEN_KEY, h.get('sso_token'));
+    var mode = q.get('mode');
+    var forceAuth = mode === 'reset' || mode === 'verified' || mode === 'verify_failed';
     var after = function() {
         if (h.get('sso_error')) setAlert('login-alert', 'error', h.get('sso_error'));
-        if (q.get('verified') === '1') {
-            if ($('login-email') && q.get('email')) $('login-email').value = q.get('email');
-            setAlert('login-alert', 'success', 'Email verified! You can sign in now.');
-        }
-        if (q.get('verify_error')) setAlert('login-alert', 'error', q.get('verify_error'));
-        if (q.get('mode') === 'reset' && q.get('email') && q.get('code')) {
-            resetParams = { email: q.get('email'), code: q.get('code') };
-            showView('view-reset-password');
+        if (mode === 'verified') {
+            if ($('verified-title')) $('verified-title').textContent = "You're all set!";
+            if ($('verified-text')) $('verified-text').textContent = 'Your email is verified. You can return to the app.';
+            var b = $('verified-continue-btn');
+            if (b) { b.style.display = ''; b.dataset.target = 'login'; }
+            showView('view-email-verified');
+        } else if (mode === 'verify_failed') {
+            showLinkProblem(q.get('reason') === 'expired' ? 'verify-expired' : 'verify-invalid');
+        } else if (mode === 'reset') {
+            if (q.get('t') && q.get('code')) openResetLink(q.get('t'), q.get('code'));
+            else showLinkProblem('reset-invalid');
         }
     };
-    if (h.toString() || q.toString()) {
-        handled = true;
-        history.replaceState(null, '', window.location.pathname);
-    }
-    return handled ? after : null;
+    return { after: after, forceAuth: forceAuth };
 }
+
+/* ---------- Wiring ---------- */
 
 function initAuth() {
     var wire = function(id, fn) { var el = $(id); if (el) el.addEventListener('click', fn); };
-    wire('goto-signup',            function() { clearAlert('login-alert');  showView('view-signup'); });
-    wire('goto-login-from-signup', function() { clearAlert('signup-alert'); showView('view-login'); });
-    wire('goto-forgot',            function() { clearAlert('login-alert');  showView('view-forgot-password'); });
-    wire('goto-login-from-forgot', function() { clearAlert('forgot-alert'); showView('view-login'); });
-    wire('goto-login-from-verify', function() { showView('view-login'); });
-    wire('goto-login-from-phone',  function() { showView('view-login'); });
+    var toLogin = function() { stopPolling(); clearAlert('login-alert'); showLoginResend(false); showView('view-login'); };
+    wire('goto-signup',            function() { clearAlert('login-alert'); showView('view-signup'); refreshSignupButton(); });
+    wire('goto-login-from-signup', function() { clearAlert('signup-alert'); toLogin(); });
+    wire('goto-forgot',            function() { clearAlert('login-alert'); clearAlert('forgot-alert'); forgotStep('choose'); showView('view-forgot-password'); });
+    wire('goto-login-from-forgot', function() { clearAlert('forgot-alert'); forgotStep('choose'); toLogin(); });
+    wire('goto-login-from-verify', function() { try { sessionStorage.removeItem(PENDING_KEY); } catch (e) {} toLogin(); });
+    wire('goto-login-from-phone',  toLogin);
+    wire('goto-login-from-expired', toLogin);
     wire('logout-btn',             doLogout);
+    wire('verified-continue-btn',  function() { toLogin(); });
+    wire('link-expired-btn', function() {
+        var btn = $('link-expired-btn');
+        if (btn && btn.dataset.target === 'forgot') { clearAlert('forgot-alert'); forgotStep('email'); showView('view-forgot-password'); }
+        else toLogin();
+    });
 
     initLoginForm();
     initGoogleSignIn();
@@ -531,27 +807,23 @@ function initAuth() {
 
     wire('signup-phone-verify-btn', function() {
         var m = $('signup-phone-msg');
-        if (m) { m.className = 'auth-field-msg hint show'; m.textContent = 'SMS verification is coming soon. You can sign up without it.'; }
+        if (m) { m.className = 'auth-field-msg hint show'; m.textContent = '🔒 SMS verification is coming soon. You can sign up without it.'; }
     });
 
+    // Fallback after long waits: try signing in with the details typed at sign up.
     wire('verify-email-submit-btn', async function() {
         clearAlert('verify-email-alert');
-        if (!pendingVerificationCreds) {
-            showView('view-login');
-            setAlert('login-alert', 'info', 'Please sign in with your email and password.');
-            return;
-        }
+        if (!pendingVerificationCreds) { toLogin(); return; }
         setButtonLoading('verify-email-submit-btn', true, 'Checking…');
         try {
             var res = await API.login(pendingVerificationCreds.email, pendingVerificationCreds.password);
             pendingVerificationCreds = null;
+            stopPolling();
+            try { sessionStorage.removeItem(PENDING_KEY); } catch (e) {}
             await finalizeLogin(res);
         } catch (err) {
-            if (err && err.code === 'email_not_verified') {
-                setAlert('verify-email-alert', 'warn', 'Email not verified yet. Please click the link in your email inbox first.');
-            } else {
-                setAlert('verify-email-alert', 'error', (err && err.message) || 'Verification failed.');
-            }
+            if (err && err.code === 'email_not_verified') setAlert('verify-email-alert', 'warn', 'Email not verified yet. Please click the link in your email first.');
+            else setAlert('verify-email-alert', 'error', (err && err.message) || 'Could not sign in.');
         } finally {
             setButtonLoading('verify-email-submit-btn', false, "I've Verified — Sign In");
         }
@@ -559,13 +831,15 @@ function initAuth() {
 
     wire('verify-resend-btn', async function() {
         clearAlert('verify-email-alert');
-        if (!pendingVerificationCreds) return;
+        var field = $('verify-email-field');
+        var email = field ? field.value : '';
+        if (!email) return;
         startResendCountdown('verify-resend-btn', 'verify-resend-label');
         try {
-            var res = await API.resendVerification(pendingVerificationCreds.email);
-            setAlert('verify-email-alert', 'success', (res && res.message) || 'Verification link resent!');
+            await API.resendVerification(email);
+            setAlert('verify-email-alert', 'success', 'New link sent. Check your inbox (and spam folder).');
         } catch (err) {
-            setAlert('verify-email-alert', 'error', (err && err.message) || 'Could not resend link.');
+            setAlert('verify-email-alert', 'error', (err && err.message) || 'Could not resend the link.');
         }
     });
 }

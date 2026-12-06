@@ -206,3 +206,13 @@ def test_forgot_password_is_generic(cclient):
     _signup(cclient)
     b = cclient.post("/api/auth/forgot-password", json={"email": "new@example.com"}).json()["message"]
     assert a.replace("nobody", "X") == b.replace("new", "X")
+
+
+def test_old_weak_password_still_signs_in(cclient):
+    from app import repository
+    from app.security import hash_password
+
+    repository.create_user("weak@example.com", hash_password("Demo1234"), "Old Doc", "", "Admin")
+    r = cclient.post("/api/auth/login", json={"email": "weak@example.com", "password": "Demo1234"})
+    assert r.status_code == 200, r.text
+    assert cclient.post("/api/auth/login", json={"email": "weak@example.com", "password": "Wrong@123"}).status_code == 401
