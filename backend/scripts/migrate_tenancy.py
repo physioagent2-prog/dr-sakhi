@@ -139,7 +139,7 @@ def main() -> None:
                                  "full_name": m.get("full_name") or u.get("full_name", "")})
 
     per_clinic = defaultdict(Counter)
-    for old, new in plan:
+    for _old, new in plan:
         per_clinic[new["PK"].split("#")[1]][new.get("type", "?")] += 1
     print("\nWhat goes where:")
     for c, counts in per_clinic.items():

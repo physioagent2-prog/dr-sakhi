@@ -67,6 +67,8 @@
           return '<button class="it' + (cur === m.id ? ' on' : '') + '" data-go="' + m.id + '"><i>' + m.ic + '</i>' + m.label + '</button>';
         }).join('') +
         '<button class="it" data-clinic-profile="1"><i>🏥</i>Clinic Profile</button>' +
+        '<button class="it" data-team="1"><i>👥</i>Team</button>' +
+        '<button class="it" data-security="1"><i>🔒</i>Devices &amp; security</button>' +
         '<button class="it out" data-logout="1"><i>⎋</i>Logout</button>';
     }
     function openSheet() { buildSheet(); bg.classList.add('on'); sheet.classList.add('on'); }
@@ -102,6 +104,9 @@
         closeSheet();
         var lo = $$('#user-profile div').filter(function (d) { return /logout/i.test(d.textContent) && d.getAttribute('onclick'); })[0];
         if (lo) lo.click(); else if (window.API && API.logout) API.logout();
+      } else if (b.dataset.team || b.dataset.security) {
+        closeSheet();
+        if (window.AccountScreens) b.dataset.team ? window.AccountScreens.openTeam() : window.AccountScreens.openSecurity();
       } else if (b.dataset.clinicProfile) {
         closeSheet();
         if (window.ClinicProfile) window.ClinicProfile.openProfile();

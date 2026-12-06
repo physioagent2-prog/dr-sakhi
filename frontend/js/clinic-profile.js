@@ -157,6 +157,8 @@
       if (d.emergency.emergency_contact && !PHONE.test(d.emergency.emergency_contact)) d.emergency.emergency_contact = '';
       d.staff.forEach(function (m) { if (m.phone && !PHONE.test(m.phone)) m.phone = ''; if (m.email && !EMAIL.test(m.email)) m.email = ''; });
     }
+    // The version this screen loaded: if a colleague saved in between, the server refuses (409 stale_version)
+    if (S.profile && typeof S.profile.version === 'number' && !S.profile.legacy) d.version = S.profile.version;
     return d;
   }
 
@@ -555,7 +557,9 @@
       S.profile = await api('PUT', '/profile/draft', body);
       S.savedAt = 'Progress ' + stamp().toLowerCase();
     } catch (err) {
-      if (err && err.status === 409) { S.saving = false; return finished(await api('GET', '/profile')); }
+      if (err && err.status === 409 && err.code === 'stale_version') {
+        try { S.profile = await api('GET', '/profile'); } catch (e2) {}   // a colleague saved: continue on theirs
+      } else if (err && err.status === 409) { S.saving = false; return finished(await api('GET', '/profile')); }
       // offline or server trouble: keep going locally, the final save will retry
       S.savedAt = 'Not saved yet (offline)';
     }

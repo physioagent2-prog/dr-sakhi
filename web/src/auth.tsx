@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, setUnauthorizedHandler, tokenStore } from "./api";
+import { api, endSession, refreshSession, setUnauthorizedHandler, tokenStore } from "./api";
 import type { TokenResponse, User } from "./types";
 
 interface AuthState {
@@ -17,23 +17,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const logout = useCallback(() => {
+  const signedOut = useCallback(() => {
     tokenStore.clear();
     setUser(null);
   }, []);
 
+  const logout = useCallback(() => {
+    void endSession();
+    signedOut();
+  }, [signedOut]);
+
   useEffect(() => {
-    setUnauthorizedHandler(logout);
-    if (!tokenStore.get()) {
-      setLoading(false);
-      return;
-    }
-    api
-      .me()
-      .then(setUser)
+    setUnauthorizedHandler(signedOut);
+    localStorage.removeItem("drsakhi.token"); // tokens from older versions are never kept
+    // Page load or browser restart: the HttpOnly refresh cookie restores the sign-in.
+    refreshSession()
+      .then((r) => setUser(r.user))
       .catch(() => tokenStore.clear())
       .finally(() => setLoading(false));
-  }, [logout]);
+  }, [signedOut]);
 
   const accept = (r: TokenResponse) => {
     tokenStore.set(r.access_token);

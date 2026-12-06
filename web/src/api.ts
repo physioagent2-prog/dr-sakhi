@@ -15,7 +15,6 @@ import type {
 
 // Empty means "same origin": Vite proxies /api in dev, and the backend serves the built app in production.
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
-const TOKEN_KEY = "drsakhi.token";
 
 export class ApiError extends Error {
   constructor(
@@ -26,11 +25,54 @@ export class ApiError extends Error {
   }
 }
 
+// The access token (15 minutes) is kept in memory only. The sign-in itself is an HttpOnly refresh cookie
+// that the page can't read; refreshSession() swaps it for a new access token (and the server rotates it).
+let accessToken: string | null = null;
 export const tokenStore = {
-  get: () => localStorage.getItem(TOKEN_KEY),
-  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
+  get: () => accessToken,
+  set: (t: string) => {
+    accessToken = t;
+  },
+  clear: () => {
+    accessToken = null;
+  },
 };
+
+let refreshing: Promise<TokenResponse> | null = null;
+export function refreshSession(): Promise<TokenResponse> {
+  if (!refreshing) {
+    refreshing = (async () => {
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const res = await fetch(`${BASE}/api/auth/refresh`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "X-Requested-With": "drsakhi" },
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok) {
+          tokenStore.set((data as TokenResponse).access_token);
+          return data as TokenResponse;
+        }
+        if ((data as { detail?: { code?: string } } | null)?.detail?.code === "refresh_race") {
+          await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+          continue;
+        }
+        throw new ApiError(res.status, errorMessage(data, res.status));
+      }
+      throw new ApiError(401, "Your session has expired. Please log in again.");
+    })().finally(() => {
+      refreshing = null;
+    });
+  }
+  return refreshing;
+}
+
+export async function endSession(): Promise<void> {
+  const headers: Record<string, string> = { "X-Requested-With": "drsakhi" };
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  await fetch(`${BASE}/api/auth/logout`, { method: "POST", credentials: "same-origin", headers }).catch(() => undefined);
+  tokenStore.clear();
+}
 
 let onUnauthorized: () => void = () => {};
 export function setUnauthorizedHandler(fn: () => void) {
@@ -56,7 +98,7 @@ function errorMessage(body: unknown, status: number): string {
   return status >= 500 ? "Server error. Please try again." : `Request failed (${status})`;
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
   const headers: Record<string, string> = {};
   const token = tokenStore.get();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -68,6 +110,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: "same-origin",
     });
   } catch {
     throw new ApiError(0, "Cannot reach the server. Is the backend running on port 8000?");
@@ -76,7 +119,18 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    if (res.status === 401 && token) onUnauthorized();
+    if (res.status === 401 && token) {
+      const code = (data as { detail?: { code?: string } } | null)?.detail?.code;
+      if (code === "token_expired" && !retried) {
+        try {
+          await refreshSession();
+          return request<T>(method, path, body, true);
+        } catch {
+          /* fall through: signed out */
+        }
+      }
+      onUnauthorized();
+    }
     throw new ApiError(res.status, errorMessage(data, res.status));
   }
   return data as T;
