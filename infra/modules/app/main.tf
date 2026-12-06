@@ -162,6 +162,24 @@ data "aws_iam_policy_document" "lambda" {
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
     resources = ["${aws_cloudwatch_log_group.api.arn}:*"]
   }
+  # AI treatment planning: only Anthropic models, only through Australian inference profiles (data stays in AU).
+  dynamic "statement" {
+    for_each = var.ai_enabled ? [1] : []
+    content {
+      sid     = "TreatmentAIOnBedrock"
+      actions = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+      # Only the low-cost model families the app can use (Claude, Amazon Nova, OpenAI gpt-oss), and only in
+      # Australia / Asia-Pacific routing.
+      resources = [
+        "arn:aws:bedrock:*:${data.aws_caller_identity.current.account_id}:inference-profile/au.anthropic.*",
+        "arn:aws:bedrock:*:${data.aws_caller_identity.current.account_id}:inference-profile/au.amazon.nova*",
+        "arn:aws:bedrock:*:${data.aws_caller_identity.current.account_id}:inference-profile/apac.amazon.nova*",
+        "arn:aws:bedrock:*::foundation-model/anthropic.*",
+        "arn:aws:bedrock:*::foundation-model/amazon.nova*",
+        "arn:aws:bedrock:*::foundation-model/openai.gpt-oss*",
+      ]
+    }
+  }
 }
 
 # ---------------------------------------------------------------------------
@@ -234,7 +252,7 @@ resource "aws_lambda_function" "api" {
   handler          = "app.lambda_handler.handler"
   architectures    = [var.lambda_architecture]
   memory_size      = var.lambda_memory_mb
-  timeout          = 60 # voice assessments: transcription + clinical notes can take up to ~30 s
+  timeout          = 180 # a full AI treatment plan can take 60-120 s; voice assessments ~30 s
   filename         = var.lambda_zip
   source_code_hash = filebase64sha256(var.lambda_zip)
 
@@ -245,7 +263,18 @@ resource "aws_lambda_function" "api" {
       JWT_SECRET        = random_password.jwt.result
       ALLOW_SIGNUP      = tostring(var.allow_signup)
       CORS_ORIGINS      = join(",", var.extra_cors_origins)
-      AI_ENABLED        = "false"
+      AI_ENABLED        = tostring(var.ai_enabled)
+      # AI treatment planning: model and spend guard (backend/app/treatment/llm.py)
+      TREATMENT_AI_MODEL              = var.ai_model
+      AI_MONTHLY_BUDGET_USD           = tostring(var.ai_monthly_budget_usd)
+      AI_DAILY_GENERATIONS_PER_CLINIC = tostring(var.ai_daily_generations_per_clinic)
+      AI_DAILY_CHATS_PER_CLINIC       = tostring(var.ai_daily_chats_per_clinic)
+      AI_PRICE_INPUT_PER_M            = tostring(var.ai_price_input_per_m)
+      AI_PRICE_OUTPUT_PER_M           = tostring(var.ai_price_output_per_m)
+      AI_MAX_OUTPUT_TOKENS            = tostring(var.ai_max_output_tokens)
+      AI_FALLBACK_MODEL               = var.ai_fallback_model
+      AI_FALLBACK_REGION              = var.ai_fallback_region
+      AI_GROQ_FALLBACK_MODEL          = var.ai_groq_fallback_model
       GROQ_API_KEY      = var.groq_api_key
       SERVE_WEB         = "true"
       AUTO_CREATE_TABLE = "false"

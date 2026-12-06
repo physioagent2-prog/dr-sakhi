@@ -16,13 +16,9 @@
     { id: 'dashboard',   label: 'Home',    p: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z' },
     { id: 'register',    label: 'Register',p: 'M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z' },
     { id: 'assessment',  label: 'Assess',  p: 'M19 3h-4.18C14.4 1.84 13.3 1 12 1s-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z' },
-    { id: 'appointments',label: 'Bookings',p: 'M17 12h-5v5h5v-5zM16 1v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-1V1h-2zm3 18H5V8h14v11z' }
+    { id: 'treatment-plan',label: 'Plan',  p: 'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z' }
   ];
   var MORE = [
-    { id: 'session-design', label: 'Session Design', ic: '🧩' },
-    { id: 'treatment-plan', label: 'Treatment Plan', ic: '📝' },
-    { id: 'exercise',       label: 'Exercises',      ic: '🏋️' },
-    { id: 'progress',       label: 'Progress',       ic: '📈' },
     { id: 'admin',          label: 'Admin',          ic: '🛡️' }
   ];
   var TITLES = { dashboard: 'Dashboard', register: 'Patient Registration', assessment: 'Assessment',

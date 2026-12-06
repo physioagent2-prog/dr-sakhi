@@ -102,3 +102,67 @@ variable "session_max_days" {
   type        = number
   default     = 30
 }
+
+variable "ai_enabled" {
+  description = "AI treatment planning with Claude on Amazon Bedrock (billed per request, capped by ai_monthly_budget_usd)"
+  type        = bool
+  default     = false
+}
+
+variable "ai_model" {
+  description = "Bedrock model or inference profile id. au. = Australia-only routing."
+  type        = string
+  default     = "au.anthropic.claude-haiku-5-5"
+}
+
+variable "ai_monthly_budget_usd" {
+  description = "Hard cap enforced by the app: AI calls stop for the month once the estimated spend reaches it"
+  type        = number
+  default     = 1.5
+}
+
+variable "ai_daily_generations_per_clinic" {
+  type    = number
+  default = 15
+}
+
+variable "ai_daily_chats_per_clinic" {
+  type    = number
+  default = 60
+}
+
+variable "ai_price_input_per_m" {
+  description = "USD per million input tokens for ai_model, set a little above list price (used by the spend cap)"
+  type        = number
+  default     = 0.15
+}
+
+variable "ai_price_output_per_m" {
+  description = "USD per million output tokens for ai_model, set a little above list price (used by the spend cap)"
+  type        = number
+  default     = 0.75
+}
+
+variable "ai_max_output_tokens" {
+  description = "Output token limit of ai_model (0 = no extra cap)"
+  type        = number
+  default     = 0
+}
+
+variable "ai_fallback_model" {
+  description = "Bedrock model used only while ai_model is refused for access reasons (e.g. account verification). Empty = none."
+  type        = string
+  default     = ""
+}
+
+variable "ai_fallback_region" {
+  description = "Region for ai_fallback_model (empty = the main Bedrock region)"
+  type        = string
+  default     = ""
+}
+
+variable "ai_groq_fallback_model" {
+  description = "Last-resort model on Groq's free plan (uses groq_api_key) when Bedrock refuses every model. Empty = off."
+  type        = string
+  default     = ""
+}

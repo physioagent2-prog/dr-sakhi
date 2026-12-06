@@ -533,6 +533,11 @@ function renderAssessmentBanner(sessionNumber) {
             : `<b>Session ${sessionNumber}: assessment completed ${escapeHtml(when)}</b> (${how}). It is loaded below, so you can update it.`;
     }
     banner.style.display = 'block';
+    const planBtn = document.getElementById('as-generate-plan');
+    if (planBtn) planBtn.style.display = (a && assessmentStatus(a) !== 'draft') ? '' : 'none';
+    if (a && assessmentStatus(a) !== 'draft') {
+        banner.innerHTML += ` <button type="button" class="as-chip done" onclick="openTreatmentPlanFromAssessment()">✨ Generate Treatment Plan</button>`;
+    }
 
     // Every saved session of this patient, to jump between them or start a new one
     const chips = document.getElementById('as-session-chips');
@@ -545,6 +550,15 @@ function renderAssessmentBanner(sessionNumber) {
         const on = x.session_number === sessionNumber ? ' on' : '';
         return `<button type="button" class="as-chip ${draft ? 'draft' : 'done'}${on}" onclick="openAssessmentSession(${x.session_number})">S${x.session_number} · ${draft ? 'Draft' : 'Done'}</button>`;
     }).join('') + `<button type="button" class="as-chip add" onclick="openAssessmentSession(${nextSession})">+ Session ${nextSession}</button>`;
+}
+
+// Opens AI treatment planning for exactly this patient and assessment session (js/treatment-ai.js).
+function openTreatmentPlanFromAssessment(patientId, sessionNumber) {
+    patientId = patientId || document.getElementById('assessment-patient-id').value;
+    sessionNumber = sessionNumber || parseInt(document.getElementById('assessment-session-select').value || 1, 10) || 1;
+    if (!patientId) { showToast('Select a patient first', 'error'); return; }
+    if (!window.TreatmentAI) { showToast('Treatment planning is still loading. Try again in a moment.', 'error'); return; }
+    window.TreatmentAI.openFromAssessment(patientId, sessionNumber);
 }
 
 // Loads the saved assessment (if any) for the selected patient and session into both forms.
@@ -2586,6 +2600,7 @@ function vpAssessmentCard(a, open = false) {
                 <div class="vp-as-actions">
                     <button class="a-btn" onclick="editVpAssessment(${a.session_number})">✏️ Edit here</button>
                     <button class="a-btn" onclick="addAssessmentFor('${a.patient_id}', ${a.session_number})">Open full form / voice</button>
+                    ${draft ? '' : `<button class="a-btn txp-gen-btn" onclick="openTreatmentPlanFromAssessment('${a.patient_id}', ${a.session_number})">✨ Generate Treatment Plan</button>`}
                 </div>
             </div>
         </div>`;

@@ -73,6 +73,31 @@ class Settings(BaseSettings):
     # Optional AI assistant via Amazon Bedrock (costs money per request, off by default)
     AI_ENABLED: bool = False
     BEDROCK_MODEL_ID: str = ""
+    # AI treatment planning (Claude on Amazon Bedrock). Haiku is the cheapest Claude model and does the whole
+    # job (plans, sessions, chat). "au." = Australia-only inference profile, so data stays in Australia.
+    TREATMENT_AI_MODEL: str = "au.anthropic.claude-haiku-5-5"
+    BEDROCK_REGION: str = ""  # empty = AWS_REGION
+    # Used only when the main model is refused for access reasons (e.g. account verification pending).
+    AI_FALLBACK_MODEL: str = ""
+    AI_FALLBACK_REGION: str = ""
+    # Last resort when Bedrock refuses every model: Groq's free plan (needs GROQ_API_KEY). Empty = off.
+    AI_GROQ_FALLBACK_MODEL: str = ""
+    AI_GROQ_TPM: int = 8000  # free-plan tokens per minute for that model (prompt + answer)
+    # true = canned, deterministic answers (tests and local dev; no AWS calls, no cost)
+    AI_MOCK: bool = False
+    # Spend guard. Prices are USD per million tokens, set a little above the list price so the
+    # estimate errs high. The hard cap stops all AI calls for the month once reached.
+    AI_PRICE_INPUT_PER_M: float = 0.15
+    AI_PRICE_OUTPUT_PER_M: float = 0.75
+    AI_MONTHLY_BUDGET_USD: float = 1.50
+    # Per clinic per day (UTC)
+    AI_DAILY_GENERATIONS_PER_CLINIC: int = 15
+    AI_DAILY_CHATS_PER_CLINIC: int = 60
+    # Output token ceilings per call
+    AI_MAX_TOKENS_PLAN: int = 14000
+    AI_MAX_TOKENS_SESSION: int = 7000
+    AI_MAX_TOKENS_CHAT: int = 2500
+    AI_MAX_OUTPUT_TOKENS: int = 0  # 0 = no extra cap; set to the model's output limit (e.g. Nova Lite 10000)
 
     # Voice assessments (record or upload audio -> transcript -> clinical notes).
     # Uses Groq's free plan (no card): Whisper for speech-to-text and a Llama model for the notes.

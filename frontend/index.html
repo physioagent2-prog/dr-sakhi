@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="css/android.css?v=1">
     <link rel="stylesheet" href="css/auth.css?v=1">
     <link rel="stylesheet" href="css/clinic.css?v=1">
+    <link rel="stylesheet" href="css/treatment-ai.css?v=2">
 
     <script>
         window.AUTH_TOKEN_KEY = 'mb_token';
@@ -448,11 +449,7 @@
             <button class="nav-btn active" onclick="show('dashboard',this)">Dashboard</button>
             <button class="nav-btn" onclick="show('register',this)">Registration</button>
             <button class="nav-btn" onclick="show('assessment',this)">Assessment</button>
-            <button class="nav-btn" onclick="show('session-design',this)">Session Design</button>
             <button class="nav-btn" onclick="show('treatment-plan',this)">Treatment Plan</button>
-            <button class="nav-btn" onclick="show('exercise',this)">Exercises</button>
-            <button class="nav-btn" onclick="show('appointments',this)">Appointments</button>
-            <button class="nav-btn" onclick="show('progress',this)">Progress</button>
             <button id="admin-nav-tab" class="nav-btn" onclick="show('admin',this)">🛡
                 Admin</button>
         </div>
@@ -859,6 +856,7 @@
                         <div class="assessment-footer" style="margin-top: 40px; display:flex; align-items:center; gap: 20px;">
                             <button class="btn btn-primary" onclick="saveAssessment()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save assessment</button>
                             <button type="button" class="btn btn-primary btn-draft" onclick="saveAssessment('draft')" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save as draft</button>
+                            <button type="button" id="as-generate-plan" class="btn btn-primary txp-gen-btn" style="display:none; padding: 14px 30px; font-size: 14px; font-weight: 700;" onclick="openTreatmentPlanFromAssessment()">✨ Generate Treatment Plan</button>
                         </div>
                     </div>
 
@@ -968,207 +966,9 @@
                 </div>
             </div>
 
-            <!-- NEW TREATMENT PLAN VIEWER PAGE -->
-            <div id="treatment-plan" class="section">
-                <div class="treatment-header" style="margin-bottom:32px;">
-                    <h1 class="premium-title">Treatment Plan Intelligence</h1>
-                    <p class="premium-subtitle">Generate evidence-informed personalized rehab plans using patient clinical data.</p>
-                </div>
+            <!-- AI TREATMENT PLANNING (js/treatment-ai.js builds this tab) -->
+            <div id="treatment-plan" class="section"></div>
 
-                <div class="viewer-container" style="display: grid; grid-template-columns: 350px 1fr; gap: 30px;">
-                    <!-- Left: Patient Select & Section Index -->
-                    <div class="viewer-sidebar">
-                        <div class="tp-card" style="padding: 20px; margin-bottom: 20px;">
-                            <div class="searchable-select-wrapper" style="margin-top: 15px;">
-                                <label style="font-size:12px; font-weight:600; color:var(--mb-navy); margin-bottom:8px;">Full Name</label>
-                                <input type="text" id="tpv-patient-search" placeholder="Enter patient name..." class="reg-input" autocomplete="off" style="padding: 12px 16px; border-radius: 8px;">
-                                
-                                <label style="font-size:12px; font-weight:600; color:var(--mb-navy); margin-top:12px; margin-bottom:8px;">Mobile Number</label>
-                                <input type="text" id="tpv-phone-search" placeholder="Enter contact number..." class="reg-input" style="padding: 12px 16px; border-radius: 8px;">
-                                
-                                <ul id="tpv-search-results" class="search-results-list" style="top: 100%; width: 100%;"></ul>
-                                <input type="hidden" id="tpv-patient-id">
-                            </div>
-
-                            <!-- Session Selection (New: Populated on Patient Select) -->
-                            <div id="tpv-session-selector" style="display:none; margin-top: 15px; padding-top: 15px; border-top: 1px dashed #e2e8f0;">
-                                <label style="font-size:11px; font-weight:700; color:var(--mb-navy); text-transform:uppercase;">Select Session</label>
-                                <div id="tpv-session-list" class="tpv-session-list" style="margin-top:8px;"></div>
-                            </div>
-
-                            <!-- Case Analysis Trigger (Hidden initially) -->
-                            <div id="tpv-prep-container" style="display:none; margin-top: 15px; padding-top: 15px; border-top: 1px dashed #e2e8f0;">
-                                <button id="tpv-analyze-btn" class="btn btn-primary" onclick="initiateCaseAnalysis()" style="width:100%; justify-content:center; gap:8px;">
-                                    <span>🧠</span> Analyze Case & Prep Plan
-                                </button>
-                                <p style="font-size:11px; color:#64748b; margin-top:8px; text-align:center;">
-                                    AI will audit clinical gaps before plan generation.
-                                </p>
-                            </div>
-                        </div>
-
-                        <!-- Section Index (populated after generation) -->
-                        <div id="tpv-section-index" style="display:none;">
-                            <h4 style="font-size:13px;font-weight:700;color:var(--mb-navy);margin-bottom:12px;text-transform:uppercase;letter-spacing:0.5px;">📋 Plan Sections</h4>
-                            <div id="tpv-section-list" class="section-index-list">
-                                <!-- Section cards populated by JS -->
-                            </div>
-                        </div>
-
-                        <!-- Saved Plans History -->
-                        <div id="tpv-history-section" style="display:none; margin-top:20px;">
-                            <h4 style="font-size:14px;font-weight:600;color:#2c3e50;margin-bottom:12px;">📋 Saved Plans</h4>
-                            <div id="tpv-history-list" style="display:flex;flex-direction:column;gap:10px;"></div>
-                        </div>
-                    </div>
-
-                    <!-- Right: Section Content Display -->
-                    <div id="tpv-display-area" class="tp-card" style="min-height: 500px; display: none; position: relative; overflow: hidden; display: flex; flex-direction: column;">
-                        <!-- Horizontal Section Toggles -->
-                        <div id="tpv-section-toggles">
-                            <!-- Populated by JS -->
-                        </div>
-
-                        <div id="tpv-content" class="premium-plan-content" contenteditable="true" style="flex: 1; overflow-y: auto; padding: 40px;">
-                            <!-- Section content shown here when clicked -->
-                        </div>
-
-                        <!-- Actions Area -->
-                        <div id="tpv-save-container" class="save-btn-container" style="display:none;">
-                            <div style="display:flex; gap:15px; align-items:center;">
-                                <span style="font-size:12px; color:#64748b; font-style:italic;">Manual edits are allowed. Click below to finalize.</span>
-                                
-                                <!-- Workspace Dictation Button -->
-                                <button id="workspace-mic-btn" class="mic-tool-btn" onclick="toggleWorkspaceMic()" title="Dictate changes">
-                                    <span class="mic-icon">🎤</span>
-                                    <span id="workspace-mic-status" class="mic-status-text"></span>
-                                </button>
-
-                                <button class="btn btn-primary" onclick="confirmAndSaveTreatmentPlan()" style="padding: 10px 24px; font-weight: 700;">
-                                    Confirm & Save Protocol
-                                </button>
-                            </div>
-                        </div>
-
-                        <div id="tpv-actions" class="tpv-footer-actions" style="display:none; border-top: 1px dashed #cbd5e1; background: #f8fafc;">
-                            <button class="btn btn-secondary" onclick="generateProfessionalPDF()">Print Protocol</button>
-                            <button class="btn btn-secondary" onclick="exportToEMR()">Export to EMR</button>
-                        </div>
-                    </div>
-                    
-                    <!-- Loading State (shown during generation) -->
-                    <div id="tpv-loading-state" class="tp-card tpv-loading-overlay" style="display:none;">
-                        <div class="tpv-loader-content">
-                            <div class="tpv-spinner"></div>
-                            <div class="tpv-loader-title">Generating Treatment Plan</div>
-                            <p id="tpv-loader-status" class="tpv-loader-subtitle">Analyzing patient clinical records...</p>
-                            <div class="sc-progress" style="width:200px;margin-top:16px;"><div id="tpv-loader-progress" class="sc-progress-fill"></div></div>
-                        </div>
-                    </div>
-
-                    <!-- Empty State -->
-                    <div id="tpv-empty-state" class="tp-card" style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 500px; color: #7f8c8d; text-align: center;">
-                        <span style="font-size: 40px; margin-bottom: 20px;">📋</span>
-                        <p>Select a patient to view their clinical treatment plan.</p>
-                    </div>
-                </div>
-
-                <!-- FLOATING AI CHATBOT -->
-                <div id="floating-chat-container" class="floating-chat-container">
-                    <button id="floating-chat-toggle" class="floating-chat-btn" onclick="toggleFloatingChat()">
-                        <span class="chat-icon-container">
-                            <span class="chat-indicator-dot"></span>
-                            🤖
-                        </span>
-                        <span id="floating-chat-label">Clinical Assistant</span>
-                    </button>
-                    
-                    <div id="floating-chat-box" class="floating-chat-box">
-                        <div class="chatbot-header">
-                            <div class="chatbot-header-row">
-                                <div style="display:flex; align-items:center; gap:10px;">
-                                    <div class="bot-avatar">🤖</div>
-                                    <div>
-                                        <h2 style="margin:0; font-size:14px; display:flex; align-items:center; gap:8px;">
-                                            Clinical Assistant 
-                                            <span id="chat-session-badge" style="display:none; background:rgba(255,255,255,0.15); font-size:10px; padding:2px 6px; border-radius:4px; font-weight:600;"></span>
-                                        </h2>
-                                        <div class="bot-status" id="chat-bot-status">Online · Patient-Aware</div>
-                                    </div>
-                                </div>
-                                <button class="chatbot-back-btn" onclick="toggleFloatingChat()">✕</button>
-                            </div>
-                        </div>
-
-                        <div class="chatbot-messages" id="tpv-chat-messages">
-                            <!-- Smart Welcome Card -->
-                            <div class="welcome-card" id="chat-welcome-card">
-                                <div class="wc-header">Hello Doctor, I am your clinical assistant.</div>
-                                <p class="wc-text" id="chat-welcome-text">Select a patient to begin analysis. I have access to all assessments and transcripts.</p>
-                                
-                                <div class="suggested-prompts">
-                                    <div class="sp-label">Quick Actions:</div>
-                                    <div class="sp-grid">
-                                        <button class="sp-chip" onclick="handleQuickPrompt('Summarize Case')">📋 Summarize Case</button>
-                                        <button class="sp-chip" onclick="handleQuickPrompt('Identify Risks')">⚠️ Risks</button>
-                                        <button class="sp-chip" onclick="handleQuickPrompt('Home Exercises')">🏠 Home Exercises</button>
-                                        <button class="sp-chip" onclick="handleQuickPrompt('Red Flags')">🚩 Red Flags</button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Typing Indicator -->
-                        <div id="chat-typing" class="typing-indicator" style="display:none;">
-                            <span></span><span></span><span></span>
-                        </div>
-
-                        <div class="chatbot-input">
-                            <!-- Chatbot Mic Button -->
-                            <button id="chat-mic-btn" class="chat-mic-btn" onclick="toggleChatMic()" title="Voice input">
-                                <span id="chat-mic-icon">🎤</span>
-                            </button>
-                            
-                            <input type="text" id="tpv-chat-input" placeholder="Ask or speak to your assistant..." onkeydown="if(event.key==='Enter')sendClinicalChat()">
-                            <button onclick="sendClinicalChat()" class="chat-send-btn">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
-                            </button>
-                        </div>
-                        
-                        <!-- Mini Recording Indicator -->
-                        <div id="chat-record-status" class="recording-bar-mini" style="display:none;">
-                            <div class="pulse-dot red"></div>
-                            <span id="chat-record-timer">00:00</span>
-                            <span style="font-size: 10px; font-weight: 600;">Listening...</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-
-            <!-- APPOINTMENTS -->
-            <div id="appointments" class="section">
-                <div class="section-title">Booking system</div>
-                <div class="grid2">
-                    <div class="card-white">
-                        <form id="appt-book-form">
-                            <div style="display:flex; justify-content:space-between; align-items:center;">
-                                <label style="margin-bottom:0">Select patient</label>
-                                <button type="button" class="btn-link" onclick="refreshPatientList()"
-                                    style="font-size:11px; color:var(--color-primary);">🔄 Refresh List</button>
-                            </div>
-                            <select id="appt-patient-select" required style="margin-top:5px">
-                                <option value="">— Select registered patient —</option>
-                            </select>
-                            <label>Date</label><input type="date" id="appt-date" required>
-                            <label>Time</label><input type="time" id="appt-time" required>
-                            <div id="booking-status" style="margin-top:10px; font-size:12px; display:none;"></div>
-                            <button type="submit" class="btn btn-primary" style="width:100%; margin-top:10px">Book
-                                Appointment</button>
-                        </form>
-                    </div>
-                </div>
-            </div>
 
             <!-- ADMIN -->
             <div id="admin" class="section">
@@ -1475,9 +1275,10 @@
     <script src="js/api.js?v=1004"></script>
     <script src="js/app.js?v=1000"></script>
     <script src="js/scheduler-fix.js?v=999"></script>
-    <script src="js/android.js?v=1003"></script>
+    <script src="js/android.js?v=1005"></script>
     <script src="js/clinic-profile.js?v=2"></script>
     <script src="js/account.js?v=1"></script>
+    <script src="js/treatment-ai.js?v=2"></script>
 
     <!-- TRASH BIN FAB -->
     <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()">

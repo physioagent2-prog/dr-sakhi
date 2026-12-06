@@ -360,3 +360,4 @@ class Health(BaseModel):
     database: str
     ai_enabled: bool
     voice_enabled: bool = False
+    treatment_ai_enabled: bool = False
