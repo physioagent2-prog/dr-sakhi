@@ -28,7 +28,7 @@
     writeLocal();
     clearTimeout(saveTimer);
     var send = function () {
-      if (!window.API || !API._fetch) return;
+      if (typeof API === 'undefined' || !API._fetch) return;
       API._fetch('/auth/me', 'PATCH', { onboarding: { status: st.status, step: st.step, tips_seen: st.tips_seen.slice(0, 30), updated_at: st.updated_at } })
         .catch(function () { /* kept locally; sent again on the next change */ });
     };

@@ -127,7 +127,7 @@
       if (b.dataset.logout) {
         closeSheet();
         var lo = $$('#user-profile div').filter(function (d) { return /logout/i.test(d.textContent) && d.getAttribute('onclick'); })[0];
-        if (lo) lo.click(); else if (window.API && API.logout) API.logout();
+        if (lo) lo.click(); else if (typeof API !== 'undefined' && API.logout) API.logout();
       } else if (b.dataset.team || b.dataset.security) {
         closeSheet();
         if (window.AccountScreens) b.dataset.team ? window.AccountScreens.openTeam() : window.AccountScreens.openSecurity();

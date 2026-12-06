@@ -79,7 +79,7 @@
   /* ---------- Admin: staff list (same data the Team screen shows) ---------- */
   var ROLE = { owner: 'Owner', admin: 'Admin', doctor: 'Doctor', staff: 'Front desk' };
   async function loadAdminStaff() {
-    var box = document.getElementById('admin-user-list'); if (!box || !window.API || !API.getStaff) return;
+    var box = document.getElementById('admin-user-list'); if (!box || typeof API === 'undefined' || !API.getStaff) return;
     box.innerHTML = DS.skeleton(2, 'card');
     try {
       var res = await API.getStaff();
