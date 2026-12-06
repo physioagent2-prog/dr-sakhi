@@ -68,17 +68,6 @@ def public_url() -> str:
     return url.rstrip("/") + "/"
 
 
-_MESSAGES = {
-    "UsernameExistsException": "An account with this email already exists.",
-    "UserNotConfirmedException": "Please verify your email first! Check your inbox for the verification link.",
-    "NotAuthorizedException": "Incorrect email or password.",
-    "UserNotFoundException": "Incorrect email or password.",
-    "CodeMismatchException": "This link is not valid. Please ask for a new one.",
-    "ExpiredCodeException": "This link has expired. Please ask for a new one.",
-    "LimitExceededException": "Too many attempts. Please wait a few minutes and try again.",
-    "TooManyRequestsException": "Too many attempts. Please wait a few minutes and try again.",
-    "TooManyFailedAttemptsException": "Too many attempts. Please wait a few minutes and try again.",
-}
 
 
 def _call(method: str, **kwargs) -> dict:
@@ -86,9 +75,8 @@ def _call(method: str, **kwargs) -> dict:
         return getattr(_client(), method)(**kwargs)
     except ClientError as exc:
         err = exc.response["Error"]
-        code = err["Code"]
-        message = _MESSAGES.get(code) or err.get("Message") or "Sign-in service error"
-        raise CognitoError(code, message) from None
+        # Kept for logs and for error_messages.from_cognito; never shown to users as is.
+        raise CognitoError(err["Code"], err.get("Message") or "") from None
 
 
 def sign_up(email: str, password: str, full_name: str, phone: str) -> None:
@@ -110,6 +98,15 @@ def sign_in(email: str, password: str) -> None:
         AuthFlow="USER_PASSWORD_AUTH",
         AuthParameters={"USERNAME": email, "PASSWORD": password},
     )
+
+
+def password_matches(email: str, password: str) -> bool:
+    """True when this is already the account's password (used to refuse reusing it on reset)."""
+    try:
+        sign_in(email, password)
+    except CognitoError:
+        return False
+    return True
 
 
 def resend_verification(email: str) -> None:

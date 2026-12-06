@@ -1,3 +1,4 @@
+import logging
 import secrets
 import urllib.parse
 from datetime import datetime, timedelta, timezone
@@ -9,6 +10,7 @@ from fastapi.responses import RedirectResponse
 
 from .. import cognito, email_check, repository
 from ..config import get_settings
+from ..error_messages import SUCCESS, api_error, from_cognito
 from ..schemas import (
     ChangePasswordRequest,
     EmailCheck,
@@ -41,8 +43,7 @@ from ..security import (
 router = APIRouter()
 
 ANDROID_REDIRECT = "movebetter://auth"
-GENERIC_RESET_MESSAGE = "If an account exists for {email}, we've sent a password reset link to it. Check your email."
-TOO_MANY = "Too many attempts. Please wait a few minutes and try again."
+logger = logging.getLogger("drsakhi.auth")
 
 
 def _client_ip(request: Request) -> str:
@@ -50,11 +51,11 @@ def _client_ip(request: Request) -> str:
     return fwd.split(",")[0].strip() or (request.client.host if request.client else "unknown")
 
 
-def _limit(*keys_limits) -> None:
+def _limit(*keys_limits, code: str = "too_many") -> None:
     """Each item is (key, limit, window_seconds). Raises 429 when any limit is passed."""
     for key, limit, window in keys_limits:
         if not repository.hit_rate_limit(key, limit, window):
-            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, TOO_MANY)
+            raise api_error(code)
 
 
 def _token_response(user: dict) -> dict:
@@ -69,16 +70,13 @@ def _use_cognito() -> bool:
     return get_settings().AUTH_PROVIDER == "cognito"
 
 
-def _cognito_failed(exc: cognito.CognitoError) -> HTTPException:
-    if exc.code == "UsernameExistsException":
-        return HTTPException(status.HTTP_409_CONFLICT, exc.message)
-    if exc.code == "UserNotConfirmedException":
-        return HTTPException(status.HTTP_403_FORBIDDEN, {"code": "email_not_verified", "message": exc.message})
-    if exc.code in ("NotAuthorizedException", "UserNotFoundException"):
-        return HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password")
-    if exc.code in ("LimitExceededException", "TooManyRequestsException", "TooManyFailedAttemptsException"):
-        return HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, exc.message)
-    return HTTPException(status.HTTP_400_BAD_REQUEST, exc.message)
+def _cognito_failed(exc: cognito.CognitoError, login: bool = False) -> HTTPException:
+    code = from_cognito(exc.code, exc.message)
+    if code == "server_error":
+        logger.warning("Cognito error %s: %s", exc.code, exc.message)
+    if login and code == "too_many":
+        code = "login_too_many"
+    return api_error(code)
 
 
 def _local_profile(email: str, full_name: str = "", phone: str = "", clinic_name: str = "") -> dict:
@@ -102,7 +100,7 @@ def _local_profile(email: str, full_name: str = "", phone: str = "", clinic_name
 def _verify_pending(email: str) -> dict:
     return {
         "email": email,
-        "message": "Check your inbox and click the verify link.",
+        "message": SUCCESS["signup"].format(email=email),
         "pending_token": create_purpose_token("pending", email, minutes=24 * 60),
     }
 
@@ -129,14 +127,16 @@ def signup(body: SignupRequest, request: Request):
     _limit((f"signup:{_client_ip(request)}", 10, 3600))
     ok, message = email_check.check(email)
     if not ok:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, {"code": "bad_email", "message": message})
+        raise api_error("email_invalid")
     if _use_cognito():
         existing = repository.get_user_by_email(email)
         if existing is not None and existing.get("password_hash"):
-            raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
+            raise api_error("account_exists")
         try:
             cognito.sign_up(email, body.password, body.full_name.strip(), body.phone.strip())
         except cognito.CognitoError as exc:
+            if exc.code == "UsernameExistsException" and not cognito.email_verified(email):
+                raise api_error("account_unverified") from None
             raise _cognito_failed(exc) from None
         _local_profile(email, body.full_name, body.phone, body.clinic_name)
         return _verify_pending(email)
@@ -150,7 +150,7 @@ def signup(body: SignupRequest, request: Request):
             clinic_name=body.clinic_name.strip(),
         )
     except repository.Conflict:
-        raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists") from None
+        raise api_error("account_exists") from None
     return _token_response(user)
 
 
@@ -162,11 +162,11 @@ def signup(body: SignupRequest, request: Request):
 def login(body: LoginRequest, request: Request):
     email = body.email.lower()
     # Slows down password guessing. Cognito also locks an account for a while after repeated wrong passwords.
-    _limit((f"login:{email}", 10, 900), (f"login-ip:{_client_ip(request)}", 50, 900))
+    _limit((f"login:{email}", 10, 900), (f"login-ip:{_client_ip(request)}", 50, 900), code="login_too_many")
     user = repository.get_user_by_email(email)
     if not _use_cognito():
         if user is None or not verify_password(body.password, user["password_hash"]):
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password")
+            raise api_error("bad_credentials")
         return _token_response(user)
     try:
         cognito.sign_in(email, body.password)
@@ -184,11 +184,11 @@ def login(body: LoginRequest, request: Request):
                     # over once they set a new password with "Forgot password?".
                     return _token_response(user)
                 if imp.code != "UsernameExistsException":
-                    raise _cognito_failed(imp) from None
-                raise _cognito_failed(exc) from None
+                    raise _cognito_failed(imp, login=True) from None
+                raise _cognito_failed(exc, login=True) from None
             user = repository.update_user(email, {"password_hash": ""})
             return _token_response(user)
-        raise _cognito_failed(exc) from None
+        raise _cognito_failed(exc, login=True) from None
     return _token_response(_local_profile(email))
 
 
@@ -204,7 +204,7 @@ def resend_verification(body: EmailRequest, request: Request):
         # Already verified or no such account: answer the same way, so nobody can test which emails exist.
         if exc.code not in ("InvalidParameterException", "UserNotFoundException"):
             raise _cognito_failed(exc) from None
-    return {"message": f"If {email} is waiting for verification, a new link is on its way."}
+    return {"message": SUCCESS["resend"]}
 
 
 @router.post("/verification-status", response_model=VerificationStatus,
@@ -214,7 +214,7 @@ def verification_status(body: PendingToken, request: Request):
     try:
         email = read_purpose_token(body.pending_token, "pending")
     except (TokenExpired, ValueError):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "This sign-up has expired. Please sign up again.") from None
+        raise api_error("verify_link_invalid") from None
     if not _use_cognito():
         return {"verified": True}
     return {"verified": cognito.email_verified(email)}
@@ -228,7 +228,8 @@ def verify_email(email: str = Query(...), code: str = Query(...)):
         cognito.confirm_sign_up(email.lower(), code)
     except cognito.CognitoError as exc:
         if exc.code != "NotAuthorizedException":  # NotAuthorized = already confirmed, which is fine
-            params = {"mode": "verify_failed", "reason": "expired" if exc.code == "ExpiredCodeException" else "invalid"}
+            # The page strips these from the address bar at once; the email lets "Send a new link" work.
+            params = {"mode": "verify_failed", "email": email.lower()}
     return RedirectResponse("/app/?" + urllib.parse.urlencode(params), status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -252,18 +253,14 @@ def forgot_password(body: EmailRequest, request: Request):
     except cognito.CognitoError as exc:
         if exc.code not in ("UserNotFoundException", "InvalidParameterException"):
             raise _cognito_failed(exc) from None
-    return {"message": GENERIC_RESET_MESSAGE.format(email=email)}
+    return {"message": SUCCESS["forgot"]}
 
 
 def _reset_email(token: str) -> str:
     try:
         return read_purpose_token(token, "reset")
-    except TokenExpired:
-        raise HTTPException(status.HTTP_410_GONE, {"code": "link_expired",
-                            "message": "This reset link has expired. Please request a new link."}) from None
-    except ValueError:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": "link_invalid",
-                            "message": "This reset link is not valid. Please request a new link."}) from None
+    except (TokenExpired, ValueError):
+        raise api_error("reset_link_invalid") from None
 
 
 def _mask(email: str) -> str:
@@ -272,7 +269,7 @@ def _mask(email: str) -> str:
 
 
 @router.post("/reset-link-check", response_model=ResetLinkInfo,
-             description="Is this reset link still valid? 410 with detail.code link_expired when not.")
+             description="Is this reset link still valid? 410 with detail.code reset_link_invalid when not.")
 def reset_link_check(body: ResetLinkCheck):
     return {"email_hint": _mask(_reset_email(body.token))}
 
@@ -283,15 +280,14 @@ def confirm_reset_password(body: ResetPasswordRequest, request: Request):
         raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, "Password reset by email is not set up on this server.")
     email = _reset_email(body.token)
     _limit((f"reset:{email}", 10, 3600), (f"reset-ip:{_client_ip(request)}", 30, 3600))
+    if cognito.password_matches(email, body.new_password):
+        # Cognito's free tier keeps no password history, so check the current one directly.
+        raise api_error("password_reused")
     try:
         cognito.confirm_forgot_password(email, body.code.strip(), body.new_password)
     except cognito.CognitoError as exc:
-        if exc.code in ("ExpiredCodeException", "CodeMismatchException"):
-            raise HTTPException(status.HTTP_410_GONE, {"code": "link_expired",
-                                "message": "This reset link has expired or was already used. "
-                                           "Please request a new link."}) from None
         raise _cognito_failed(exc) from None
-    return {"message": "Password updated 🎉 You can sign in with your new password."}
+    return {"message": SUCCESS["reset"]}
 
 
 # ---------- Google sign-in ----------

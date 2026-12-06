@@ -74,7 +74,7 @@ def public_user(user: dict) -> dict:
 def get_current_user(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> dict:
     unauthorized = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Not signed in or session expired",
+        detail={"code": "session_expired", "message": "Your session has expired. Please log in again."},
         headers={"WWW-Authenticate": "Bearer"},
     )
     if creds is None:

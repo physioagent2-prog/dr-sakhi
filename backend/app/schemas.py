@@ -12,6 +12,8 @@ PASSWORD_RULES = (
 
 def check_password_strength(v: str) -> str:
     """Same rules as the Cognito password policy and the live checklist on the sign-up screen."""
+    if any(c.isspace() for c in v):
+        raise ValueError("Password cannot contain spaces.")
     ok = (
         len(v) >= 8
         and any(c.isupper() for c in v)

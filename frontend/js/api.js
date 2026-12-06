@@ -417,13 +417,16 @@ const API = {
             response = await fetch(`${API_BASE_URL}${endpoint}`, config);
         } catch (error) {
             console.error(`API Error [${endpoint}]:`, error);
-            throw new Error('Cannot reach the server. Check your internet connection.');
+            const netErr = new Error('Something went wrong. Please check your connection and try again.');
+            netErr.status = 0;
+            netErr.code = 'network';
+            throw netErr;
         }
         if (response.status === 204) return null;
         const data = await response.json().catch(() => null);
         if (!response.ok) {
             if (response.status === 401 && token && !endpoint.startsWith('/auth/') && window.AuthModule && window.AuthModule.doLogout) {
-                window.AuthModule.doLogout();
+                window.AuthModule.doLogout('session_expired');
             }
             const err = new Error(this._message(data, response.status));
             err.status = response.status;

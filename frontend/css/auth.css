@@ -208,7 +208,7 @@
 }
 .auth-check-item .ck { font-size: 12px; }
 .auth-check-item.pass { color: var(--auth-success); }
-.auth-check-item.fail { color: var(--auth-muted); }
+.auth-check-item.fail { color: var(--auth-error); }
 
 /* ---------- Consent checkbox ---------- */
 .auth-consent-wrap {
@@ -370,3 +370,23 @@
 }
 @keyframes authSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .auth-wait-spinner { animation-duration: 2s; } }
+
+/* Inline links inside field messages ("Log in", "Resend verification link") */
+.auth-field-msg .auth-inline-link {
+    background: none; border: 0; padding: 0; margin: 0 2px; font: inherit; font-weight: 700;
+    color: var(--auth-navy); text-decoration: underline; cursor: pointer;
+}
+.auth-alert .auth-inline-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: inherit; text-decoration: underline; cursor: pointer; }
+
+/* Phone reset: looks unavailable but still explains itself when tapped */
+.auth-option.is-soon { opacity: .6; cursor: not-allowed; }
+
+/* Success toast */
+.auth-toast {
+    position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px);
+    max-width: min(92vw, 420px); padding: 12px 18px; border-radius: 12px;
+    background: #065f46; color: #fff; font-size: 14px; font-weight: 600; line-height: 1.35;
+    box-shadow: 0 10px 30px rgba(2, 6, 23, .25); opacity: 0; pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease; z-index: 10000; text-align: center;
+}
+.auth-toast.show { opacity: 1; transform: translate(-50%, 0); }

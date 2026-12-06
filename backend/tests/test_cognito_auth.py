@@ -159,8 +159,8 @@ def test_reset_link_expiry_and_use(cclient, monkeypatch):
     expired = create_purpose_token("reset", "new@example.com", minutes=-1)
     r = cclient.post("/api/auth/reset-link-check", json={"token": expired})
     assert r.status_code == 410
-    assert r.json()["detail"]["code"] == "link_expired"
-    assert cclient.post("/api/auth/reset-link-check", json={"token": "not-a-real-token"}).status_code == 400
+    assert r.json()["detail"]["code"] == "reset_link_invalid"
+    assert cclient.post("/api/auth/reset-link-check", json={"token": "not-a-real-token"}).status_code == 410
 
     calls = []
     monkeypatch.setattr(cognito, "confirm_forgot_password", lambda *a: calls.append(a))
@@ -181,12 +181,12 @@ def test_reset_link_expiry_and_use(cclient, monkeypatch):
 
 def test_bad_email_blocked_at_signup(cclient):
     r = cclient.post("/api/auth/check-email", json={"email": "someone@nomail-domain.com"})
-    assert r.json() == {"ok": False, "message": "Please fill a correct email ID."}
+    assert r.json() == {"ok": False, "message": "Enter a valid email, like name@example.com."}
     assert cclient.post("/api/auth/check-email", json={"email": "someone@gmial.com"}).json()["ok"] is False
     assert cclient.post("/api/auth/check-email", json={"email": "someone@gmail.com"}).json() == {"ok": True, "message": ""}
     r = _signup(cclient, "someone@nomail-domain.com")
     assert r.status_code == 422
-    assert r.json()["detail"]["code"] == "bad_email"
+    assert r.json()["detail"]["code"] == "email_invalid"
 
 
 def test_weak_password_blocked(cclient):
@@ -199,6 +199,11 @@ def test_login_rate_limit(cclient):
              for _ in range(11)]
     assert codes[:10] == [401] * 10
     assert codes[10] == 429
+    r = cclient.post("/api/auth/login", json={"email": "x@example.com", "password": "Wrong@123"})
+    assert r.json()["detail"] == {
+        "code": "login_too_many",
+        "message": "Too many attempts. Please try again in a few minutes or reset your password.",
+    }
 
 
 def test_forgot_password_is_generic(cclient):
@@ -216,3 +221,43 @@ def test_old_weak_password_still_signs_in(cclient):
     r = cclient.post("/api/auth/login", json={"email": "weak@example.com", "password": "Demo1234"})
     assert r.status_code == 200, r.text
     assert cclient.post("/api/auth/login", json={"email": "weak@example.com", "password": "Wrong@123"}).status_code == 401
+
+
+def test_error_codes_are_friendly(cclient):
+    r = cclient.post("/api/auth/login", json={"email": "nobody@example.com", "password": "Wrong@123"})
+    assert r.json()["detail"] == {"code": "bad_credentials", "message": "Incorrect email or password. Please try again."}
+
+    _signup(cclient)
+    r = _signup(cclient)
+    assert r.status_code == 409
+    assert r.json()["detail"]["code"] == "account_unverified"
+    cclient.idp.admin_confirm_sign_up(UserPoolId=cclient.pool, Username="new@example.com")
+    r = _signup(cclient)
+    assert r.json()["detail"] == {"code": "account_exists", "message": "An account with this email already exists."}
+
+    r = cclient.get("/api/auth/me")
+    assert r.status_code == 401
+    assert r.json()["detail"]["code"] == "session_expired"
+
+    r = cclient.post("/api/auth/signup", json={"email": "s@example.com", "password": "Has space1!", "full_name": "S"})
+    assert r.status_code == 422
+    assert "Password cannot contain spaces." in r.text
+
+
+def test_disabled_account_message(cclient):
+    from app.error_messages import from_cognito
+
+    assert from_cognito("NotAuthorizedException", "User is disabled.") == "account_disabled"
+    assert from_cognito("NotAuthorizedException", "Incorrect username or password.") == "bad_credentials"
+    assert from_cognito("SomethingNew") == "server_error"
+
+
+def test_reset_refuses_current_password(cclient, monkeypatch):
+    from app.security import create_purpose_token
+
+    _signup(cclient)
+    cclient.idp.admin_confirm_sign_up(UserPoolId=cclient.pool, Username="new@example.com")
+    good = create_purpose_token("reset", "new@example.com", minutes=60)
+    r = cclient.post("/api/auth/confirm-reset-password", json={"token": good, "code": "123456", "new_password": PASSWORD})
+    assert r.status_code == 400
+    assert r.json()["detail"] == {"code": "password_reused", "message": "Choose a password you haven't used before."}

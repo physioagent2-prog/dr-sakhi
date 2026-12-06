@@ -1,0 +1,86 @@
+"""Every sign-in message the API sends, in one place, so the wording can be changed here.
+
+Errors go out as {"detail": {"code": "...", "message": "..."}}. The web app (frontend/js/errorMessages.js)
+and the Android app (ErrorMessages.kt) show their own text for each code, and fall back to this message.
+Raw Cognito errors and exception names are never shown to users.
+"""
+
+from fastapi import HTTPException, status
+
+MESSAGES = {
+    # Sign up
+    "email_invalid": "Enter a valid email, like name@example.com.",
+    "account_exists": "An account with this email already exists.",
+    "account_unverified": "This email is waiting for verification.",
+    "password_weak": "Your password isn't strong enough yet. Please meet all the requirements above.",
+    "password_spaces": "Password cannot contain spaces.",
+    "verify_link_invalid": "This link has expired or is invalid.",
+    # Log in
+    "bad_credentials": "Incorrect email or password. Please try again.",
+    "email_not_verified": "Please verify your email before logging in.",
+    "login_too_many": "Too many attempts. Please try again in a few minutes or reset your password.",
+    "account_disabled": "This account has been disabled. Please contact support.",
+    "session_expired": "Your session has expired. Please log in again.",
+    # Forgot password
+    "reset_link_invalid": "This reset link has expired or is invalid.",
+    "password_reused": "Choose a password you haven't used before.",
+    # Any page
+    "too_many": "Too many attempts. Please wait a few minutes and try again.",
+    "server_error": "Something went wrong. Please try again.",
+}
+
+SUCCESS = {
+    "signup": "Account created! We sent a verification link to {email}.",
+    "resend": "A new verification link has been sent.",
+    "forgot": "If an account exists for this email, we've sent a reset link.",
+    "reset": "Password updated successfully 🎉 Please log in.",
+}
+
+# Cognito exception name -> our code. Anything not listed becomes server_error.
+COGNITO_CODES = {
+    "UsernameExistsException": "account_exists",
+    "UserNotConfirmedException": "email_not_verified",
+    "NotAuthorizedException": "bad_credentials",
+    "UserNotFoundException": "bad_credentials",
+    "InvalidPasswordException": "password_weak",
+    "CodeMismatchException": "reset_link_invalid",
+    "ExpiredCodeException": "reset_link_invalid",
+    "LimitExceededException": "too_many",
+    "TooManyRequestsException": "too_many",
+    "TooManyFailedAttemptsException": "too_many",
+    "CodeDeliveryFailureException": "server_error",
+}
+
+_STATUS = {
+    "email_invalid": status.HTTP_422_UNPROCESSABLE_ENTITY,
+    "account_exists": status.HTTP_409_CONFLICT,
+    "account_unverified": status.HTTP_409_CONFLICT,
+    "password_weak": status.HTTP_422_UNPROCESSABLE_ENTITY,
+    "password_spaces": status.HTTP_422_UNPROCESSABLE_ENTITY,
+    "bad_credentials": status.HTTP_401_UNAUTHORIZED,
+    "email_not_verified": status.HTTP_403_FORBIDDEN,
+    "account_disabled": status.HTTP_403_FORBIDDEN,
+    "session_expired": status.HTTP_401_UNAUTHORIZED,
+    "login_too_many": status.HTTP_429_TOO_MANY_REQUESTS,
+    "too_many": status.HTTP_429_TOO_MANY_REQUESTS,
+    "reset_link_invalid": status.HTTP_410_GONE,
+    "verify_link_invalid": status.HTTP_410_GONE,
+    "password_reused": status.HTTP_400_BAD_REQUEST,
+    "server_error": status.HTTP_502_BAD_GATEWAY,
+}
+
+
+def message(code: str) -> str:
+    return MESSAGES.get(code, MESSAGES["server_error"])
+
+
+def api_error(code: str) -> HTTPException:
+    """The HTTP error for one of the codes above."""
+    return HTTPException(_STATUS.get(code, status.HTTP_400_BAD_REQUEST), {"code": code, "message": message(code)})
+
+
+def from_cognito(exception_name: str, cognito_message: str = "") -> str:
+    """Our code for a Cognito exception. A disabled user comes back as NotAuthorized "User is disabled."."""
+    if exception_name == "NotAuthorizedException" and "disabled" in (cognito_message or "").lower():
+        return "account_disabled"
+    return COGNITO_CODES.get(exception_name, "server_error")

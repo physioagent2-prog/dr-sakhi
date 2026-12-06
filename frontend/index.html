@@ -186,12 +186,12 @@
                                 </div>
                                 <div id="signup-strength-label" class="auth-strength-label"></div>
                                 <div class="auth-checklist">
-                                    <div id="ck-length"  class="auth-check-item fail"><span class="ck">○</span> At least 8 characters</div>
-                                    <div id="ck-upper"   class="auth-check-item fail"><span class="ck">○</span> 1 uppercase letter</div>
-                                    <div id="ck-lower"   class="auth-check-item fail"><span class="ck">○</span> 1 lowercase letter</div>
-                                    <div id="ck-number"  class="auth-check-item fail"><span class="ck">○</span> 1 number</div>
-                                    <div id="ck-special" class="auth-check-item fail"><span class="ck">○</span> 1 special character (@ # $ ! % * ? &amp;)</div>
-                                    <div id="ck-match"   class="auth-check-item fail"><span class="ck">○</span> Passwords match</div>
+                                    <div id="ck-length"  class="auth-check-item fail"><span class="ck">✗</span> At least 8 characters</div>
+                                    <div id="ck-upper"   class="auth-check-item fail"><span class="ck">✗</span> One uppercase letter (A–Z)</div>
+                                    <div id="ck-lower"   class="auth-check-item fail"><span class="ck">✗</span> One lowercase letter (a–z)</div>
+                                    <div id="ck-number"  class="auth-check-item fail"><span class="ck">✗</span> One number (0–9)</div>
+                                    <div id="ck-special" class="auth-check-item fail"><span class="ck">✗</span> One special character (@ # $ ! % * ? &amp;)</div>
+                                    <div id="ck-match"   class="auth-check-item fail"><span class="ck">✗</span> Passwords match</div>
                                 </div>
                             </div>
                         </div>
@@ -239,7 +239,7 @@
                             <span class="auth-option-txt"><b>Email</b><small>Get a reset link in your inbox</small></span>
                             <span class="auth-option-go">›</span>
                         </button>
-                        <button type="button" id="forgot-opt-phone" class="auth-option" disabled aria-disabled="true">
+                        <button type="button" id="forgot-opt-phone" class="auth-option is-soon" aria-disabled="true">
                             <span class="auth-option-ic">📱</span>
                             <span class="auth-option-txt"><b>Phone</b><small>Get a code by SMS</small></span>
                             <span class="auth-option-soon">🔒 Coming soon</span>
@@ -249,7 +249,8 @@
                     <div id="forgot-sent" class="auth-wait" style="display:none;">
                         <div class="auth-success-icon">📬</div>
                         <h2 class="auth-wait-title">Check your email</h2>
-                        <p class="auth-subtext" style="text-align:center;">If an account exists for <strong id="forgot-sent-email"></strong>, we've sent a link to reset your password. The link works for 1 hour.</p>
+                        <p class="auth-subtext" style="text-align:center;" id="forgot-sent-text">If an account exists for this email, we've sent a reset link.</p>
+                        <p class="auth-subtext" style="text-align:center;font-size:12px;">Sent to <strong id="forgot-sent-email"></strong>. The link works for 1 hour.</p>
                     </div>
                     <form id="forgot-form" class="auth-form" novalidate style="display:none;">
                         <div class="auth-field">
@@ -290,12 +291,12 @@
                             <span id="reset-pw-msg" class="auth-field-msg"></span>
                             <div id="reset-rules" class="auth-strength-wrap show">
                                 <div class="auth-checklist">
-                                    <div id="reset-ck-length"  class="auth-check-item fail"><span class="ck">○</span> At least 8 characters</div>
-                                    <div id="reset-ck-upper"   class="auth-check-item fail"><span class="ck">○</span> 1 uppercase letter</div>
-                                    <div id="reset-ck-lower"   class="auth-check-item fail"><span class="ck">○</span> 1 lowercase letter</div>
-                                    <div id="reset-ck-number"  class="auth-check-item fail"><span class="ck">○</span> 1 number</div>
-                                    <div id="reset-ck-special" class="auth-check-item fail"><span class="ck">○</span> 1 special character (@ # $ ! % * ? &amp;)</div>
-                                    <div id="reset-ck-match"   class="auth-check-item fail"><span class="ck">○</span> Passwords match</div>
+                                    <div id="reset-ck-length"  class="auth-check-item fail"><span class="ck">✗</span> At least 8 characters</div>
+                                    <div id="reset-ck-upper"   class="auth-check-item fail"><span class="ck">✗</span> One uppercase letter (A–Z)</div>
+                                    <div id="reset-ck-lower"   class="auth-check-item fail"><span class="ck">✗</span> One lowercase letter (a–z)</div>
+                                    <div id="reset-ck-number"  class="auth-check-item fail"><span class="ck">✗</span> One number (0–9)</div>
+                                    <div id="reset-ck-special" class="auth-check-item fail"><span class="ck">✗</span> One special character (@ # $ ! % * ? &amp;)</div>
+                                    <div id="reset-ck-match"   class="auth-check-item fail"><span class="ck">✗</span> Passwords match</div>
                                 </div>
                             </div>
                         </div>
@@ -321,7 +322,7 @@
                 <!-- ======== VIEW: EMAIL VERIFICATION NOTICE ======== -->
                 <div id="view-verify-email" class="auth-view">
                     <div class="auth-wait-icon" id="verify-wait-icon" aria-hidden="true"><span class="auth-wait-spinner"></span></div>
-                    <h1 class="auth-heading" style="text-align:center;" id="verify-wait-title">Check your inbox</h1>
+                    <h1 class="auth-heading" style="text-align:center;" id="verify-wait-title">Waiting for you to verify your email…</h1>
                     <p class="auth-subtext" style="text-align:center;" id="verify-wait-text">
                         Check your inbox and click the verify link we sent to<br>
                         <strong id="verify-email-addr" style="color:#0f172a;"></strong>.<br>
@@ -374,8 +375,8 @@
                 <!-- ======== VIEW: PASSWORD UPDATED ======== -->
                 <div id="view-password-updated" class="auth-view">
                     <div class="auth-wait-icon done" aria-hidden="true">✓</div>
-                    <h1 class="auth-heading" style="text-align:center;">Password updated 🎉</h1>
-                    <p class="auth-subtext" style="text-align:center;">Taking you to sign in…</p>
+                    <h1 class="auth-heading" style="text-align:center;">Password updated successfully 🎉</h1>
+                    <p class="auth-subtext" style="text-align:center;">Please log in. Taking you to sign in…</p>
                 </div>
 
                 <!-- ======== VIEW: PHONE VERIFICATION (OTP) ======== -->
@@ -1416,8 +1417,10 @@
     </script>
 
     <!-- Auth module must load before app.js -->
-    <script src="js/auth.js?v=6"></script>
-    <script src="js/api.js?v=1001"></script>
+    <div id="auth-toast" class="auth-toast" role="status" aria-live="polite"></div>
+    <script src="js/errorMessages.js?v=1"></script>
+    <script src="js/auth.js?v=7"></script>
+    <script src="js/api.js?v=1002"></script>
     <script src="js/app.js?v=999"></script>
     <script src="js/scheduler-fix.js?v=999"></script>
     <script src="js/android.js?v=1001"></script>

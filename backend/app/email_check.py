@@ -31,7 +31,7 @@ TYPO_DOMAINS = {
     "hotmal.com": "hotmail.com", "outlok.com": "outlook.com", "rediffmal.com": "rediffmail.com",
 }
 
-BAD = "Please fill a correct email ID."
+BAD = "Enter a valid email, like name@example.com."
 
 
 @lru_cache(maxsize=512)
