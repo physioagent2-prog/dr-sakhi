@@ -6,7 +6,7 @@ Version 1.0.0 · see [CHANGELOG.md](CHANGELOG.md)
 |---|---|---|
 | API | `backend/` | Python 3.11+, FastAPI, DynamoDB, JWT |
 | Web app | `web/` | React, TypeScript, Vite |
-| Android app | `android-app/` | Kotlin, Jetpack Compose (WebView around the web app) |
+| Android app | `android-app/` | Kotlin, Jetpack Compose (native screens), see [android-app/README.md](android-app/README.md) |
 | Old code (reference only) | `legacy/` | Supabase / Firebase / Cognito / RDS version |
 
 Everything runs on your computer for free. No AWS account is needed for local development.
@@ -71,11 +71,17 @@ For DynamoDB Local, run this once in the repo root, then restart the backend:
 docker compose up -d
 ```
 
-### One port for everything (and for the Android app)
+### One port for everything
 
 `npm run build` in `web/` creates `web/dist`. The backend then serves the web app too, so
-http://localhost:8000 shows the full app. The Android app's WebView loads `http://127.0.0.1:8000`;
-with a phone on USB run `adb reverse tcp:8000 tcp:8000` first.
+http://localhost:8000 shows the full app.
+
+### Android app
+
+The Android app talks to the same API. Debug builds use the test environment on AWS; to use a
+backend on your computer, set **Server address** on the sign-in screen to `http://10.0.2.2:8000`
+(emulator) or run `adb reverse tcp:8000 tcp:8000` and use `http://127.0.0.1:8000` (phone on USB).
+Details: [android-app/README.md](android-app/README.md).
 
 ## Tests
 
@@ -85,6 +91,7 @@ with a phone on USB run `adb reverse tcp:8000 tcp:8000` first.
 | Lint | `ruff check .` | `backend/` |
 | Type check + build | `npm run build` | `web/` |
 | Browser tests, desktop + phone size (Playwright) | `npx playwright install chromium` once, then `npm run test:e2e` | `web/` |
+| Android unit + Compose UI tests | `./gradlew testDebugUnitTest` | `android-app/` |
 | Load smoke test (k6) | `k6 run tests/load/smoke.js` | repo root, backend running |
 
 Playwright starts the backend and web app by itself. It uses `python` from your PATH (activate the
