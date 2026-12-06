@@ -12,15 +12,19 @@
     if(meta && meta.content.indexOf('viewport-fit')<0) meta.content+=', viewport-fit=cover';
     window.__androidUI='v3 loaded';
   })();
+  // Bottom bar (phone) / sidebar (desktop). Order and destinations unchanged: Home, Register, Assess, Plan, More.
   var PRIMARY = [
-    { id: 'dashboard',   label: 'Home',    p: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z' },
-    { id: 'register',    label: 'Register',p: 'M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z' },
-    { id: 'assessment',  label: 'Assess',  p: 'M19 3h-4.18C14.4 1.84 13.3 1 12 1s-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z' },
-    { id: 'treatment-plan',label: 'Plan',  p: 'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z' }
+    { id: 'dashboard',      label: 'Home',     ic: 'house' },
+    { id: 'register',       label: 'Register', ic: 'user-plus' },
+    { id: 'assessment',     label: 'Assess',   ic: 'clipboard-list' },
+    { id: 'treatment-plan', label: 'Plan',     ic: 'notebook-pen' }
   ];
   var MORE = [
-    { id: 'admin',          label: 'Admin',          ic: '🛡️' }
+    { id: 'admin',          label: 'Admin',          ic: 'shield-check', sub: 'Staff and access' }
   ];
+  function I(name, size) { return window.DS ? window.DS.icon(name, size || 22) : ''; }
+  var LOGO = '<svg class="ds-logo-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M12 21s-7-4.4-7-10.2A4.3 4.3 0 0 1 12 8a4.3 4.3 0 0 1 7 2.8C19 16.6 12 21 12 21z"/><path d="M8 12.5h2.2l1-2 1.6 4 1-2H16"/></svg>';
   var TITLES = { dashboard: 'Dashboard', register: 'Patient Registration', assessment: 'Assessment',
     'session-design': 'Session Design', 'treatment-plan': 'Treatment Plan', exercise: 'Exercises',
     appointments: 'Appointments', progress: 'Progress', admin: 'Administration' };
@@ -35,14 +39,24 @@
 
     var title = document.createElement('div'); title.id = 'a-title'; title.textContent = 'Dashboard';
     if (info) info.appendChild(title);
-    var av = document.createElement('button'); av.id = 'a-avatar'; av.setAttribute('aria-label', 'Menu');
+    var logo = $('.logo-box', app); if (logo) { logo.innerHTML = LOGO; logo.setAttribute('aria-hidden', 'true'); }
+    var help = document.createElement('button'); help.id = 'a-help'; help.type = 'button';
+    help.setAttribute('aria-label', 'Help and guides'); help.setAttribute('data-tip', 'Help, guides and the app tour');
+    help.innerHTML = I('circle-help', 20);
+    help.addEventListener('click', function () { if (window.DSHelp) window.DSHelp.open(); });
+    if (header) header.appendChild(help);
+    var av = document.createElement('button'); av.id = 'a-avatar'; av.setAttribute('aria-label', 'Account menu');
     if (header) header.appendChild(av);
 
     var nav = document.createElement('nav'); nav.id = 'a-nav';
-    nav.innerHTML = PRIMARY.map(function (n) {
-      return '<button data-go="' + n.id + '"><span class="ic"><svg viewBox="0 0 24 24"><path d="' + n.p + '"/></svg></span>' + n.label + '</button>';
-    }).join('') +
-      '<button data-more="1"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg></span>More</button>';
+    nav.setAttribute('aria-label', 'Main');
+    nav.innerHTML = '<div class="ds-nav-brand"><span class="logo">' + LOGO + '</span><span><b>DoctorSakhi</b><small id="ds-nav-clinic">Physio &amp; rehab</small></span></div>' +
+      PRIMARY.map(function (n) {
+        return '<button data-go="' + n.id + '" data-tour="nav-' + n.id + '"><span class="ic">' + I(n.ic) + '</span>' + n.label + '</button>';
+      }).join('') +
+      '<button data-more="1" data-tour="nav-more" aria-haspopup="dialog"><span class="ic">' + I('ellipsis') + '</span>More</button>' +
+      '<div class="ds-nav-foot"><button type="button" class="ds-nav-help" data-help="1">' + I('lightbulb', 20) +
+      '<span>Help &amp; guides<small>Quick guides, FAQ and tour</small></span></button></div>';
     document.body.appendChild(nav);
 
     var bg = document.createElement('div'); bg.id = 'a-bg';
@@ -57,18 +71,30 @@
 
     function buildSheet() {
       var cur = activeId();
+      function item(attr, ic, label, sub, cls) {
+        return '<button class="it' + (cls ? ' ' + cls : '') + '" ' + attr + '><i>' + I(ic, 20) + '</i><span class="ds-it-txt">' + label +
+          (sub ? '<span class="ds-it-sub">' + sub + '</span>' : '') + '</span>' + (cls === 'out' ? '' : '<span class="ds-chev">' + I('chevron-right', 18) + '</span>') + '</button>';
+      }
       sheet.innerHTML = '<div class="grab"></div><div class="who"><div class="av">' + esc(initials()) + '</div><div><b>' +
         esc(userName()) + '</b><span>' + esc(clinicLabel()) + '</span></div></div>' +
         MORE.filter(function (m) { return m.id !== 'admin' || adminVisible(); }).map(function (m) {
-          return '<button class="it' + (cur === m.id ? ' on' : '') + '" data-go="' + m.id + '"><i>' + m.ic + '</i>' + m.label + '</button>';
+          return item('data-go="' + m.id + '"', m.ic, m.label, m.sub, cur === m.id ? 'on' : '');
         }).join('') +
-        '<button class="it" data-clinic-profile="1"><i>🏥</i>Clinic Profile</button>' +
-        '<button class="it" data-team="1"><i>👥</i>Team</button>' +
-        '<button class="it" data-security="1"><i>🔒</i>Devices &amp; security</button>' +
-        '<button class="it out" data-logout="1"><i>⎋</i>Logout</button>';
+        item('data-clinic-profile="1" data-tour="menu-clinic"', 'building-2', 'Clinic Profile', 'Hours, services, equipment') +
+        item('data-team="1"', 'users', 'Team', 'Invite staff and set roles') +
+        item('data-security="1"', 'monitor-smartphone', 'Devices &amp; security', 'Signed-in devices, password') +
+        item('data-help="1"', 'circle-help', 'Help &amp; guides', 'Quick guides, FAQ, restart tour') +
+        '<div class="ds-sheet-sep"></div>' +
+        item('data-logout="1"', 'log-out', 'Logout', '', 'out');
     }
-    function openSheet() { buildSheet(); bg.classList.add('on'); sheet.classList.add('on'); }
+    sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'More');
+    function openSheet() {
+      buildSheet(); bg.classList.add('on'); sheet.classList.add('on');
+      var first = sheet.querySelector('.it'); if (first) setTimeout(function () { first.focus({ preventScroll: true }); }, 60);
+    }
     function closeSheet() { bg.classList.remove('on'); sheet.classList.remove('on'); }
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sheetOpen()) closeSheet(); });
+    window.DSShell = { go: function (id) { go(id); }, openMenu: openSheet, closeMenu: closeSheet };
     function sheetOpen() { return sheet.classList.contains('on'); }
 
     function go(id) {
@@ -86,13 +112,15 @@
         var on = b.dataset.more ? !inPrimary : b.dataset.go === cur;
         b.classList.toggle('on', on);
       });
-      title.textContent = TITLES[cur] || 'Move Better';
+      title.textContent = TITLES[cur] || 'DoctorSakhi';
       av.textContent = initials();
+      var nc = $('#ds-nav-clinic'); if (nc) nc.textContent = clinicLabel();
+      document.body.setAttribute('data-screen', cur);
     }
 
     nav.addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.more) openSheet(); else if (b.dataset.go) go(b.dataset.go);
+      if (b.dataset.more) openSheet(); else if (b.dataset.help) { if (window.DSHelp) window.DSHelp.open(); } else if (b.dataset.go) go(b.dataset.go);
     });
     sheet.addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
@@ -106,6 +134,9 @@
       } else if (b.dataset.clinicProfile) {
         closeSheet();
         if (window.ClinicProfile) window.ClinicProfile.openProfile();
+      } else if (b.dataset.help) {
+        closeSheet();
+        if (window.DSHelp) window.DSHelp.open();
       } else if (b.dataset.go) { closeSheet(); go(b.dataset.go); }
     });
     bg.addEventListener('click', closeSheet);

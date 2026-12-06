@@ -4,14 +4,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#1B3A5C">
+    <meta name="theme-color" content="#0B7A70">
     <title>DoctorSakhi — Clinical & Physiotherapy Companion</title>
     <link rel="stylesheet" href="css/style.css?v=10">
     <link rel="stylesheet" href="css/scheduler-fix.css?v=10">
-    <link rel="stylesheet" href="css/android.css?v=1">
     <link rel="stylesheet" href="css/auth.css?v=1">
     <link rel="stylesheet" href="css/clinic.css?v=1">
     <link rel="stylesheet" href="css/treatment-ai.css?v=1">
+    <link rel="preload" href="fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 
     <script>
         window.AUTH_TOKEN_KEY = 'mb_token';
@@ -458,40 +458,62 @@
 
             <!-- DASHBOARD -->
             <div id="dashboard" class="section active">
-                <div class="msg" id="dashboard-welcome">Welcome back! Fetching your clinic overview...</div>
-                <div class="grid4" style="margin-bottom:16px">
-                    <div class="stat-card">
-                        <div class="stat-num" id="stat-patients">--</div>
-                        <div class="stat-lbl">Active Patients</div>
+                <!-- Hero: greeting, today's summary (filled by loadDashboard) and the three most used actions -->
+                <div class="ds-hero" data-tour="dash-hero">
+                    <div class="ds-hero-txt">
+                        <div class="ds-hero-date" id="ds-hero-date"></div>
+                        <h2 class="ds-hero-hi" id="ds-hero-hi">Welcome back</h2>
+                        <div class="msg ds-hero-msg" id="dashboard-welcome">Fetching your clinic overview…</div>
+                        <div class="ds-quick" role="group" aria-label="Quick actions">
+                            <button type="button" class="ds-quick-btn" onclick="DSShell.go('register')"><span data-ds-icon="user-plus" data-size="18"></span>Register patient</button>
+                            <button type="button" class="ds-quick-btn" onclick="DSShell.go('assessment')"><span data-ds-icon="clipboard-pen-line" data-size="18"></span>New assessment</button>
+                            <button type="button" class="ds-quick-btn" onclick="DSShell.go('treatment-plan')"><span data-ds-icon="sparkles" data-size="18"></span>Treatment plans</button>
+                        </div>
                     </div>
-                    <div class="stat-card" style="border-left: 4px solid var(--color-warning);">
-                        <div class="stat-num" id="stat-pending">--</div>
-                        <div class="stat-lbl">Pending Appointments</div>
+                    <div class="ds-hero-art" data-ds-art="hero" aria-hidden="true"></div>
+                </div>
+
+                <div class="grid4 ds-kpis" style="margin-bottom:16px" data-tour="dash-stats">
+                    <div class="stat-card ds-kpi" data-tone="teal">
+                        <span class="ds-kpi-ic" data-ds-icon="users" data-size="20"></span>
+                        <div class="ds-kpi-body"><div class="stat-num" id="stat-patients">--</div>
+                        <div class="stat-lbl">Active Patients</div></div>
+                        <button type="button" class="ds-info" data-tip="Patients registered in your clinic who are not archived." aria-label="About active patients"><span data-ds-icon="info" data-size="15"></span></button>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-num" id="stat-appointments">--</div>
-                        <div class="stat-lbl">Today's Appointments</div>
+                    <div class="stat-card ds-kpi" data-tone="amber">
+                        <span class="ds-kpi-ic" data-ds-icon="calendar-clock" data-size="20"></span>
+                        <div class="ds-kpi-body"><div class="stat-num" id="stat-pending">--</div>
+                        <div class="stat-lbl">Pending Appointments</div></div>
+                        <button type="button" class="ds-info" data-tip="Registered patients still waiting for a session time. Schedule them from the Pending list." aria-label="About pending appointments"><span data-ds-icon="info" data-size="15"></span></button>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-num" id="stat-sessions">--</div>
-                        <div class="stat-lbl">Sessions (Week)</div>
+                    <div class="stat-card ds-kpi" data-tone="blue">
+                        <span class="ds-kpi-ic" data-ds-icon="calendar-days" data-size="20"></span>
+                        <div class="ds-kpi-body"><div class="stat-num" id="stat-appointments">--</div>
+                        <div class="stat-lbl">Today's Appointments</div></div>
+                        <button type="button" class="ds-info" data-tip="Sessions booked for today, any status except cancelled." aria-label="About today's appointments"><span data-ds-icon="info" data-size="15"></span></button>
+                    </div>
+                    <div class="stat-card ds-kpi" data-tone="coral">
+                        <span class="ds-kpi-ic" data-ds-icon="activity" data-size="20"></span>
+                        <div class="ds-kpi-body"><div class="stat-num" id="stat-sessions">--</div>
+                        <div class="stat-lbl">Sessions (Week)</div></div>
+                        <button type="button" class="ds-info" data-tip="Sessions booked in the last 7 days." aria-label="About sessions this week"><span data-ds-icon="info" data-size="15"></span></button>
                     </div>
                 </div>
-                <div class="grid2">
-                    <div class="card-white" id="dashboard-schedule-card" style="padding: 24px;">
+                <div class="grid2 ds-dash-grid">
+                    <div class="card-white ds-board" id="dashboard-schedule-card" data-tour="dash-board">
                         <div class="b-header-top">
                             <div class="b-title">
-                                <h2>Appointments Overview</h2>
-                                <p>Manage today’s and upcoming patient sessions efficiently.</p>
+                                <h2><span class="ds-h-ic" data-ds-icon="calendar-days" data-size="18"></span>Appointments</h2>
+                                <p>Today's and upcoming sessions. Tap View to open the patient.</p>
                             </div>
-                            <div class="b-filters">
+                            <div class="b-filters" role="tablist" aria-label="Show appointments for">
                                 <button class="b-filter-btn active" id="bf-today" onclick="setBoardFilter('today', this)">Today</button>
                                 <button class="b-filter-btn" id="bf-tomorrow" onclick="setBoardFilter('tomorrow', this)">Tomorrow</button>
                                 <button class="b-filter-btn" id="bf-week" onclick="setBoardFilter('week', this)">This Week</button>
                                 <!-- The (invisible) date field sits on top of the button, so a tap opens the phone's own
                                      date picker; a hidden 0x0 field could not be opened in the Android WebView. -->
                                 <span class="b-pick-wrap" style="position:relative; display:inline-flex; flex-shrink:0; overflow:hidden; border-radius:99px;">
-                                    <button type="button" class="b-filter-btn" id="bf-pick" tabindex="-1">&#128197; Pick Date</button>
+                                    <button type="button" class="b-filter-btn" id="bf-pick" tabindex="-1"><span data-ds-icon="calendar" data-size="14"></span> Pick Date</button>
                                     <input type="date" id="board-date-picker" aria-label="Pick a date"
                                            style="position:absolute; inset:0; width:100%; height:100%; min-height:0; opacity:0; cursor:pointer; border:0; padding:0; margin:0; z-index:2;"
                                            onclick="try { this.showPicker(); } catch (e) {}"
@@ -501,27 +523,37 @@
                         </div>
                         
                         <div class="b-mini-stats">
-                            <div class="m-stat"><div class="m-stat-val" id="ms-total">0</div><div class="m-stat-lbl">Total</div></div>
-                            <div class="m-stat" style="border-bottom: 2px solid #639922;"><div class="m-stat-val" id="ms-confirmed">0</div><div class="m-stat-lbl">Confirmed</div></div>
-                            <div class="m-stat" style="border-bottom: 2px solid #E67E22;"><div class="m-stat-val" id="ms-pending">0</div><div class="m-stat-lbl">Pending</div></div>
-                            <div class="m-stat" style="border-bottom: 2px solid var(--mb-cyan);"><div class="m-stat-val" id="ms-completed">0</div><div class="m-stat-lbl">Completed</div></div>
+                            <div class="m-stat" data-s="total"><div class="m-stat-val" id="ms-total">0</div><div class="m-stat-lbl">Total</div></div>
+                            <div class="m-stat" data-s="ok"><div class="m-stat-val" id="ms-confirmed">0</div><div class="m-stat-lbl">Confirmed</div></div>
+                            <div class="m-stat" data-s="warn"><div class="m-stat-val" id="ms-pending">0</div><div class="m-stat-lbl">Pending</div></div>
+                            <div class="m-stat" data-s="info"><div class="m-stat-val" id="ms-completed">0</div><div class="m-stat-lbl">Completed</div></div>
                         </div>
 
                         <div class="b-list" id="appointments-board-list">
                             <!-- Populated via JS -->
                         </div>
                     </div>
-                    <!-- PENDING APPOINTMENTS PANEL -->
-                    <div class="card-white" style="padding: 24px; display: flex; flex-direction: column; max-height: 520px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-                            <div>
-                                <h2 style="font-size: 16px; font-weight: 600; margin: 0;">Pending Appointments</h2>
-                                <p style="font-size: 12px; color: var(--color-text-secondary); margin: 4px 0 0;">Patients awaiting scheduling</p>
+                    <div class="ds-dash-side">
+                        <!-- PENDING APPOINTMENTS PANEL -->
+                        <div class="card-white ds-pending-card" data-tour="dash-pending">
+                            <div class="ds-card-head">
+                                <div>
+                                    <h2><span class="ds-h-ic warn" data-ds-icon="calendar-clock" data-size="18"></span>Pending Appointments</h2>
+                                    <p>Patients awaiting a session time</p>
+                                </div>
+                                <div id="pending-count-badge" class="ds-count-badge" aria-label="Pending count">0</div>
                             </div>
-                            <div id="pending-count-badge" style="background: linear-gradient(135deg, #E67E22, #F39C12); color: #fff; font-size: 13px; font-weight: 700; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center;">0</div>
+                            <div id="pending-patients-list" class="ds-pending-list"></div>
                         </div>
-                        <div id="pending-patients-list" style="flex: 1; overflow-y: auto; padding-right: 4px;">
-                            <div style="text-align: center; color: var(--color-text-secondary); font-size: 12px; padding: 30px 0;">Loading...</div>
+                        <!-- WEEK CHART: drawn from the appointments the dashboard already loaded (no extra request) -->
+                        <div class="card-white ds-week-card">
+                            <div class="ds-card-head">
+                                <div>
+                                    <h2><span class="ds-h-ic info" data-ds-icon="trending-up" data-size="18"></span>Sessions this week</h2>
+                                    <p id="ds-week-sub">Booked sessions per day, Monday to Sunday</p>
+                                </div>
+                            </div>
+                            <div id="ds-week-chart" class="ds-week-chart"></div>
                         </div>
                     </div>
                 </div>
@@ -1274,15 +1306,18 @@
     <script src="js/auth.js?v=9"></script>
     <script src="js/api.js?v=1004"></script>
     <script src="js/app.js?v=1000"></script>
+    <script src="js/ui-kit.js?v=1"></script>
+    <script src="js/ui-enhance.js?v=1"></script>
     <script src="js/scheduler-fix.js?v=999"></script>
     <script src="js/android.js?v=1005"></script>
     <script src="js/clinic-profile.js?v=2"></script>
     <script src="js/account.js?v=1"></script>
     <script src="js/treatment-ai.js?v=1"></script>
+    <script src="js/tour.js?v=1"></script>
 
     <!-- TRASH BIN FAB -->
-    <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()">
-        <span class="trash-icon">🗑️</span>
+    <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 7 days">
+        <span class="trash-icon" data-ds-icon="trash-2" data-size="22" aria-hidden="true">🗑️</span>
         <div id="trash-badge" class="trash-badge">0</div>
     </div>
 
@@ -1328,6 +1363,8 @@
             </div>
         </div>
     </div>
+    <!-- Design system: loaded last so it layers over the older styles -->
+    <link rel="stylesheet" href="css/premium.css?v=1">
 </body>
 
 

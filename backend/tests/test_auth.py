@@ -48,3 +48,16 @@ def test_change_password(client, auth):
 def test_update_profile(client, auth):
     r = client.patch("/api/auth/me", headers=auth, json={"full_name": "Dr. Test"})
     assert r.json()["full_name"] == "Dr. Test"
+
+
+def test_onboarding_tour_state_saved_on_profile(client, auth):
+    assert client.get("/api/auth/me", headers=auth).json()["onboarding"] == {}
+    r = client.patch("/api/auth/me", headers=auth,
+                     json={"onboarding": {"status": "in_progress", "step": 3, "tips_seen": ["assessment", "assessment"]}})
+    assert r.status_code == 200
+    assert r.json()["onboarding"]["step"] == 3
+    me = client.get("/api/auth/me", headers=auth).json()
+    assert me["onboarding"]["status"] == "in_progress" and me["onboarding"]["tips_seen"] == ["assessment"]
+    assert me["full_name"]  # other fields untouched
+    bad = client.patch("/api/auth/me", headers=auth, json={"onboarding": {"status": "hacked"}})
+    assert bad.status_code == 422

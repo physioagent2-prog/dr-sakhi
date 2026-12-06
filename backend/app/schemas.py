@@ -61,6 +61,8 @@ class User(BaseModel):
     # The clinic this sign-in works in and the user's role there (owner, admin, doctor, staff)
     clinic_id: str = ""
     clinic_role: str = ""
+    # The in-app guided tour's state for this user (status, last step, help tips seen). Empty = never started.
+    onboarding: dict = {}
 
 
 class TokenResponse(BaseModel):
@@ -145,9 +147,29 @@ class MessageResponse(BaseModel):
     message: str
 
 
+class OnboardingState(BaseModel):
+    """Where this user is in the in-app guided tour. UI state only, never patient data."""
+    status: Literal["not_started", "in_progress", "skipped", "completed"] = "not_started"
+    step: int = Field(default=0, ge=0, le=50)
+    # Screens whose one-time help tip the user has already dismissed, e.g. "assessment"
+    tips_seen: List[str] = Field(default=[], max_length=30)
+    updated_at: str = Field(default="", max_length=40)
+
+    @field_validator("tips_seen")
+    @classmethod
+    def _tips(cls, v: List[str]) -> List[str]:
+        out = []
+        for t in v:
+            t = str(t)[:40]
+            if t and t not in out:
+                out.append(t)
+        return out
+
+
 class UpdateProfileRequest(BaseModel):
     full_name: Optional[str] = Field(default=None, min_length=1, max_length=120)
     phone: Optional[str] = Field(default=None, max_length=30)
+    onboarding: Optional[OnboardingState] = None
 
 
 class ChangePasswordRequest(BaseModel):
