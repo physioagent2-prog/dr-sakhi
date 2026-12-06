@@ -9,6 +9,7 @@ import com.movebetter.physio.data.network.AuthApiClient
 import com.movebetter.physio.data.network.AuthOutcome
 import com.movebetter.physio.data.network.LoginResponse
 import com.movebetter.physio.data.storage.SessionStore
+import com.movebetter.physio.data.storage.WebSession
 import com.movebetter.physio.data.storage.StoredUserSession
 
 data class UserProfile(
@@ -38,7 +39,7 @@ interface AuthGateway {
     ): AuthResult
     /** Opens Google sign-in in the browser. The result comes back to MainActivity as movebetter://auth. */
     fun startGoogleSignIn(activity: Activity)
-    suspend fun finishGoogleSignIn(token: String?, error: String?): AuthResult
+    suspend fun finishGoogleSignIn(token: String?, error: String?, refreshToken: String? = null): AuthResult
     suspend fun resendVerificationEmail(email: String): Result<String>
     suspend fun verificationStatus(pendingToken: String): Result<Boolean>
     suspend fun forgotPassword(email: String): Result<String>
@@ -46,7 +47,7 @@ interface AuthGateway {
     /** True when the last restoreSession found a saved sign-in that had expired. */
     val sessionExpired: Boolean
     fun getCachedSession(): StoredUserSession?
-    fun logout()
+    suspend fun logout()
 }
 
 /** Sign-in against the Dr. Sakhi v1 backend (email + password, JWT). */
@@ -57,6 +58,7 @@ class MoveBetterAuthRepository(
 
     private fun saveSession(res: LoginResponse, clinicName: String = ""): UserProfile {
         val u = res.user
+        WebSession.handOff(res.refreshToken)
         sessionStore.save(
             token = res.accessToken,
             uid = u.id,
@@ -108,11 +110,12 @@ class MoveBetterAuthRepository(
         activity.startActivity(Intent(Intent.ACTION_VIEW, url))
     }
 
-    override suspend fun finishGoogleSignIn(token: String?, error: String?): AuthResult {
+    override suspend fun finishGoogleSignIn(token: String?, error: String?, refreshToken: String?): AuthResult {
         if (token.isNullOrBlank()) return AuthResult.Failure(error?.ifBlank { null } ?: "Google Sign-In was cancelled.")
         return apiClient.me(token).fold(
             onSuccess = { u ->
-                AuthResult.Success(saveSession(LoginResponse(accessToken = token, expiresIn = 0, user = u)))
+                AuthResult.Success(saveSession(LoginResponse(accessToken = token, expiresIn = 0, user = u,
+                    refreshToken = refreshToken.orEmpty())))
             },
             onFailure = { AuthResult.Failure(it.message ?: "Google Sign-In failed") }
         )
@@ -133,27 +136,23 @@ class MoveBetterAuthRepository(
     override suspend fun restoreSession(): UserProfile? {
         sessionExpired = false
         val stored = sessionStore.read() ?: return null
-        if (stored.token.isBlank()) return null
-        val me = apiClient.me(stored.token)
-        me.onSuccess { u ->
-            return UserProfile(
-                uid = u.id, email = u.email, fullName = u.fullName, phone = u.phone,
-                clinicName = u.clinicName, role = u.role
-            )
-        }
-        val err = me.exceptionOrNull()
-        if (err is ApiException && err.status == 401) {
-            sessionStore.clear() // expired: sign in again
+        // The sign-in lives in the WebView's cookie (it refreshes itself there). No cookie = signed out or
+        // a sign-in from before this version: ask for the password once.
+        if (!WebSession.hasSession()) {
+            sessionStore.clear()
             sessionExpired = true
             return null
         }
-        // Offline: keep the cached session; the app screens show their own connection error.
+        // No network call here: the clinic screens restore the session (or show the sign-in page) themselves,
+        // which also works offline.
         return UserProfile(uid = stored.uid, email = stored.email, fullName = stored.fullName, role = stored.role)
     }
 
     override fun getCachedSession(): StoredUserSession? = sessionStore.read()
 
-    override fun logout() {
+    override suspend fun logout() {
+        WebSession.refreshToken()?.let { apiClient.logout(it) }
+        WebSession.clear()
         sessionStore.clear()
     }
 }

@@ -61,7 +61,6 @@ import com.movebetter.physio.ui.theme.Navy
 import com.movebetter.physio.ui.theme.SurfaceSoft
 import com.movebetter.physio.ui.theme.White
 import kotlinx.coroutines.delay
-import org.json.JSONObject
 
 // The app screens on the Dr. Sakhi v1 backend (set at build time, defaults to the AWS test server)
 private val DEFAULT_CLINIC_URL = ApiConfig.CLINIC_APP_URL
@@ -260,32 +259,9 @@ fun HomeScreen(
                                 super.onPageFinished(view, url)
                                 if (loadError != null) return
 
-                                val currentSession = ServiceLocator.repository(context).getCachedSession()
-                                val currentNativeUid = currentSession?.uid.orEmpty()
-                                val nativeToken = currentSession?.token.orEmpty()
-                                val userSyncSnippet = if (currentNativeUid.isNotBlank() && nativeToken.isNotBlank()) {
-                                    val resolvedEmail = if (userEmail.contains("@")) userEmail else "$currentNativeUid@movebetter.local"
-                                    val userJson = JSONObject().apply {
-                                        put("id", currentNativeUid)
-                                        put("uid", currentNativeUid)
-                                        put("phone", phoneNumber)
-                                        put("full_name", displayName)
-                                        put("email", resolvedEmail)
-                                        put("role", currentSession?.role ?: "Therapist")
-                                    }.toString()
-                                    val token = nativeToken
-                                    """
-                                        if (localStorage.getItem('mb_token') !== ${JSONObject.quote(token)}) {
-                                            localStorage.setItem('mb_token', ${JSONObject.quote(token)});
-                                            localStorage.setItem('mb_user', ${JSONObject.quote(userJson)});
-                                            if (typeof checkSession === 'function') { checkSession(); }
-                                            var nameEl = document.getElementById('current-user-name');
-                                            if (nameEl) nameEl.textContent = ${JSONObject.quote(displayName)};
-                                        }
-                                    """.trimIndent()
-                                } else {
-                                    ""
-                                }
+                                // The page restores its own sign-in from the refresh cookie (see WebSession),
+                                // so no token is injected here any more.
+                                val userSyncSnippet = ""
 
                                 val injectScript = """
                                     (function() {

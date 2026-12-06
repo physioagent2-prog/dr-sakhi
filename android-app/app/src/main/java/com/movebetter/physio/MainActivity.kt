@@ -48,7 +48,9 @@ class MainActivity : ComponentActivity() {
     private fun handleAuthRedirect(intent: Intent?) {
         val uri = intent?.data ?: return
         if (uri.scheme != "movebetter" || uri.host != "auth") return
-        authViewModel.finishGoogleSignIn(uri.getQueryParameter("token"), uri.getQueryParameter("error"))
+        authViewModel.finishGoogleSignIn(
+            uri.getQueryParameter("token"), uri.getQueryParameter("error"), uri.getQueryParameter("refresh_token")
+        )
         intent.data = null
     }
 
