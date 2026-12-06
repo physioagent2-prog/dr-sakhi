@@ -7,18 +7,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.movebetter.physio.ui.theme.*
+/** The Dr. Sakhi mark (same artwork as the launcher icon) on its navy-to-blue tile. */
 @Composable fun LogoMark(modifier: Modifier = Modifier, compact: Boolean = false) {
-    Box(modifier.size(if (compact) 42.dp else 58.dp).background(Navy, RoundedCornerShape(if (compact) 12.dp else 17.dp)), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text("MB", color = Cyan, fontSize = if (compact) 15.sp else 20.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 18.sp)
-            Text("PT", color = White, fontSize = if (compact) 9.sp else 11.sp, fontWeight = FontWeight.Bold, lineHeight = 12.sp)
-        }
+    val size = if (compact) 42.dp else 64.dp
+    Box(
+        modifier.size(size).clip(RoundedCornerShape(if (compact) 12.dp else 18.dp))
+            .background(Brush.linearGradient(listOf(Navy, MidBlue))),
+        contentAlignment = Alignment.Center
+    ) {
+        // The 108-unit adaptive artwork has its mark in the middle 66 units; scale it up to fill the tile.
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(com.movebetter.physio.R.drawable.ic_launcher_foreground),
+            contentDescription = "Dr. Sakhi",
+            modifier = Modifier.requiredSize(size * 1.5f)
+        )
     }
 }
 @Composable fun GradientButton(text: String, loading: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {

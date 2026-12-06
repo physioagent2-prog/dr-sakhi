@@ -1,1 +1,14 @@
-<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#1B3A5C"/></shape>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dr. Sakhi icon background: navy to blue, the app's brand colours. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear"
+                android:startX="0" android:startY="0" android:endX="108" android:endY="108"
+                android:startColor="#1B3A5C" android:endColor="#2A7FA8" />
+        </aapt:attr>
+    </path>
+</vector>

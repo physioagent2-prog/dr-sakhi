@@ -126,11 +126,11 @@ fun LoginScreen(
                 ) {
                     LogoMark()
                     Spacer(Modifier.height(20.dp))
-                    Text("Move Better", color = White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text("Physiotherapy Clinic", color = White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Dr. Sakhi", color = White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text("Your physiotherapy companion", color = White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(7.dp))
                     Text(
-                        "Move Better. Live Better.",
+                        "Move better. Recover together.",
                         color = White.copy(alpha = .85f),
                         fontSize = 14.sp,
                         letterSpacing = .3.sp

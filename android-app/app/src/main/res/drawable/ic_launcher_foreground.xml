@@ -1,1 +1,15 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#3AAECC" android:pathData="M19,23h13l22,39 22,-39h13L59,88h-10z"/><path android:fillColor="#FFFFFF" android:pathData="M24,16h8v7h-8zM76,16h8v7h-8z"/></vector>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dr. Sakhi mark: an "S" that is also a person moving forward (head + flowing spine),
+     held by a teal arc, the companion ("sakhi") who supports recovery. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="-1.5" android:translateY="2">
+        <path android:pathData="M31.5,58 A23,23 0 0 0 70.5,73"
+            android:strokeColor="#3AAECC" android:strokeWidth="5" android:strokeLineCap="round" />
+        <path android:pathData="M66.5,31.5m-5.5,0a5.5,5.5 0 1,0 11,0a5.5,5.5 0 1,0 -11,0"
+            android:fillColor="#FFFFFF" />
+        <path android:pathData="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5"
+            android:strokeColor="#FFFFFF" android:strokeWidth="7" android:strokeLineCap="round" />
+    </group>
+</vector>

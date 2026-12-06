@@ -1,4 +1,17 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="#1B3A5C" android:pathData="M0,0h48v48h-48z"/>
-    <path android:fillColor="#3AAECC" android:pathData="M7,9h6l11,20 11,-20h6L26,40h-4z"/>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 7 (no adaptive icons): the Dr. Sakhi mark on a round navy badge. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="72" android:viewportHeight="72">
+    <group android:translateX="-18" android:translateY="-18">
+        <path android:pathData="M54,18a36,36 0 1,0 0.01,0z" android:fillColor="#1B3A5C" />
+        <group android:translateX="-1.5" android:translateY="2">
+            <path android:pathData="M31.5,58 A23,23 0 0 0 70.5,73"
+                android:strokeColor="#3AAECC" android:strokeWidth="5" android:strokeLineCap="round" />
+            <path android:pathData="M66.5,31.5m-5.5,0a5.5,5.5 0 1,0 11,0a5.5,5.5 0 1,0 -11,0"
+                android:fillColor="#FFFFFF" />
+            <path android:pathData="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5"
+                android:strokeColor="#FFFFFF" android:strokeWidth="7" android:strokeLineCap="round" />
+        </group>
+    </group>
 </vector>
