@@ -7,6 +7,8 @@ The current version lives in the `VERSION` file.
 
 First structured version.
 
+- Android app 2.1.1: Google sign-in ends on a page with an "Open Dr. Sakhi" button, so the browser always hands the
+  sign-in back to the app; the app reopens in the same window after sign-in.
 - AI treatment planning (Treatment Plan tab in the app at /app): one plan per completed assessment, opened from the
   assessment ("Generate Treatment Plan") or from the patient/session sidebar. Shows the full patient context with
   missing, conflicting and red-flag information. Claude Haiku on Amazon Bedrock (Australian inference profile) drafts a

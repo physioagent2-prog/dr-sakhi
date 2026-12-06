@@ -261,3 +261,14 @@ def test_reset_refuses_current_password(cclient, monkeypatch):
     r = cclient.post("/api/auth/confirm-reset-password", json={"token": good, "code": "123456", "new_password": PASSWORD})
     assert r.status_code == 400
     assert r.json()["detail"] == {"code": "password_reused", "message": "Choose a password you haven't used before."}
+
+
+def test_google_android_return_page(cclient):
+    # The callback ends on a page with a tappable link back to the app (Chrome may block a bare redirect).
+    r = cclient.get("/api/auth/google/callback?state=bad", follow_redirects=False)
+    assert r.headers["location"].startswith("/app/#sso_error=")  # unreadable state: web page
+    from app.routes.auth import _state_token
+    r = cclient.get(f"/api/auth/google/callback?state={_state_token('android')}", follow_redirects=False)
+    assert r.status_code == 200
+    assert 'href="movebetter://auth?error=' in r.text
+    assert "Open Dr. Sakhi" in r.text

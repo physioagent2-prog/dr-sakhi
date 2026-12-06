@@ -1,3 +1,4 @@
+import html
 import logging
 import secrets
 import urllib.parse
@@ -6,7 +7,7 @@ from typing import List, Literal, Optional, Union
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from .. import cognito, email_check, repository, sessions
 from ..config import get_settings
@@ -373,10 +374,30 @@ def _state_token(client: str) -> str:
     return jwt.encode(payload, s.JWT_SECRET, algorithm=ALGORITHM)
 
 
-def _finish_redirect(client: str, token: str = "", error: str = "", refresh_token: str = "") -> RedirectResponse:
+def _android_return_page(url: str, ok: bool) -> HTMLResponse:
+    """Last step of Google sign-in on Android. The browser may refuse to open the app by itself after
+    several redirects, so this page tries to, and also shows a button that always works when tapped."""
+    href = html.escape(url, quote=True)
+    title = "Signed in with Google" if ok else "Google sign-in did not finish"
+    body = f"""<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>Dr. Sakhi</title><style>body{{font-family:system-ui,sans-serif;background:#f5f7fb;color:#0f2742;
+display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;text-align:center}}
+a{{display:inline-block;margin-top:18px;padding:14px 26px;border-radius:12px;background:#0f2742;color:#fff;
+text-decoration:none;font-weight:600}}</style></head><body><div><h2>{title}</h2>
+<p>Return to the Dr. Sakhi app to continue.</p><a id="go" href="{href}">Open Dr. Sakhi</a></div>
+<script>setTimeout(function(){{location.replace(document.getElementById("go").href)}},50)</script>
+</body></html>"""
+    return HTMLResponse(body, headers={"Cache-Control": "no-store"})
+
+
+def _finish_redirect(client: str, token: str = "", error: str = "", refresh_token: str = "",
+                     page: bool = False) -> Union[RedirectResponse, HTMLResponse]:
     if client == "android":
         params = {"token": token, "refresh_token": refresh_token} if token else {"error": error}
         url = f"{ANDROID_REDIRECT}?{urllib.parse.urlencode(params)}"
+        if page:
+            return _android_return_page(url, ok=bool(token))
     else:
         # The refresh token travels as an HttpOnly cookie; the page then calls /api/auth/refresh.
         url = "/app/#" + urllib.parse.urlencode({"sso": "1"} if token else {"sso_error": error})
@@ -403,24 +424,24 @@ def google_callback(request: Request, state: str = "", code: str = "", error_des
     except jwt.PyJWTError:
         return _finish_redirect("web", error="Google sign-in expired. Please try again.")
     if not code:
-        return _finish_redirect(client, error=error_description or "Google sign-in was cancelled.")
+        return _finish_redirect(client, page=True, error=error_description or "Google sign-in was cancelled.")
     try:
         info = cognito.exchange_google_code(code)
     except Exception:  # noqa: BLE001 (network or token error: show a friendly message)
-        return _finish_redirect(client, error="Google sign-in failed. Please try again.")
+        return _finish_redirect(client, page=True, error="Google sign-in failed. Please try again.")
     email = str(info.get("email", "")).lower()
     if not email:
-        return _finish_redirect(client, error="Your Google account did not share an email address.")
+        return _finish_redirect(client, page=True, error="Your Google account did not share an email address.")
     user = _local_profile(email, info.get("name", ""))
     if user.get("disabled"):
-        return _finish_redirect(client, error=message("account_disabled"))
+        return _finish_redirect(client, page=True, error=message("account_disabled"))
     try:
         member = repository.resolve_clinic(user)
     except PermissionError:
-        return _finish_redirect(client, error=message("access_revoked"))
+        return _finish_redirect(client, page=True, error=message("access_revoked"))
     session, refresh_token = sessions.create(user, member, _device_label(request), _client_ip(request), client)
     _audit(session, "auth.login", request, client=client, method="google")
-    return _finish_redirect(client, token=create_access_token(session), refresh_token=refresh_token)
+    return _finish_redirect(client, page=True, token=create_access_token(session), refresh_token=refresh_token)
 
 
 # ---------- sessions: refresh, logout, devices ----------
