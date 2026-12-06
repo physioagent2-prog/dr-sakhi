@@ -2281,6 +2281,10 @@ function setBoardFilter(filter, btnElement) {
     const btns = document.querySelectorAll('.b-filter-btn');
     btns.forEach(b => b.classList.remove('active'));
     btnElement.classList.add('active');
+    const pickBtn = document.getElementById('bf-pick');
+    if (pickBtn) pickBtn.textContent = '\uD83D\uDCC5 Pick Date';
+    const picker = document.getElementById('board-date-picker');
+    if (picker) picker.value = '';
     
     renderAppointmentsBoard();
 }
@@ -2296,7 +2300,8 @@ function setBoardFilterDate(dateStr) {
     const pickBtn = document.getElementById('bf-pick');
     if (pickBtn) {
         pickBtn.classList.add('active');
-        pickBtn.textContent = '\uD83D\uDCC5 ' + dateStr;
+        const d = new Date(dateStr + 'T00:00:00');
+        pickBtn.textContent = '\uD83D\uDCC5 ' + (isNaN(d) ? dateStr : d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }));
     }
     
     renderAppointmentsBoard();

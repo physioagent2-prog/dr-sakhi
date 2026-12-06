@@ -490,8 +490,15 @@
                                 <button class="b-filter-btn active" id="bf-today" onclick="setBoardFilter('today', this)">Today</button>
                                 <button class="b-filter-btn" id="bf-tomorrow" onclick="setBoardFilter('tomorrow', this)">Tomorrow</button>
                                 <button class="b-filter-btn" id="bf-week" onclick="setBoardFilter('week', this)">This Week</button>
-                                <button class="b-filter-btn" id="bf-pick" onclick="document.getElementById('board-date-picker').showPicker ? document.getElementById('board-date-picker').showPicker() : document.getElementById('board-date-picker').click()">&#128197; Pick Date</button>
-                                <input type="date" id="board-date-picker" style="position:absolute;opacity:0;pointer-events:none;width:0;height:0;" onchange="setBoardFilterDate(this.value)">
+                                <!-- The (invisible) date field sits on top of the button, so a tap opens the phone's own
+                                     date picker; a hidden 0x0 field could not be opened in the Android WebView. -->
+                                <span class="b-pick-wrap" style="position:relative; display:inline-flex; flex-shrink:0; overflow:hidden; border-radius:99px;">
+                                    <button type="button" class="b-filter-btn" id="bf-pick" tabindex="-1">&#128197; Pick Date</button>
+                                    <input type="date" id="board-date-picker" aria-label="Pick a date"
+                                           style="position:absolute; inset:0; width:100%; height:100%; min-height:0; opacity:0; cursor:pointer; border:0; padding:0; margin:0; z-index:2;"
+                                           onclick="try { this.showPicker(); } catch (e) {}"
+                                           onchange="setBoardFilterDate(this.value)">
+                                </span>
                             </div>
                         </div>
                         
