@@ -2923,12 +2923,9 @@ function renderTrashList(cancelled) {
     badge.style.display = cancelled.length > 0 ? 'flex' : 'none';
 
     if (cancelled.length === 0) {
-        container.innerHTML = `
-            <div style="text-align: center; color: var(--color-text-secondary); padding: 40px 10px;">
-                <div style="font-size: 24px; margin-bottom: 8px;">✨</div>
-                <div style="font-size: 13px;">Trash is empty.</div>
-            </div>
-        `;
+        container.innerHTML = window.DS
+            ? DS.empty({ icon: 'trash-2', title: 'Trash is empty', text: 'Cancelled sessions and registrations stay here for 7 days so you can restore them.' })
+            : '<div style="text-align:center;padding:40px 10px;font-size:13px;">Trash is empty.</div>';
         return;
     }
 

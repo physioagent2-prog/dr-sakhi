@@ -753,3 +753,95 @@ html body.in-app .txp-gen-btn, .txp-gen .btn-primary.txp-big { background: linea
 .txp-modal { background: rgba(10, 30, 36, .5) !important; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 .txp-modal-box { border-radius: 22px !important; box-shadow: var(--ds-sh-3); animation: dsIn var(--ds-slow) var(--ds-ease) both; }
 .txp-doc-bar { border-radius: 22px 22px 0 0 !important; }
+
+/* =====================================================================
+   Module: Clinic onboarding + Clinic Profile (js/clinic-profile.js)
+   ===================================================================== */
+.cp-root { --cp-navy: var(--ds-p-800); --cp-mid: var(--ds-p-700); --cp-cyan: var(--ds-p-500); --cp-chip: var(--ds-p-50); --cp-bg: var(--ds-bg);
+  --cp-ln: var(--ds-line-2); --cp-out: #D3E0E1; --cp-tx: var(--ds-ink); --cp-tx2: var(--ds-ink-2); --cp-err: var(--ds-err); --cp-ok: var(--ds-ok);
+  font-family: var(--ds-font) !important; animation: dsIn var(--ds-slow) var(--ds-ease) both; }
+.cp-top { background: linear-gradient(135deg, var(--ds-p-700) 0%, var(--ds-p-800) 60%, #0E4F63 100%) !important; }
+.cp-logo { background: rgba(255, 255, 255, .18) !important; color: #fff !important; border: 1.5px solid rgba(255, 255, 255, .3); }
+.cp-top-title b { font-family: var(--ds-display); letter-spacing: -.01em; }
+.cp-top-btn { border-radius: 12px !important; }
+.cp-bar { background: rgba(255, 255, 255, .22) !important; } .cp-bar i { background: #fff !important; transition: width var(--ds-slow) var(--ds-ease) !important; }
+.cp-step.on .n { background: var(--ds-p-600) !important; }
+.cp-head h2 { font-family: var(--ds-display); font-weight: 800 !important; letter-spacing: -.02em; color: var(--ds-ink) !important; }
+.cp-card { border-radius: 20px !important; border: 1px solid var(--ds-line-2) !important; box-shadow: var(--ds-sh-1) !important; animation: dsIn var(--ds-slow) var(--ds-ease) both; }
+.cp-card h3 { font-family: var(--ds-display); color: var(--ds-ink) !important; }
+.cp-root input:focus, .cp-root select:focus, .cp-root textarea:focus { border-color: var(--ds-p-500) !important; box-shadow: var(--ds-ring) !important; }
+.cp-root input, .cp-root select, .cp-root textarea { border-radius: 12px !important; }
+.cp-btn { border-radius: 12px !important; font-weight: 600 !important; transition: background var(--ds-fast), border-color var(--ds-fast), box-shadow var(--ds-fast) !important; }
+.cp-btn.primary { background: var(--ds-p-700) !important; border-color: var(--ds-p-700) !important; box-shadow: 0 8px 18px -10px rgba(11, 122, 112, .8) !important; }
+.cp-btn.primary:hover { background: var(--ds-p-800) !important; }
+.cp-day.on, .cp-chip.on { background: var(--ds-p-50) !important; border-color: var(--ds-p-500) !important; color: var(--ds-p-900) !important; }
+.cp-tag.ok { background: var(--ds-ok-bg) !important; color: var(--ds-ok) !important; }
+.cp-tag.req { background: var(--ds-err-bg) !important; color: var(--ds-err) !important; }
+.cp-tag.draft { background: var(--ds-warn-bg) !important; color: var(--ds-warn) !important; }
+.cp-toast { border-radius: 14px !important; background: var(--ds-ink) !important; }
+.cp-toast.err { background: var(--ds-err) !important; }
+html body .cp-root .cp-foot, .cp-foot { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+
+/* =====================================================================
+   Module: Team and Devices & security (js/account.js)
+   ===================================================================== */
+.ac-bg { background: rgba(10, 30, 36, .45) !important; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.ac-box { border-radius: 22px !important; box-shadow: var(--ds-sh-3) !important; color: var(--ds-ink) !important; font-family: var(--ds-font); animation: dsIn var(--ds-slow) var(--ds-ease) both; padding: 22px !important; }
+.ac-box h2 { font-family: var(--ds-display); font-weight: 800; color: var(--ds-ink) !important; letter-spacing: -.01em; }
+.ac-box h3 { color: var(--ds-ink) !important; font-family: var(--ds-display); }
+.ac-sub, .ac-row small { color: var(--ds-ink-2) !important; }
+.ac-row { border-bottom-color: var(--ds-line-2) !important; }
+.ac-tag { background: var(--ds-p-50) !important; color: var(--ds-p-800) !important; font-weight: 700; }
+.ac-btn { border-radius: 10px !important; border-color: var(--ds-line) !important; font-weight: 600; min-height: 38px; }
+.ac-btn.primary { background: var(--ds-p-700) !important; border-color: var(--ds-p-700) !important; }
+.ac-btn.danger { color: var(--ds-err) !important; border-color: var(--ds-err-ln) !important; }
+.ac-in { border-radius: 10px !important; border-color: #D3E0E1 !important; min-height: 40px; }
+.ac-in:focus { outline: 0; border-color: var(--ds-p-500) !important; box-shadow: var(--ds-ring); }
+.ac-x { width: 36px; height: 36px; border-radius: 10px !important; display: flex !important; align-items: center; justify-content: center; }
+.ac-x:hover { background: var(--ds-bg) !important; }
+.ac-msg.ok { background: var(--ds-ok-bg) !important; color: #0E5A2B !important; } .ac-msg.err { background: var(--ds-err-bg) !important; color: #7A1D16 !important; }
+
+/* =====================================================================
+   Module: Administration hub
+   ===================================================================== */
+.ds-admin-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+@media (max-width: 700px) { .ds-admin-grid { grid-template-columns: minmax(0, 1fr); } }
+.ds-admin-tile { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 20px; border: 1px solid var(--ds-line-2); background: #fff; cursor: pointer; font: inherit; color: var(--ds-ink); box-shadow: var(--ds-sh-1); transition: transform var(--ds-fast), box-shadow var(--ds-fast), border-color var(--ds-fast); }
+.ds-admin-tile:hover { transform: translateY(-2px); box-shadow: var(--ds-sh-2); border-color: var(--ds-p-200); }
+.ds-admin-tile b { font-size: 15px; font-family: var(--ds-display); margin-top: 6px; }
+.ds-admin-tile small { color: var(--ds-ink-2); font-size: 12.5px; line-height: 1.4; }
+.ds-admin-ic { width: 42px; height: 42px; border-radius: 13px; display: flex; align-items: center; justify-content: center; background: var(--ds-p-50); color: var(--ds-p-700); }
+.ds-admin-ic.blue { background: var(--ds-s-50); color: var(--ds-s-600); } .ds-admin-ic.coral { background: var(--ds-a-50); color: var(--ds-a-600); }
+.ds-staff-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--ds-line-2); }
+.ds-staff-row:last-child { border-bottom: 0; }
+.ds-staff-av { width: 38px; height: 38px; border-radius: 12px; background: linear-gradient(140deg, var(--ds-s-100), var(--ds-p-100)); color: var(--ds-p-800); font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ds-staff-av.inv { background: var(--ds-warn-bg); color: var(--ds-warn); }
+.ds-staff-t { flex: 1; min-width: 0; }
+.ds-staff-t b { display: block; font-size: 14px; color: var(--ds-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-staff-t b em { font-style: normal; font-size: 11px; background: var(--ds-p-50); color: var(--ds-p-800); padding: 1px 7px; border-radius: 99px; margin-left: 4px; }
+.ds-staff-t small { display: block; font-size: 12px; color: var(--ds-ink-3); }
+
+/* =====================================================================
+   Module: Trash drawer + scheduler modal + voice panel
+   ===================================================================== */
+.trash-panel .view-panel-header { background: linear-gradient(135deg, #3E5560, #263A44) !important; }
+.trash-panel .view-avatar { font-size: 0 !important; }
+.trash-panel .view-avatar:before { content: ""; width: 24px; height: 24px; background: currentColor; -webkit-mask: var(--ds-trash-mask) center / contain no-repeat; mask: var(--ds-trash-mask) center / contain no-repeat; }
+:root { --ds-trash-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6'/%3E%3Cpath d='M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2'/%3E%3C/svg%3E"); }
+#trash-list-container > div { border-radius: 16px; }
+.sched-modal { font-family: var(--ds-font); }
+.sched-header h2 { font-family: var(--ds-display); font-weight: 800 !important; color: #fff !important; }
+.sched-header p { color: rgba(255, 255, 255, .85) !important; }
+.cal-date { border-radius: 10px !important; transition: background var(--ds-fast), color var(--ds-fast) !important; }
+.cal-date.active { background: var(--ds-p-700) !important; color: #fff !important; }
+.cal-date.available { background: var(--ds-ok-bg) !important; }
+.cal-date.partially-booked { background: var(--ds-warn-bg) !important; }
+.cal-date.fully-booked { background: var(--ds-err-bg) !important; }
+.time-pill { border-radius: 10px !important; transition: background var(--ds-fast), border-color var(--ds-fast), color var(--ds-fast) !important; }
+.time-pill.selected { background: var(--ds-p-700) !important; border-color: var(--ds-p-700) !important; color: #fff !important; }
+.status-pill { border-radius: 99px !important; }
+.status-pill.confirmed.active { background: var(--ds-ok-bg) !important; color: var(--ds-ok) !important; border-color: var(--ds-ok-ln) !important; }
+.status-pill.pending.active { background: var(--ds-warn-bg) !important; color: var(--ds-warn) !important; border-color: var(--ds-warn-ln) !important; }
+.status-pill.cancelled.active { background: var(--ds-err-bg) !important; color: var(--ds-err) !important; border-color: var(--ds-err-ln) !important; }
+.sched-summary { border-radius: 14px !important; background: var(--ds-p-50) !important; border-color: var(--ds-p-100) !important; }
+#pt-panel .pt-panel-header { background: linear-gradient(135deg, var(--ds-p-700), var(--ds-s-700)) !important; }

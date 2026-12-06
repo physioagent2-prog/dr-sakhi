@@ -1015,13 +1015,30 @@
 
             <!-- ADMIN -->
             <div id="admin" class="section">
-                <div class="section-title">Clinic Administration</div>
-                <div class="msg">This area is restricted to Admin users only.</div>
-                <div class="grid2">
-                    <div class="card-white">
-                        <h4>Manage Staff</h4>
-                        <div id="admin-user-list">Fetching users...</div>
+                <div class="ds-page-head">
+                    <span class="ds-ph-ic" data-ds-icon="shield-check" data-size="22"></span>
+                    <div><h2>Clinic administration</h2><p>Your team, clinic details and account security in one place. Changes need an owner or admin role.</p></div>
+                </div>
+                <div class="ds-admin-grid">
+                    <button type="button" class="ds-admin-tile" onclick="window.ClinicProfile && ClinicProfile.openProfile()">
+                        <span class="ds-admin-ic" data-ds-icon="building-2" data-size="22"></span>
+                        <b>Clinic Profile</b><small>Hours, services, rooms and equipment the AI plans with</small>
+                    </button>
+                    <button type="button" class="ds-admin-tile" onclick="window.AccountScreens && AccountScreens.openTeam()">
+                        <span class="ds-admin-ic blue" data-ds-icon="users" data-size="22"></span>
+                        <b>Team</b><small>Invite colleagues and set their roles</small>
+                    </button>
+                    <button type="button" class="ds-admin-tile" onclick="window.AccountScreens && AccountScreens.openSecurity()">
+                        <span class="ds-admin-ic coral" data-ds-icon="monitor-smartphone" data-size="22"></span>
+                        <b>Devices &amp; security</b><small>Signed-in devices and password</small>
+                    </button>
+                </div>
+                <div class="card-white ds-admin-staff">
+                    <div class="ds-card-head">
+                        <div><h2><span class="ds-h-ic" data-ds-icon="users" data-size="18"></span>Manage Staff</h2><p>Everyone who can sign in to this clinic</p></div>
+                        <button type="button" class="ds-btn ds-btn-soft" onclick="window.AccountScreens && AccountScreens.openTeam()">Manage</button>
                     </div>
+                    <div id="admin-user-list"></div>
                 </div>
             </div>
 
@@ -1033,8 +1050,8 @@
     <div class="pt-panel" id="pt-panel">
         <div class="pt-panel-header" style="background: #2c3e50; color: white; display:flex; justify-content:space-between; align-items:center; padding: 16px 20px;">
             <div style="display:flex; align-items:center; gap:10px;">
-                <span style="font-size:20px;">🤖</span>
-                <h2 style="font-size:16px; margin:0;">Physical Therapy Assistant</h2>
+                <span data-ds-icon="mic" data-size="20" aria-hidden="true"></span>
+                <h2 style="font-size:16px; margin:0;">Voice notes assistant</h2>
             </div>
             <button class="pt-panel-close" onclick="closePTPanel()" style="background:none; border:none; color:white; font-size:24px; cursor:pointer;">&times;</button>
         </div>
@@ -1346,10 +1363,7 @@
             <div class="view-panel-body">
                 <div id="trash-list-container">
                     <!-- Cancelled items will be rendered here -->
-                    <div style="text-align: center; color: var(--color-text-secondary); padding: 40px 10px;">
-                        <div style="font-size: 24px; margin-bottom: 8px;">✨</div>
-                        <div style="font-size: 13px;">Trash is empty.</div>
-                    </div>
+                    <div class="ds-empty"><div class="ds-empty-ic" data-ds-icon="trash-2" data-size="24"></div><div class="ds-empty-t">Trash is empty</div><div class="ds-empty-s">Cancelled sessions and registrations stay here for 7 days so you can restore them.</div></div>
                 </div>
             </div>
             

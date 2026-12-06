@@ -75,6 +75,35 @@
     }
   }
 
+
+  /* ---------- Admin: staff list (same data the Team screen shows) ---------- */
+  var ROLE = { owner: 'Owner', admin: 'Admin', doctor: 'Doctor', staff: 'Front desk' };
+  async function loadAdminStaff() {
+    var box = document.getElementById('admin-user-list'); if (!box || !window.API || !API.getStaff) return;
+    box.innerHTML = DS.skeleton(2, 'card');
+    try {
+      var res = await API.getStaff();
+      var rows = (res.members || []).map(function (m) {
+        var n = m.full_name || m.email || '';
+        var ini = n.replace(/^dr\.?\s*/i, '').split(/\s+/).map(function (w) { return w[0] || ''; }).join('').slice(0, 2).toUpperCase();
+        return '<div class="ds-staff-row"><span class="ds-staff-av">' + DS.esc(ini) + '</span><span class="ds-staff-t"><b>' + DS.esc(n) + (m.you ? ' <em>You</em>' : '') +
+          '</b><small>' + DS.esc(m.email || '') + '</small></span><span class="ds-pill ' + (m.role === 'owner' || m.role === 'admin' ? 'ok' : 'info') + '">' + DS.esc(ROLE[m.role] || m.role) + '</span></div>';
+      }).concat((res.invites || []).map(function (i) {
+        return '<div class="ds-staff-row"><span class="ds-staff-av inv">' + DS.icon('user-plus', 16) + '</span><span class="ds-staff-t"><b>' + DS.esc(i.email) +
+          '</b><small>Invited · waiting for them to sign in</small></span><span class="ds-pill warn">' + DS.esc(ROLE[i.role] || i.role) + '</span></div>';
+      }));
+      box.innerHTML = rows.join('') || DS.empty({ icon: 'users', title: 'No team members yet', text: 'Invite a colleague from Team.' });
+    } catch (e) {
+      box.innerHTML = DS.empty({ icon: 'triangle-alert', title: 'Could not load the team', text: (e && e.message) || 'Please try again.' });
+    }
+  }
+  function hookAdmin() {
+    if (typeof window.show !== 'function' || window.show.__dsAdmin) return;
+    var orig = window.show;
+    window.show = function (id) { var r = orig.apply(this, arguments); if (id === 'admin') loadAdminStaff(); return r; };
+    window.show.__dsAdmin = true;
+  }
+
   /* ---------- Dashboard hero ---------- */
   function paintHero() {
     var d = new Date(), h = d.getHours();
@@ -153,7 +182,7 @@
   }
 
   ready(function () {
-    paintHero(); watchStats(); watchBoard(); hookPatientPanel();
+    paintHero(); watchStats(); watchBoard(); hookPatientPanel(); hookAdmin();
     // greet by name once the signed-in user is known
     var app = document.getElementById('app-section');
     if (app) new MutationObserver(paintHero).observe(app, { attributes: true, attributeFilter: ['style'] });
