@@ -204,6 +204,8 @@ class Appointment(BaseModel):
     created_at: str
     updated_at: str
     cancelled_at: Optional[str] = None
+    # Unix time when a cancelled appointment is deleted for good (7 days after cancelling)
+    expires_at: Optional[int] = None
     extra: Optional[dict] = None
 
 

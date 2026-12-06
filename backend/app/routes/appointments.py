@@ -91,7 +91,7 @@ def _update(appt_id: str, changes: dict) -> dict:
 
 @router.delete("/{appt_id}", response_model=Appointment)
 def cancel_appointment(appt_id: str):
-    """Moves the appointment to the trash. It can be restored for one hour."""
+    """Moves the appointment to the trash. It can be restored for 7 days, then it is deleted for good."""
     _require(appt_id)
     return _update(appt_id, {"status": "Cancelled"})
 

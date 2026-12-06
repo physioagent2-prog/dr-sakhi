@@ -253,7 +253,7 @@ const API = {
     },
 
     async deleteAppointment(apptId) {
-        // Moves it to the trash; it can be restored for one hour.
+        // Moves it to the trash; it can be restored for 7 days, then it is deleted for good.
         return V1.apptIn(await this._fetch(`/appointments/${apptId}`, 'DELETE'));
     },
 
@@ -415,9 +415,19 @@ const API = {
 
     // DASHBOARD
     async getDashboardStats() {
-        const s = await this._fetch('/dashboard/stats', 'GET');
+        const [s, trash] = await Promise.all([
+            this._fetch('/dashboard/stats', 'GET'),
+            this.getTrash().catch(() => null),
+        ]);
+        const pending = (s.pending || []).map(V1.apptIn);
         return {
             ...s,
+            // Registrations waiting for a date/time (Dashboard "pending" list) and the trash bin
+            pending_patients: pending.map(a => ({
+                id: a.patient_id, full_name: a.patient_name || 'Patient', phone: a.phone || a.contact_number || '',
+                created_at: a.created_at, appointment_id: a.id,
+            })),
+            cancelled_list: trash,
             patients_count: s.total_patients,
             todays_appointments: s.today_appointments,
             sessions_week: s.sessions_this_week,

@@ -677,7 +677,8 @@
                             .vp-as-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
                             .vp-as-edit{display:flex;flex-direction:column;gap:10px;padding-top:10px}
                             .vp-ed-lbl{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#4a5568}
-                            .vp-ed-lbl .reg-input{font-weight:400}
+                            .vp-ed-lbl .reg-input,.vp-ed-rom .reg-input{font-weight:400;padding:10px;border:1px solid #cbd5e0;border-radius:8px;font-size:14px;background:#fff;box-sizing:border-box;width:100%}
+                            .vp-ed-rom td:nth-child(4){min-width:78px}
                             .vp-ed-rom td{padding:3px}
                             .vp-ed-rom input,.vp-ed-rom select{min-width:0;width:100%;padding:6px!important;min-height:36px!important;font-size:13px!important}
                         </style>
@@ -1491,8 +1492,8 @@
             <div class="view-panel-header" style="background: #34495e;">
                 <div class="view-avatar" style="background: rgba(255,255,255,0.15);">🗑️</div>
                 <div class="view-patient-info">
-                    <h2>Appointment Trash Bin</h2>
-                    <p>Recently cancelled sessions (deletes in 1hr)</p>
+                    <h2>Trash Bin</h2>
+                    <p>Cancelled sessions and registrations. Restore within 7 days; after that they are deleted for good.</p>
                 </div>
                 <button class="view-close-btn" onclick="closeTrashDrawer()">✕</button>
             </div>
@@ -1506,8 +1507,8 @@
                 </div>
             </div>
             
-        !-- EXERCISES -->
-        div id="exercise" class="section">
+        <!-- EXERCISES -->
+        <div id="exercise" class="section">
            <div class="section-title">Exercises</div>
            <div class="msg">Exercise library Coming in next update.</div>
            <div class="card-white" style="padding:24px; text-align:center; color:var(--color-text-secondary);">

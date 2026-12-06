@@ -14,7 +14,7 @@ function show(id, btn) {
     // Control Trash Bin visibility
     const trashFab = document.getElementById('trash-fab');
     if (trashFab) {
-        if (id === 'dashboard' || id === 'register') {
+        if (id === 'dashboard') {
             trashFab.style.display = 'flex';
         } else {
             trashFab.style.display = 'none';
@@ -226,18 +226,18 @@ async function loadDashboard() {
             }
         }
         
-        // Populate Pending Patients Panel
-        if (stats.pending_patients) {
-            renderPendingPatients(stats.pending_patients);
-        }
-
         // Populate Trash Bin
         if (stats.cancelled_list) {
             renderTrashList(stats.cancelled_list);
         }
-        
-        // Populate selection dropdowns if on appropriate tabs
-        loadPatientSelects();
+
+        // Populate selection dropdowns (also gives the pending list its phone numbers)
+        await loadPatientSelects();
+
+        // Populate Pending Patients Panel
+        if (stats.pending_patients) {
+            renderPendingPatients(stats.pending_patients);
+        }
     } catch (err) {
         console.error("Dashboard stats failed", err);
     }
@@ -284,7 +284,7 @@ function renderPendingPatients(patients) {
             ">${initials}</div>
             <div style="flex: 1; min-width: 0;">
                 <div style="font-size: 13px; font-weight: 600; color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${p.full_name}</div>
-                <div style="font-size: 11px; color: var(--color-text-secondary);">${p.phone || 'No phone'} · ${timeAgo}</div>
+                <div style="font-size: 11px; color: var(--color-text-secondary);">${p.phone || (allPatientsRaw.find(x => x.id === p.id) || {}).phone || 'No phone'} · ${timeAgo}</div>
             </div>
             <button onclick="navigateToBooking('${p.id}', '${p.full_name}', '${p.appointment_id || ''}')" style="
                 background: none; border: 1px solid var(--color-primary); color: var(--color-primary);
@@ -2928,15 +2928,20 @@ function renderTrashList(cancelled) {
         // Fallback for null timestamps
         const cancelledAt = item.cancelled_at ? new Date(item.cancelled_at) : new Date();
         const timeAgo = (cancelledAt.toString() === 'Invalid Date') ? 'just now' : getTimeAgo(cancelledAt);
-        
+        const secondsLeft = item.expires_at ? item.expires_at - Date.now() / 1000 : null;
+        const left = secondsLeft === null ? '' : secondsLeft > 86400
+            ? ` · Deleted in ${Math.ceil(secondsLeft / 86400)} days`
+            : ` · Deleted in ${Math.max(1, Math.ceil(secondsLeft / 3600))} h`;
+        const when = item.date ? ` · ${item.date}${item.time ? ' ' + item.time : ''}` : '';
+
         html += `
             <div class="trash-list-item">
                 <div class="trash-item-info">
-                    <div class="item-name">${item.patient_name}</div>
-                    <div class="item-meta">Session ${item.session_number} · Cancelled ${timeAgo}</div>
+                    <div class="item-name">${escapeHtml(item.patient_name)}</div>
+                    <div class="item-meta">Session ${item.session_number}${when} · Cancelled ${timeAgo}${left}</div>
                 </div>
-                <button class="trash-undo-btn" onclick="undoCancellation('${item.id}')">
-                    <span>Undo</span>
+                <button class="trash-undo-btn" onclick="undoCancellation('${item.id}', this)">
+                    <span>Restore</span>
                 </button>
             </div>
         `;
@@ -2944,24 +2949,22 @@ function renderTrashList(cancelled) {
     container.innerHTML = html;
 }
 
-async function undoCancellation(apptId) {
-    console.log("Undoing cancellation for:", apptId);
+async function undoCancellation(apptId, btn = null) {
+    if (btn) {
+        btn.innerHTML = 'Restoring...';
+        btn.disabled = true;
+    }
     try {
-        // Use the global event object to find the button
-        const btn = window.event ? window.event.currentTarget : null;
-        if (btn) {
-            btn.innerHTML = 'Restoring...';
-            btn.disabled = true;
-        }
-
-        await API.updateAppointment(apptId, { status: 'Pending' });
-        
-        showToast("Appointment restored to Pending", "success");
-        loadDashboard(); // Refresh all stats and lists
-        
-        // If trash becomes empty after this, modal might auto-close or look empty
+        // Restores the appointment (back to Pending) and the patient's profile if it was in the trash too
+        await API.restoreAppointment(apptId);
+        showToast("Restored. The patient is back in Pending.", "success");
+        await loadDashboard(); // Refresh all stats and lists
     } catch (err) {
         showToast("Restoration failed: " + err.message, "warning");
+        if (btn) {
+            btn.innerHTML = '<span>Restore</span>';
+            btn.disabled = false;
+        }
     }
 }
 

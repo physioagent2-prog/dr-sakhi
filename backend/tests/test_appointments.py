@@ -84,3 +84,48 @@ def test_slot_freed_after_reschedule(client, auth, patient):
     client.patch(f"/api/appointments/{first['id']}", headers=auth, json={"time": "15:00"})
     assert book(client, auth, patient).status_code == 201  # 10:00 is free again
     assert book(client, auth, patient, time="15:00").status_code == 409
+
+
+def test_trash_keeps_7_days_and_takes_lone_patient_along(client, auth, patient):
+    import time
+
+    appt = book(client, auth, patient).json()
+    before = int(time.time())
+    r = client.delete(f"/api/appointments/{appt['id']}", headers=auth)
+    expires = r.json()["expires_at"]
+    assert 7 * 86400 - 5 <= expires - before <= 7 * 86400 + 5
+    # The patient had nothing else, so the profile is in the trash too: hidden from lists, still openable
+    assert client.get("/api/patients", headers=auth).json() == []
+    assert client.get(f"/api/patients/{patient['id']}", headers=auth).status_code == 200
+    # Restore brings both back
+    client.post(f"/api/appointments/{appt['id']}/restore", headers=auth)
+    assert [p["id"] for p in client.get("/api/patients", headers=auth).json()] == [patient["id"]]
+    assert client.get("/api/appointments", headers=auth).json()[0].get("expires_at") is None
+
+
+def test_trash_never_takes_patient_with_other_records(client, auth, patient):
+    appt = book(client, auth, patient).json()
+    client.put(f"/api/patients/{patient['id']}/assessments", headers=auth, json={"chief_complaint": "Knee pain"})
+    client.delete(f"/api/appointments/{appt['id']}", headers=auth)
+    assert [p["id"] for p in client.get("/api/patients", headers=auth).json()] == [patient["id"]]
+
+
+def test_new_data_takes_patient_out_of_trash(client, auth, patient):
+    appt = book(client, auth, patient).json()
+    client.delete(f"/api/appointments/{appt['id']}", headers=auth)
+    assert client.get("/api/patients", headers=auth).json() == []
+    book(client, auth, patient, time="11:00")
+    assert len(client.get("/api/patients", headers=auth).json()) == 1
+
+
+def test_expired_trash_is_gone(client, auth, patient, monkeypatch):
+    import time
+
+    from app import repository
+
+    appt = book(client, auth, patient).json()
+    client.delete(f"/api/appointments/{appt['id']}", headers=auth)
+    later = time.time() + 7 * 86400 + 60  # DynamoDB TTL may lag; reads already treat it as deleted
+    monkeypatch.setattr(repository.time, "time", lambda: later)
+    assert client.get("/api/appointments/trash", headers=auth).json() == []
+    assert client.get(f"/api/patients/{patient['id']}", headers=auth).status_code == 404

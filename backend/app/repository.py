@@ -13,7 +13,10 @@ from botocore.exceptions import ClientError
 from .db import get_table
 
 KEY_FIELDS = {"PK", "SK", "GSI1PK", "GSI1SK", "GSI2PK", "GSI2SK", "type"}
-CANCELLED_RETENTION_SECONDS = 60 * 60  # cancelled appointments stay in the trash for 1 hour
+# Cancelled appointments stay in the trash for 7 days, then DynamoDB's TTL deletes them for good (free).
+# A patient whose only record was that appointment goes to the trash with it and is deleted with it.
+TRASH_RETENTION_DAYS = 7
+CANCELLED_RETENTION_SECONDS = TRASH_RETENTION_DAYS * 24 * 60 * 60
 CLINICAL_KINDS = {"assessment": "ASSESSMENT", "session_plan": "SESSIONPLAN", "treatment_plan": "TREATMENTPLAN"}
 
 
@@ -132,14 +135,55 @@ def create_patient(data: dict, created_by: str) -> dict:
     return patient
 
 
-def list_patients() -> List[dict]:
+def list_patients(include_trashed: bool = False) -> List[dict]:
     items = _query_all(IndexName="GSI1", KeyConditionExpression=Key("GSI1PK").eq("PATIENT"))
-    return [_clean(i) for i in items]
+    patients = [_clean(i) for i in items]
+    return [p for p in patients if not _is_expired(p) and (include_trashed or not p.get("expires_at"))]
 
 
 def get_patient(patient_id: str) -> Optional[dict]:
     resp = get_table().get_item(Key={"PK": f"PATIENT#{patient_id}", "SK": "PROFILE"})
-    return _clean(resp.get("Item"))
+    patient = _clean(resp.get("Item"))
+    return None if patient is None or _is_expired(patient) else patient
+
+
+def _patient_has_other_records(patient_id: str, except_appt_id: str) -> bool:
+    """True if the patient has anything besides this appointment: another live appointment,
+    an assessment, plan or voice note. Such a patient is never put in the trash."""
+    for appt in list_patient_appointments(patient_id, include_cancelled=True):
+        if appt["id"] != except_appt_id and appt["status"] != "Cancelled":
+            return True
+    resp = get_table().query(
+        KeyConditionExpression=Key("PK").eq(f"PATIENT#{patient_id}"), ProjectionExpression="SK", Limit=5
+    )
+    return any(i["SK"] != "PROFILE" for i in resp.get("Items", []))
+
+
+def _set_patient_expiry(patient_id: str, expires_at: Optional[int]) -> None:
+    """Puts a patient in the trash (expires_at = when DynamoDB deletes it) or takes it out (None)."""
+    key = {"PK": f"PATIENT#{patient_id}", "SK": "PROFILE"}
+    try:
+        if expires_at is None:
+            get_table().update_item(
+                Key=key, UpdateExpression="REMOVE expires_at, trashed_at", ConditionExpression="attribute_exists(PK)"
+            )
+        else:
+            get_table().update_item(
+                Key=key,
+                UpdateExpression="SET expires_at = :e, trashed_at = :t",
+                ConditionExpression="attribute_exists(PK)",
+                ExpressionAttributeValues={":e": expires_at, ":t": now_iso()},
+            )
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+
+
+def keep_patient(patient_id: str) -> None:
+    """Called whenever a patient gets new data, so a patient in the trash is taken back out."""
+    resp = get_table().get_item(Key={"PK": f"PATIENT#{patient_id}", "SK": "PROFILE"}, ProjectionExpression="expires_at")
+    if resp.get("Item", {}).get("expires_at") is not None:
+        _set_patient_expiry(patient_id, None)
 
 
 def update_patient(patient_id: str, changes: dict) -> Optional[dict]:
@@ -149,6 +193,8 @@ def update_patient(patient_id: str, changes: dict) -> Optional[dict]:
     name_changed = "full_name" in changes and changes["full_name"] != patient["full_name"]
     patient.update(changes)
     patient["updated_at"] = now_iso()
+    patient.pop("expires_at", None)
+    patient.pop("trashed_at", None)
     _put(_patient_item(patient))
     if name_changed:  # keep the copy of the name on appointments in sync
         for appt in list_patient_appointments(patient_id, include_cancelled=True):
@@ -242,6 +288,7 @@ def create_appointment(data: dict, patient_name: str) -> dict:
     if _holds_slot(appt):
         ops.insert(0, _claim_slot_op(appt))
     _transact(ops)
+    keep_patient(appt["patient_id"])
     return appt
 
 
@@ -307,6 +354,13 @@ def update_appointment(appt_id: str, changes: dict) -> Optional[dict]:
         ops.append(_claim_slot_op(appt))
     ops.append(_put_op(_appointment_item(appt), "attribute_exists(PK)"))
     _transact(ops)
+
+    # A patient with nothing but this appointment goes to the trash with it, and comes back on restore.
+    was_cancelled, is_cancelled = old["status"] == "Cancelled", appt["status"] == "Cancelled"
+    if is_cancelled and not was_cancelled and not _patient_has_other_records(appt["patient_id"], appt_id):
+        _set_patient_expiry(appt["patient_id"], appt["expires_at"])
+    elif was_cancelled and not is_cancelled:
+        keep_patient(appt["patient_id"])
     return appt
 
 
@@ -326,6 +380,7 @@ def save_clinical(kind: str, patient_id: str, session_number: int, data: dict, u
         "updated_by": user_id,
     }
     _put({"PK": f"PATIENT#{patient_id}", "SK": sk, "type": kind, **record})
+    keep_patient(patient_id)
     return _from_dynamo(record)
 
 
@@ -393,6 +448,7 @@ def save_voice_note(patient_id: str, session_number: int, data: dict, user_id: s
     }
     sk = f"VOICENOTE#{session_number:04d}#{created}#{note['id'][:8]}"
     _put({"PK": f"PATIENT#{patient_id}", "SK": sk, "type": "voice_note", **note})
+    keep_patient(patient_id)
     return _from_dynamo(_to_dynamo(note))
 
 
