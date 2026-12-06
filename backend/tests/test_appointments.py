@@ -64,3 +64,23 @@ def test_dashboard(client, auth, patient):
     assert stats["pending_appointments"] == 1
     assert stats["total_patients"] == 1
     assert len(stats["today_schedule"]) == 1
+
+
+def test_slot_lock_blocks_race(client, auth, patient):
+    """Even if the friendly pre-check is skipped (two requests at once), the database refuses a double booking."""
+    from app import repository
+
+    data = {"patient_id": patient["id"], "date": "2030-02-02", "time": "09:00", "session_type": "Review",
+            "session_number": 1, "status": "Pending", "notes": ""}
+    repository.create_appointment(data, "A")
+    import pytest
+
+    with pytest.raises(repository.SlotTaken):
+        repository.create_appointment(data, "B")
+
+
+def test_slot_freed_after_reschedule(client, auth, patient):
+    first = book(client, auth, patient).json()
+    client.patch(f"/api/appointments/{first['id']}", headers=auth, json={"time": "15:00"})
+    assert book(client, auth, patient).status_code == 201  # 10:00 is free again
+    assert book(client, auth, patient, time="15:00").status_code == 409

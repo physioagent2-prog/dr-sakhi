@@ -12,4 +12,6 @@ First structured version.
 - Local development without AWS: in-memory database or DynamoDB Local in Docker, with demo data.
 - Tests: pytest for the API, Playwright for the web app (desktop and phone sizes), k6 load smoke test.
 - CI on GitHub Actions.
+- AWS: Terraform for test and prod (DynamoDB with deletion protection, TTL and encryption; Lambda with a function URL; budget alert), all inside the free tier.
+- Double booking is blocked inside DynamoDB with a transaction, not just checked beforehand.
 - Old Supabase / Firebase / Cognito / RDS code moved to `legacy/` for reference.

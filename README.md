@@ -100,7 +100,7 @@ backend virtualenv first, or set `PYTHON` to its path). GitHub Actions runs pyte
 
 A change goes: branch → pull request (CI must pass) → merge → deploy to **test** → check → tag a
 version such as `v1.1.0` → deploy the same build to **prod**. The version number is in `VERSION`.
-The AWS part (Terraform and the deploy workflow) is the next step and is not in this version yet.
+How to deploy to AWS with Terraform, and what it costs: [infra/README.md](infra/README.md).
 
 ## Settings
 

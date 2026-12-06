@@ -16,6 +16,10 @@ def _require(appt_id: str) -> dict:
     return appt
 
 
+def _slot_taken(date: str, time: str) -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, f"{time} on {date} was just booked by someone else")
+
+
 def _check_slot(date: str, time: str, exclude_id: str = "") -> None:
     clash = repository.find_slot_conflict(date, time, exclude_id)
     if clash:
@@ -46,7 +50,10 @@ def book_appointment(body: AppointmentIn):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Patient not found")
     data = body.model_dump(mode="json")
     _check_slot(data["date"], data["time"])
-    return repository.create_appointment(data, patient_name=patient["full_name"])
+    try:
+        return repository.create_appointment(data, patient_name=patient["full_name"])
+    except repository.SlotTaken:
+        raise _slot_taken(data["date"], data["time"]) from None
 
 
 @router.get("/{appt_id}", response_model=Appointment)
@@ -63,14 +70,24 @@ def update_appointment(appt_id: str, body: AppointmentUpdate):
     new_status = changes.get("status", appt["status"])
     if new_status != "Cancelled":
         _check_slot(changes.get("date", appt["date"]), changes.get("time", appt["time"]), exclude_id=appt_id)
-    return repository.update_appointment(appt_id, changes)
+    return _update(appt_id, changes)
+
+
+def _update(appt_id: str, changes: dict) -> dict:
+    try:
+        updated = repository.update_appointment(appt_id, changes)
+    except repository.SlotTaken:
+        raise HTTPException(status.HTTP_409_CONFLICT, "That time was just booked by someone else") from None
+    if updated is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Appointment not found")
+    return updated
 
 
 @router.delete("/{appt_id}", response_model=Appointment)
 def cancel_appointment(appt_id: str):
     """Moves the appointment to the trash. It can be restored for one hour."""
     _require(appt_id)
-    return repository.update_appointment(appt_id, {"status": "Cancelled"})
+    return _update(appt_id, {"status": "Cancelled"})
 
 
 @router.post("/{appt_id}/restore", response_model=Appointment)
@@ -79,4 +96,4 @@ def restore_appointment(appt_id: str):
     if appt["status"] != "Cancelled":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Appointment is not cancelled")
     _check_slot(appt["date"], appt["time"], exclude_id=appt_id)
-    return repository.update_appointment(appt_id, {"status": "Pending"})
+    return _update(appt_id, {"status": "Pending"})

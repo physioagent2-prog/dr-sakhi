@@ -7,7 +7,9 @@ from typing import Annotated, List, Literal
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-ROOT_DIR = Path(__file__).resolve().parents[2]
+# Repo root locally (backend/app/config.py -> repo). In the Lambda zip VERSION and web/ sit next to app/.
+_APP_PARENT = Path(__file__).resolve().parents[1]
+ROOT_DIR = _APP_PARENT if (_APP_PARENT / "VERSION").exists() else _APP_PARENT.parent
 DEFAULT_JWT_SECRET = "local-dev-only-secret-change-me-before-deploying"
 
 

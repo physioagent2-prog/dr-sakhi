@@ -1,0 +1,66 @@
+variable "environment" {
+  description = "test or prod"
+  type        = string
+  validation {
+    condition     = contains(["test", "prod"], var.environment)
+    error_message = "environment must be test or prod."
+  }
+}
+
+variable "lambda_zip" {
+  description = "Path to the zip built by infra/build_lambda.py"
+  type        = string
+}
+
+variable "lambda_architecture" {
+  description = "arm64 is about 20% cheaper than x86_64 once past the free tier"
+  type        = string
+  default     = "arm64"
+}
+
+variable "lambda_memory_mb" {
+  description = "512 MB keeps cold starts quick and gives 800,000 free seconds a month"
+  type        = number
+  default     = 512
+}
+
+variable "read_capacity" {
+  description = "DynamoDB read units for the table and each index. Always-free tier: 25 in total per region."
+  type        = number
+  default     = 2
+}
+
+variable "write_capacity" {
+  description = "DynamoDB write units for the table and each index. Always-free tier: 25 in total per region."
+  type        = number
+  default     = 2
+}
+
+variable "deletion_protection" {
+  description = "Block deleting the table by accident (free)"
+  type        = bool
+  default     = true
+}
+
+variable "point_in_time_recovery" {
+  description = "Continuous backups for 35 days. PAID: about USD 0.20 per GB per month (a few cents for a clinic)."
+  type        = bool
+  default     = false
+}
+
+variable "allow_signup" {
+  description = "Let anyone create an account from the web page. Keep false in prod and use scripts/create_user.py."
+  type        = bool
+  default     = false
+}
+
+variable "extra_cors_origins" {
+  description = "Other web origins allowed to call the API (the app itself is same-origin and needs none)"
+  type        = list(string)
+  default     = ["http://localhost:5173"]
+}
+
+variable "log_retention_days" {
+  type    = number
+  default = 14
+}

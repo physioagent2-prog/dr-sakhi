@@ -21,6 +21,10 @@ class Conflict(Exception):
     """Raised when a record already exists (e.g. duplicate email)."""
 
 
+class SlotTaken(Conflict):
+    """Raised when another active appointment already holds the date and time."""
+
+
 # ---------- helpers ----------
 
 def now_iso() -> str:
@@ -173,9 +177,63 @@ def _is_expired(a: dict) -> bool:
     return a.get("expires_at") is not None and a["expires_at"] <= int(time.time())
 
 
+def _slot_key(date: str, time_: str) -> dict:
+    return {"PK": f"SLOT#{date}#{time_}", "SK": "SLOT"}
+
+
+def _is_active(a: dict) -> bool:
+    return a["status"] != "Cancelled"
+
+
+def _transact(ops: List[dict]) -> None:
+    """Write several items all-or-nothing. A failed slot condition means the time is taken."""
+    try:
+        get_table().meta.client.transact_write_items(TransactItems=ops)
+    except ClientError as exc:
+        reasons = exc.response.get("CancellationReasons", [])
+        if exc.response["Error"]["Code"] == "TransactionCanceledException" and any(
+            r.get("Code") == "ConditionalCheckFailed" for r in reasons
+        ):
+            raise SlotTaken() from exc
+        raise
+
+
+def _put_op(item: dict, condition: Optional[str] = None, values: Optional[dict] = None) -> dict:
+    op = {"TableName": get_table().name, "Item": _to_dynamo(item)}
+    if condition:
+        op["ConditionExpression"] = condition
+    if values:
+        op["ExpressionAttributeValues"] = values
+    return {"Put": op}
+
+
+def _claim_slot_op(a: dict) -> dict:
+    # Each active appointment owns a SLOT item; the condition makes double booking impossible,
+    # even when two people book the same time at the same moment.
+    return _put_op(
+        {**_slot_key(a["date"], a["time"]), "type": "slot", "appt_id": a["id"]},
+        "attribute_not_exists(PK) OR appt_id = :me",
+        {":me": a["id"]},
+    )
+
+
+def _release_slot_op(a: dict) -> dict:
+    return {
+        "Delete": {
+            "TableName": get_table().name,
+            "Key": _slot_key(a["date"], a["time"]),
+            "ConditionExpression": "attribute_not_exists(PK) OR appt_id = :me",
+            "ExpressionAttributeValues": {":me": a["id"]},
+        }
+    }
+
+
 def create_appointment(data: dict, patient_name: str) -> dict:
     appt = {**data, "id": new_id(), "patient_name": patient_name, "created_at": now_iso(), "updated_at": now_iso()}
-    _put(_appointment_item(appt))
+    ops = [_put_op(_appointment_item(appt), "attribute_not_exists(PK)")]
+    if _is_active(appt):
+        ops.insert(0, _claim_slot_op(appt))
+    _transact(ops)
     return appt
 
 
@@ -221,10 +279,10 @@ def find_slot_conflict(date: str, time_: str, exclude_id: str = "") -> Optional[
 
 
 def update_appointment(appt_id: str, changes: dict) -> Optional[dict]:
-    appt = get_appointment(appt_id)
-    if appt is None:
+    old = get_appointment(appt_id)
+    if old is None:
         return None
-    appt.update(changes)
+    appt = {**old, **changes}
     if appt["status"] == "Cancelled":
         appt.setdefault("cancelled_at", now_iso())
         appt["expires_at"] = int(time.time()) + CANCELLED_RETENTION_SECONDS
@@ -232,7 +290,15 @@ def update_appointment(appt_id: str, changes: dict) -> Optional[dict]:
         appt.pop("expires_at", None)
         appt.pop("cancelled_at", None)
     appt["updated_at"] = now_iso()
-    _put(_appointment_item(appt))
+
+    moved = (old["date"], old["time"]) != (appt["date"], appt["time"])
+    ops = []
+    if _is_active(old) and (not _is_active(appt) or moved):
+        ops.append(_release_slot_op(old))
+    if _is_active(appt) and (not _is_active(old) or moved):
+        ops.append(_claim_slot_op(appt))
+    ops.append(_put_op(_appointment_item(appt), "attribute_exists(PK)"))
+    _transact(ops)
     return appt
 
 

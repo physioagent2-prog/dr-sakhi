@@ -8,6 +8,12 @@ async function loginAsDemo(page: Page) {
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Good");
 }
 
+/** A future date that differs on every run, so tests also pass against a database that keeps data. */
+function uniqueFutureDate(): string {
+  const d = new Date(Date.UTC(2031, 0, 1) + (Math.floor(Date.now() / 1000) % 3000) * 86_400_000);
+  return d.toISOString().slice(0, 10);
+}
+
 async function openNav(page: Page, name: string) {
   const menu = page.getByRole("button", { name: "Open menu" });
   if (await menu.isVisible()) await menu.click();
@@ -46,7 +52,7 @@ test("add a patient, book a session and save an assessment", async ({ page }, te
   const booking = page.getByRole("dialog");
   // pick a far-future unique slot so desktop and mobile runs never clash
   const minute = String(testInfo.project.name === "mobile" ? 30 : 15);
-  await booking.getByLabel("Date").fill("2031-03-14");
+  await booking.getByLabel("Date").fill(uniqueFutureDate());
   await booking.getByLabel("Time").fill(`08:${minute}`);
   await booking.getByRole("button", { name: "Book" }).click();
   await expect(page.getByText("Session 1 · Initial Assessment")).toBeVisible();
