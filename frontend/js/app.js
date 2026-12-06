@@ -2504,7 +2504,7 @@ function renderPatientView(data) {
             <div class="vp-history-item">
                 <div class="vp-h-info">
                     <div>${h.session_type || 'Physiotherapy Session'}</div>
-                    <div>${h.date} at ${h.time.substring(0,5)}</div>
+                    <div>${h.date ? h.date + (h.time ? " at " + h.time.substring(0,5) : "") : "Date not set yet"}</div>
                 </div>
                 <div class="vp-h-status badge-${h.status ? h.status.toLowerCase() : 'confirmed'}" 
                      style="color: var(--mb-navy); opacity: 0.8;">

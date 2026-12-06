@@ -37,6 +37,11 @@
     return v;
   }
   function errMsg(e) { return (e && e.message) || 'Something went wrong. Please try again.'; }
+  const ic = (n, sz) => (window.DS ? window.DS.icon(n, sz || 18) : '');
+  const EMPTY_MAIN = () => (window.DS
+    ? `<div class="txp-card txp-welcome">${window.DS.empty({ art: 'plan', title: 'Pick a patient to plan their care', text: 'Choose a patient from the list, or open a completed assessment and tap Generate Treatment Plan. AI drafts stay drafts until you approve them.' })}
+        <ol class="txp-howto"><li>${ic('clipboard-check', 16)}<span><b>Assessment</b>Complete it first</span></li><li>${ic('sparkles', 16)}<span><b>AI draft</b>Generate and edit</span></li><li>${ic('circle-check', 16)}<span><b>Approve</b>Lock a version</span></li><li>${ic('file-down', 16)}<span><b>Sessions &amp; PDF</b>Plan visits, export</span></li></ol></div>`
+    : '<div class="txp-empty">Choose a patient on the left, or open a completed assessment and tap <b>Generate Treatment Plan</b>.</div>');
   function srcBadge(src) {
     const m = { ai: ['AI draft', 'ai'], doctor: ['Doctor edited', 'dr'], chat: ['Chat change', 'chat'] }[src] || ['', ''];
     return m[0] ? `<span class="txp-badge ${m[1]}">${m[0]}</span>` : '';
@@ -56,14 +61,14 @@
     sec.innerHTML = `
       <div id="txp-root" class="txp">
         <div class="txp-top">
-          <div><h2 class="txp-h1">AI Treatment Planning</h2>
-          <div class="txp-sub">Individual plans from the patient's own assessment and your clinic's real equipment. AI output is a draft until you approve it.</div></div>
-          <div id="txp-usage" class="txp-usage"></div>
+          <div class="txp-top-l"><span class="txp-top-ic">${ic('sparkles', 22)}</span><div><h2 class="txp-h1">AI Treatment Planning</h2>
+          <div class="txp-sub">Individual plans from the patient's own assessment and your clinic's real equipment. AI output is a draft until you approve it.</div></div></div>
+          <div id="txp-usage" class="txp-usage" data-tip="Estimated AI spend and today's limits for this clinic"></div>
         </div>
-        <button class="txp-side-toggle" onclick="TreatmentAI.toggleSide()">☰ Patients and sessions</button>
+        <button class="txp-side-toggle" onclick="TreatmentAI.toggleSide()">${ic('users', 18)} Patients and sessions</button>
         <div class="txp-layout">
-          <aside id="txp-side" class="txp-side"></aside>
-          <main id="txp-main" class="txp-main"><div class="txp-empty">Choose a patient on the left, or open a completed assessment and tap <b>Generate Treatment Plan</b>.</div></main>
+          <aside id="txp-side" class="txp-side" data-tour="plan-side">${window.DS ? window.DS.skeleton(4, 'card') : ''}</aside>
+          <main id="txp-main" class="txp-main">${EMPTY_MAIN()}</main>
         </div>
         <div id="txp-busy" class="txp-busy" style="display:none"><div class="txp-spin"></div><div id="txp-busy-text">Working…</div></div>
         <div id="txp-modal" class="txp-modal" style="display:none"></div>
@@ -118,7 +123,7 @@
     S.patientId = pid; S.planId = null; S.plan = null; S.sessionNo = null; S.session = null;
     S.sideOpen = false; $('#txp-side') && $('#txp-side').classList.remove('open');
     renderSide();
-    $('#txp-main').innerHTML = '<div class="txp-loading">Loading patient…</div>';
+    $('#txp-main').innerHTML = window.DS ? `<div class="txp-card">${window.DS.skeleton(5)}</div>` : '<div class="txp-loading">Loading patient…</div>';
     try {
       S.ctx = await api(`/patients/${pid}/context`);
     } catch (e) {
@@ -127,7 +132,7 @@
     const sessions = S.ctx.context.assessment_sessions || [];
     $('#txp-main').innerHTML = `
       ${contextHtml(S.ctx, false)}
-      <div class="txp-card"><h3>Treatment plans by assessment</h3>
+      <div class="txp-card"><h3 class="txp-hic">${ic('clipboard-check')} Treatment plans by assessment</h3>
         ${sessions.length ? sessions.map(a => {
           const pl = (S.ctx.plans || []).find(p => p.assessment_session === a.session_number);
           return `<div class="txp-arow"><div><b>Assessment session ${a.session_number}</b> · ${esc(a.date)} · ${a.status === 'completed' ? 'Completed' : 'Draft'}</div>
@@ -245,16 +250,16 @@
         <textarea id="txp-instr" class="txp-input" rows="2" placeholder="Optional instructions for the AI, e.g. 'avoid floor exercises, patient cannot kneel'"></textarea>
         ${fl.red_flags.length ? `<label class="txp-ack"><input type="checkbox" id="txp-ack"> I have reviewed the red flags above and want a conservative draft anyway.</label>` : ''}
         <div class="txp-actions">
-          <button class="btn btn-primary txp-big" onclick="TreatmentAI.generate(false)" ${S.overview && !S.overview.ai_enabled ? 'disabled' : ''}>✨ ${c ? 'Regenerate AI Treatment Plan' : 'Generate AI Treatment Plan'}</button>
+          <button class="btn btn-primary txp-big" onclick="TreatmentAI.generate(false)" ${S.overview && !S.overview.ai_enabled ? 'disabled' : ''}>${ic('sparkles')} ${c ? 'Regenerate AI Treatment Plan' : 'Generate AI Treatment Plan'}</button>
           ${c ? '<button class="btn btn-outline" onclick="TreatmentAI.generate(true)" title="Ask again even if nothing changed">Force a fresh draft</button>' : ''}
         </div>
         ${gen && gen.usage ? `<div class="txp-muted txp-small">Last AI draft: ${esc((gen.at || '').replace('T', ' ').slice(0, 16))} UTC · ${gen.usage.input_tokens + gen.usage.output_tokens} tokens · about $${Number(gen.usage.usd || 0).toFixed(4)}</div>` : ''}
       </div>
       ${c ? planEditorHtml() : ''}
       <div id="txp-session-area"></div>
-      ${c ? `<div class="txp-card txp-pdf-cta">
+      ${c ? `<div class="txp-card txp-pdf-cta" data-tour="plan-pdf">
         <div><h3>Treatment plan PDF</h3><div class="txp-muted">${approved ? `Made from approved version ${approved}${pl.status !== 'approved' ? ' (your newer edits are not in it until you approve them)' : ''}.` : 'Approve the plan first. The PDF only ever contains the approved version.'}</div></div>
-        <button class="btn btn-primary txp-big" onclick="TreatmentAI.openDocument()" ${approved ? '' : 'disabled'}>📄 Generate Treatment Plan PDF</button></div>` : ''}`;
+        <button class="btn btn-primary txp-big" onclick="TreatmentAI.openDocument()" ${approved ? '' : 'disabled'}>${ic('file-down')} Generate Treatment Plan PDF</button></div>` : ''}`;
   }
 
   function planEditorHtml() {
@@ -266,7 +271,7 @@
         <div class="txp-savebar">
           <span id="txp-save-state" class="txp-muted">All changes saved</span>
           <button class="btn btn-outline" onclick="TreatmentAI.savePlan(true)">Save version</button>
-          <button class="btn btn-primary" onclick="TreatmentAI.approvePlan()">✓ Approve plan</button>
+          <button class="btn btn-primary" onclick="TreatmentAI.approvePlan()">${ic('circle-check')} Approve plan</button>
         </div>
       </div>`;
   }
@@ -544,13 +549,13 @@
     const rec = c && c.recommendation;
     const target = S.ctx.clinic.session_minutes;
     area.innerHTML = `
-      <div class="txp-card" id="txs">
+      <div class="txp-card" id="txs" data-tour="plan-sessions">
         <div class="txp-row-between"><h3>Session ${pad(n)} ${s.date ? '· ' + esc(s.date) : ''}</h3>
           <span class="txp-state ${s.status === 'completed' ? 'ok' : ''}">${s.status === 'completed' ? 'Completed' : 'Planned'}${s.approved_version_no ? ' · plan approved' : c ? ' · plan not approved' : ''}</span></div>
         ${sessionTabsHtml()}
         ${n > 1 && S.prev ? `<div class="txp-flag grey"><b>From previous sessions:</b> rule check suggests <b>${esc(S.prev.baseline_decision)}</b> (${S.prev.baseline_reasons.map(esc).join('; ')})</div>` : ''}
         ${!c ? `<div class="txp-empty">${n === 1 ? 'Generate the AI treatment plan above to plan Session 01.' : `Plan Session ${pad(n)} from what actually happened in earlier sessions.`}</div>
-          ${n > 1 ? `<div class="txp-actions"><button class="btn btn-primary txp-big" onclick="TreatmentAI.generateSession()">✨ Generate Session ${pad(n)} with AI</button>
+          ${n > 1 ? `<div class="txp-actions"><button class="btn btn-primary txp-big" onclick="TreatmentAI.generateSession()">${ic('sparkles')} Generate Session ${pad(n)} with AI</button>
             <button class="btn btn-outline" onclick="TreatmentAI.blankSession()">Plan it myself</button></div>` : ''}` : `
           ${rec ? `<div class="txp-rec ${rec}"><b>AI recommendation: ${esc(rec)}</b> ${esc(c.recommendation_reason || '')}${c.progress_summary ? `<div class="txp-small">${esc(c.progress_summary)}</div>` : ''}</div>` : ''}
           ${srcBadge(s.content_source)}
@@ -576,7 +581,7 @@
             <span id="txs-save-state" class="txp-muted">All changes saved</span>
             ${n > 1 && s.status !== 'completed' ? '<button class="btn btn-outline" onclick="TreatmentAI.generateSession()">Regenerate with AI</button>' : ''}
             <button class="btn btn-outline" onclick="TreatmentAI.saveSession(true)">Save version</button>
-            <button class="btn btn-primary" onclick="TreatmentAI.approveSession()">✓ Approve session plan</button>
+            <button class="btn btn-primary" onclick="TreatmentAI.approveSession()">${ic('circle-check')} Approve session plan</button>
           </div>
           <details><summary>Session versions (${(S.sessionVersions || []).length})</summary>
             <table class="txp-table">${(S.sessionVersions || []).map(v => `<tr><td>v${v.no}</td><td>${esc(v.status)}</td><td>${srcBadge(v.source)}</td><td>${esc((v.created_at || '').replace('T', ' ').slice(0, 16))}</td><td>${esc(v.note || '')}</td>
@@ -603,7 +608,7 @@
     const pain = [['', '-']].concat([...Array(11).keys()].map(i => [i, i + '/10']));
     return `
       <div class="txp-card" id="txs-progress">
-        <h3>Session ${pad(s.number)} record: what actually happened</h3>
+        <h3 class="txp-hic">${ic('notebook-pen')} Session ${pad(s.number)} record: what actually happened</h3>
         <div class="txp-muted txp-small">The next session is planned from this record, never from the plan alone.</div>
         <label class="txp-ack"><input type="checkbox" id="pr-attended" ${pr.attended === false ? '' : 'checked'}> Patient attended</label>
         <div class="txp-checks">${ex.map(e => `<label><input type="checkbox" class="pr-done" value="${esc(e.id)}" ${done.has(e.id) ? 'checked' : ''}> ${esc(e.name)}</label>`).join('')}</div>
@@ -629,10 +634,10 @@
     const s = S.session; if (!s) return '';
     const quick = ['Why did you recommend these exercises?', 'Suggest an alternative using our available equipment', 'Can we reduce the exercise intensity?', 'What should we focus on in the next session?', 'The patient reports increased pain. How should I reassess?'];
     return `
-      <div class="txp-card txp-chat" id="txs-chat">
-        <h3>Session ${pad(s.number)} AI chat</h3>
+      <div class="txp-card txp-chat" id="txs-chat" data-tour="plan-chat">
+        <h3 class="txp-hic"><span class="txp-bot">${ic('bot', 18)}</span>Session ${pad(s.number)} AI chat</h3>
         <div class="txp-muted txp-small">Knows this patient's record, the plan, earlier sessions and this session. Suggested changes are only applied when you approve them.</div>
-        <div class="txp-msgs" id="txs-msgs">${S.chat.length ? S.chat.map(msgHtml).join('') : '<div class="txp-muted">No messages in this session yet.</div>'}</div>
+        <div class="txp-msgs" id="txs-msgs">${S.chat.length ? S.chat.map(msgHtml).join('') : `<div class="txp-chat-empty">${ic('message-square-text', 22)}<span>No messages yet. Ask a question or tap a suggestion below.</span></div>`}</div>
         <div class="txp-quick">${quick.map(q => `<button class="txp-chip" onclick="TreatmentAI.ask(${esc(JSON.stringify(q))})">${esc(q)}</button>`).join('')}</div>
         <div class="txp-chat-in"><textarea id="txs-q" class="txp-input" rows="2" placeholder="Ask about this patient or session…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();TreatmentAI.send();}"></textarea>
           <button class="btn btn-primary" id="txs-send" onclick="TreatmentAI.send()">Send</button></div>
