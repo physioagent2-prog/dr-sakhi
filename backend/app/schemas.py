@@ -259,30 +259,6 @@ class ClinicalRecord(BaseModel):
     updated_at: str
 
 
-# ---------- clinic profile ----------
-
-class ClinicProfileIn(BaseModel):
-    clinic_name: str = Field(default="", max_length=200)
-    qualification: str = Field(default="", max_length=200)
-    reg_number: str = Field(default="", max_length=100)
-    address: str = Field(default="", max_length=500)
-    working_days: List[str] = []
-    morning_timing: str = Field(default="", max_length=60)
-    evening_timing: str = Field(default="", max_length=60)
-    session_duration_mins: int = Field(default=0, ge=0, le=600)
-    home_visit_available: bool = False
-    machines: List[str] = []
-    instruments: List[str] = []
-    consumables_medicines: List[str] = []
-    specializations: List[str] = []
-
-
-class ClinicProfile(ClinicProfileIn):
-    model_config = ConfigDict(extra="ignore")
-    uid: str
-    updated_at: str
-
-
 # ---------- dashboard ----------
 
 class DashboardStats(BaseModel):

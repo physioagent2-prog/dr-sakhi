@@ -41,8 +41,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,8 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.movebetter.physio.AndroidAuthBridge
-import com.movebetter.physio.data.repository.ClinicProfile
-import com.movebetter.physio.data.repository.ClinicRepository
 import com.movebetter.physio.data.network.ApiConfig
 import com.movebetter.physio.di.ServiceLocator
 import com.movebetter.physio.ui.theme.MidBlue
@@ -63,7 +59,6 @@ import com.movebetter.physio.ui.theme.Navy
 import com.movebetter.physio.ui.theme.SurfaceSoft
 import com.movebetter.physio.ui.theme.White
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 // The app screens on the Dr. Sakhi v1 backend (set at build time, defaults to the AWS test server)
@@ -76,9 +71,9 @@ private fun normalizeAccountKey(raw: String): String {
     return clean.replace(Regex("[^a-z0-9@._-]"), "_")
 }
 
+// The clinic profile and first-time onboarding live in the web screens (frontend/js/clinic-profile.js).
 private class AndroidBridge(
     private val onLogoutCallback: () -> Unit,
-    private val onOpenClinicSetupCallback: (String) -> Unit,
     private val onWebUserSyncedCallback: (String) -> Unit
 ) {
     @JavascriptInterface
@@ -87,40 +82,8 @@ private class AndroidBridge(
     }
 
     @JavascriptInterface
-    fun openClinicSetup() {
-        onOpenClinicSetupCallback("")
-    }
-
-    @JavascriptInterface
-    fun openClinicSetupForUser(uidFromWeb: String) {
-        onOpenClinicSetupCallback(uidFromWeb.trim())
-    }
-
-    @JavascriptInterface
     fun syncWebUser(uid: String) {
         onWebUserSyncedCallback(uid.trim())
-    }
-}
-
-private fun syncClinicProfileWithWebView(webView: WebView?, profile: ClinicProfile?) {
-    if (webView == null) return
-    if (profile == null) {
-        val clearScript = """
-            (function() {
-                localStorage.removeItem('mb_clinic_profile');
-                window.dispatchEvent(new CustomEvent('clinicProfileUpdated', { detail: null }));
-            })();
-        """.trimIndent()
-        webView.evaluateJavascript(clearScript, null)
-    } else {
-        val clinicJson = profile.toJsonString()
-        val script = """
-            (function() {
-                localStorage.setItem('mb_clinic_profile', ${JSONObject.quote(clinicJson)});
-                window.dispatchEvent(new CustomEvent('clinicProfileUpdated', { detail: $clinicJson }));
-            })();
-        """.trimIndent()
-        webView.evaluateJavascript(script, null)
     }
 }
 
@@ -132,7 +95,6 @@ fun HomeScreen(
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("clinic_server_prefs", android.content.Context.MODE_PRIVATE) }
 
     val savedUrl = remember {
@@ -150,23 +112,10 @@ fun HomeScreen(
     val session = remember { ServiceLocator.repository(context).getCachedSession() }
     var nativeUid by remember { mutableStateOf(session?.uid.orEmpty()) }
     var webSyncedUid by remember { mutableStateOf("") }
-    var lastCheckedUid by remember { mutableStateOf("") }
 
     val userEmail = session?.email?.takeIf { it.isNotBlank() } ?: phoneNumber
     val displayName = fullName.trim().ifBlank { userEmail.substringBefore("@").ifBlank { "Doctor" } }
 
-    // WebView active account always overrides native fallback
-    val activeUid = remember(webSyncedUid, nativeUid, userEmail) {
-        normalizeAccountKey(webSyncedUid)
-            .ifBlank { normalizeAccountKey(nativeUid) }
-            .ifBlank { normalizeAccountKey(userEmail) }
-    }
-    val latestActiveUid by rememberUpdatedState(activeUid)
-
-    var showClinicSetupDialog by remember { mutableStateOf(false) }
-    var dialogAccountUid by remember { mutableStateOf("") }
-    var isFirstTimeSetup by remember { mutableStateOf(false) }
-    var clinicProfile by remember { mutableStateOf<ClinicProfile?>(null) }
 
     val fileChooserLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
@@ -178,26 +127,6 @@ fun HomeScreen(
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { }
-
-    // Single Firestore call per account to check first-time setup & load saved profile
-    LaunchedEffect(activeUid) {
-        if (activeUid.isNotBlank() && activeUid != lastCheckedUid) {
-            lastCheckedUid = activeUid
-            clinicProfile = null
-            showClinicSetupDialog = false
-            isFirstTimeSetup = false
-            syncClinicProfileWithWebView(webViewRef, null)
-
-            val loadedProfile = ClinicRepository.getClinicProfile(activeUid)
-            clinicProfile = loadedProfile
-            syncClinicProfileWithWebView(webViewRef, loadedProfile)
-            if (loadedProfile == null) {
-                dialogAccountUid = activeUid
-                isFirstTimeSetup = true
-                showClinicSetupDialog = true
-            }
-        }
-    }
 
     LaunchedEffect(serverUrl, isLoading, loadError) {
         if (isLoading && loadError == null) {
@@ -249,29 +178,7 @@ fun HomeScreen(
                                     post {
                                         nativeUid = ""
                                         webSyncedUid = ""
-                                        lastCheckedUid = ""
-                                        clinicProfile = null
-                                        showClinicSetupDialog = false
-                                        syncClinicProfileWithWebView(webViewRef, null)
                                         onLogout()
-                                    }
-                                },
-                                onOpenClinicSetupCallback = { uidFromWeb ->
-                                    post {
-                                        val targetUid = normalizeAccountKey(uidFromWeb)
-                                            .ifBlank { latestActiveUid }
-                                        if (targetUid.isBlank()) return@post
-
-                                        lastCheckedUid = targetUid
-                                        webSyncedUid = targetUid
-                                        dialogAccountUid = targetUid
-                                        isFirstTimeSetup = false
-                                        showClinicSetupDialog = true
-
-                                        scope.launch {
-                                            val loaded = ClinicRepository.getClinicProfile(targetUid)
-                                            clinicProfile = loaded
-                                        }
                                     }
                                 },
                                 onWebUserSyncedCallback = { uidFromWeb ->
@@ -279,12 +186,8 @@ fun HomeScreen(
                                         val normalized = normalizeAccountKey(uidFromWeb)
                                         if (normalized.isBlank()) {
                                             if (webSyncedUid.isNotBlank() || nativeUid.isNotBlank()) {
-                                                        nativeUid = ""
+                                                nativeUid = ""
                                                 webSyncedUid = ""
-                                                lastCheckedUid = ""
-                                                clinicProfile = null
-                                                showClinicSetupDialog = false
-                                                syncClinicProfileWithWebView(webViewRef, null)
                                             }
                                         } else if (normalized != normalizeAccountKey(webSyncedUid)) {
                                             webSyncedUid = normalized
@@ -387,43 +290,10 @@ fun HomeScreen(
                                         syncUidToAndroid();
                                         setInterval(syncUidToAndroid, 1000);
 
-                                        function injectClinicSetupIntoSheet() {
-                                            var sheet = document.getElementById('a-sheet');
-                                            if (!sheet || sheet.querySelector('[data-clinic-setup="1"]')) return;
-                                            var logoutBtn = sheet.querySelector('[data-logout="1"]');
-                                            if (!logoutBtn) return;
-
-                                            var btn = document.createElement('button');
-                                            btn.type = 'button';
-                                            btn.className = 'it';
-                                            btn.setAttribute('data-clinic-setup', '1');
-                                            btn.innerHTML = '<i>🏥</i>Clinic Setup';
-                                            btn.addEventListener('click', function(e) {
-                                                e.preventDefault();
-                                                e.stopPropagation();
-                                                sheet.classList.remove('on');
-                                                var bg = document.getElementById('a-bg');
-                                                if (bg) bg.classList.remove('on');
-                                                var currentWebUid = getActiveWebUid();
-                                                if (window.AndroidBridge && typeof window.AndroidBridge.openClinicSetupForUser === 'function') {
-                                                    window.AndroidBridge.openClinicSetupForUser(currentWebUid);
-                                                } else if (window.AndroidBridge && typeof window.AndroidBridge.openClinicSetup === 'function') {
-                                                    window.AndroidBridge.openClinicSetup();
-                                                }
-                                            });
-                                            logoutBtn.parentNode.insertBefore(btn, logoutBtn);
-                                        }
-
-                                        injectClinicSetupIntoSheet();
-                                        if (!window.__mbSheetObserver) {
-                                            window.__mbSheetObserver = new MutationObserver(injectClinicSetupIntoSheet);
-                                            window.__mbSheetObserver.observe(document.body, { childList: true, subtree: true });
-                                        }
                                     })();
                                 """.trimIndent()
 
                                 view?.evaluateJavascript(injectScript, null)
-                                syncClinicProfileWithWebView(view, clinicProfile)
                                 isLoading = false
                             }
                         }
@@ -492,32 +362,8 @@ fun HomeScreen(
                 Spacer(Modifier.height(10.dp))
                 OutlinedButton(
                     onClick = {
-                        val target = activeUid
-                        if (target.isNotBlank()) {
-                            dialogAccountUid = target
-                            isFirstTimeSetup = false
-                            showClinicSetupDialog = true
-                            scope.launch {
-                                clinicProfile = ClinicRepository.getClinicProfile(target)
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Clinic Setup & Inventory", color = MidBlue, fontWeight = FontWeight.SemiBold)
-                }
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = {
                         nativeUid = ""
                         webSyncedUid = ""
-                        lastCheckedUid = ""
-                        clinicProfile = null
-                        showClinicSetupDialog = false
-                        syncClinicProfileWithWebView(webViewRef, null)
                         onLogout()
                     },
                     modifier = Modifier
@@ -539,23 +385,6 @@ fun HomeScreen(
                 Spacer(Modifier.height(12.dp))
                 Text("Connecting to $serverUrl...", color = Muted, fontSize = 13.sp)
             }
-        }
-
-        if (showClinicSetupDialog && dialogAccountUid.isNotBlank()) {
-            ClinicSetupDialog(
-                uid = dialogAccountUid,
-                initialProfile = clinicProfile,
-                isFirstTime = isFirstTimeSetup,
-                onSaved = { savedProfile ->
-                    clinicProfile = savedProfile
-                    isFirstTimeSetup = false
-                    showClinicSetupDialog = false
-                    syncClinicProfileWithWebView(webViewRef, savedProfile)
-                },
-                onDismiss = {
-                    showClinicSetupDialog = false
-                }
-            )
         }
     }
 }
