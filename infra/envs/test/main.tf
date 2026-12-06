@@ -23,8 +23,21 @@ variable "region" {
   default = "ap-southeast-2"
 }
 
+variable "google_client_id" {
+  type    = string
+  default = ""
+}
+
+variable "google_client_secret" {
+  type      = string
+  default   = ""
+  sensitive = true
+}
+
 module "app" {
-  source              = "../../modules/app"
+  source               = "../../modules/app"
+  google_client_id     = var.google_client_id
+  google_client_secret = var.google_client_secret
   environment         = "test"
   lambda_zip          = "${path.module}/../../build/lambda.zip"
   allow_signup        = true  # anyone with the link can make a test account
@@ -37,4 +50,8 @@ output "url" {
 
 output "table_name" {
   value = module.app.table_name
+}
+
+output "google_redirect_uri" {
+  value = module.app.google_redirect_uri
 }

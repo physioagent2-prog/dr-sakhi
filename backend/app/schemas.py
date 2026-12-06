@@ -16,6 +16,7 @@ class SignupRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     full_name: str = Field(min_length=1, max_length=120)
     phone: str = Field(default="", max_length=30)
+    clinic_name: str = Field(default="", max_length=200)
 
     @field_validator("password")
     @classmethod
@@ -35,6 +36,7 @@ class User(BaseModel):
     email: EmailStr
     full_name: str
     phone: str = ""
+    clinic_name: str = ""
     role: str
     created_at: str
 
@@ -44,6 +46,27 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     expires_in: int
     user: User
+
+
+class VerificationPending(BaseModel):
+    """Sign up (or sign in) worked, but the email must be verified first. A link was emailed."""
+    next_step: Literal["verify-email"] = "verify-email"
+    email: EmailStr
+    message: str
+
+
+class EmailRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    email: EmailStr
+    code: str = Field(min_length=1, max_length=20)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class MessageResponse(BaseModel):
+    message: str
 
 
 class UpdateProfileRequest(BaseModel):

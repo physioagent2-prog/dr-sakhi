@@ -44,6 +44,20 @@ class Settings(BaseSettings):
     JWT_EXPIRE_MINUTES: int = 8 * 60
     ALLOW_SIGNUP: bool = True
 
+    # Sign-in provider. local = passwords checked by this API (dev and tests).
+    # cognito = Amazon Cognito user pool: email verification links, password reset by email
+    # and Google sign-in (free up to 10,000 monthly users). This API still issues its own JWT.
+    AUTH_PROVIDER: Literal["local", "cognito"] = "local"
+    # Cognito settings. In AWS only COGNITO_POOL_NAME is set; the rest is looked up at runtime.
+    COGNITO_POOL_NAME: str = ""
+    COGNITO_USER_POOL_ID: str = ""
+    COGNITO_CLIENT_ID: str = ""
+    # e.g. https://drsakhi-test-ab12cd.auth.ap-southeast-2.amazoncognito.com (needed for Google sign-in)
+    COGNITO_DOMAIN: str = ""
+    GOOGLE_SIGN_IN_ENABLED: bool = False
+    # Public https address of this API, used in email links. Looked up from the Lambda function URL if empty.
+    PUBLIC_URL: str = ""
+
     # Comma separated list of web origins allowed to call the API
     CORS_ORIGINS: Annotated[List[str], NoDecode] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 

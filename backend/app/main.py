@@ -82,6 +82,12 @@ def create_app() -> FastAPI:
     # The Android app's screens (the original mobile web app in frontend/), shown in its WebView.
     mobile_dir = ROOT_DIR / "frontend"
     if (mobile_dir / "index.html").exists():
+        # The Lambda function URL can drop the trailing slash of /app/, so answer both spellings here.
+        @app.get("/app", include_in_schema=False)
+        @app.get("/app/", include_in_schema=False)
+        def mobile_index():
+            return FileResponse(mobile_dir / "index.html")
+
         app.mount("/app", StaticFiles(directory=mobile_dir, html=True), name="mobile-app")
 
     # Serve the built React app (npm run build in web/) so one port serves everything,

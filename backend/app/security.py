@@ -41,7 +41,8 @@ def create_access_token(user: dict) -> str:
 
 
 def public_user(user: dict) -> dict:
-    return {k: user.get(k) for k in ("id", "email", "full_name", "phone", "role", "created_at")}
+    fields = ("id", "email", "full_name", "phone", "clinic_name", "role", "created_at")
+    return {k: user.get(k) if k != "clinic_name" else user.get(k) or "" for k in fields}
 
 
 def get_current_user(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> dict:

@@ -10,3 +10,8 @@ output "table_name" {
 output "function_name" {
   value = aws_lambda_function.api.function_name
 }
+
+output "google_redirect_uri" {
+  description = "Add this as an Authorized redirect URI in the Google OAuth client"
+  value       = "${local.auth_domain_url}/oauth2/idpresponse"
+}

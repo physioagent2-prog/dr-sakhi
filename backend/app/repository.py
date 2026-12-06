@@ -86,13 +86,16 @@ def get_user_by_email(email: str) -> Optional[dict]:
     return _from_dynamo(resp.get("Item")) if resp.get("Item") else None
 
 
-def create_user(email: str, password_hash: str, full_name: str, phone: str, role: str) -> dict:
+def create_user(
+    email: str, password_hash: str, full_name: str, phone: str, role: str, clinic_name: str = ""
+) -> dict:
     email = email.lower()
     user = {
         "id": new_id(),
         "email": email,
         "full_name": full_name,
         "phone": phone,
+        "clinic_name": clinic_name,
         "role": role,
         "password_hash": password_hash,
         "created_at": now_iso(),
