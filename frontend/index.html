@@ -1162,9 +1162,9 @@
                     <div class="pt-upload-zone" onclick="document.getElementById('pt-audio-file').click()" style="border: 2px dashed #e2e8f0; border-radius:12px; padding:30px; text-align:center; cursor:pointer; background:#f9fafb; transition:all 0.2s;">
                         <div style="font-size:32px; margin-bottom:10px;">📂</div>
                         <div style="font-size:13px; font-weight:600; color:#2d3748;">Click to upload audio file</div>
-                        <div style="font-size:11px; color:#a0aec0; margin-top:4px;">Supports MP3, WAV, M4A — max 50 MB</div>
+                        <div style="font-size:11px; color:#a0aec0; margin-top:4px;">Supports MP3, WAV, M4A, WEBM — max 4 MB (about 15 min)</div>
                     </div>
-                    <input type="file" id="pt-audio-file" style="display:none" onchange="handlePTAudioUpload(this)">
+                    <input type="file" id="pt-audio-file" accept="audio/*,.mp3,.m4a,.wav,.webm,.ogg" style="display:none" onchange="handlePTAudioUpload(this)">
                 </div>
                 <div id="pt-audio-status" style="display:none; margin-top:12px; padding:10px; background:#f0fff4; border:1px solid #c6f6d5; border-radius:8px; color:#22543d; font-size:12px; font-weight:600; display:flex; align-items:center; gap:8px;">
                     <span>✅</span> <span id="pt-audio-name">File ready</span>

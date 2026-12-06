@@ -306,9 +306,23 @@ class ChatResponse(BaseModel):
     reply: str
 
 
+class VoiceNote(BaseModel):
+    id: str
+    patient_id: str
+    session_number: int
+    transcript: str
+    clinical_notes: str = ""
+    file_name: str = ""
+    content_type: str = ""
+    size_bytes: int = 0
+    created_at: str
+    created_by: str = ""
+
+
 class Health(BaseModel):
     status: str
     version: str
     environment: str
     database: str
     ai_enabled: bool
+    voice_enabled: bool = False

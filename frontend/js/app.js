@@ -653,6 +653,21 @@ function openPTPanel() {
     document.getElementById('pt-overlay').classList.add('open');
     document.getElementById('pt-panel').classList.add('open');
     document.body.style.overflow = 'hidden';
+    loadSavedVoiceNotes();
+}
+
+// When the voice panel opens on an empty notes box, show what was already saved for this patient and session.
+async function loadSavedVoiceNotes() {
+    const notesEl = document.getElementById('pt-notes');
+    const patientId = document.getElementById('assessment-patient-id')?.value;
+    const sessionNumber = parseInt(document.getElementById('assessment-session-select')?.value || 1) || 1;
+    if (!notesEl || notesEl.value.trim() || !patientId) return;
+    try {
+        const saved = await API.getAssessment(patientId, sessionNumber);
+        if (saved && saved.transcript && !notesEl.value.trim()) notesEl.value = saved.transcript;
+    } catch (err) {
+        console.warn('Could not load saved voice notes', err);
+    }
 }
 
 function closePTPanel() {
@@ -728,8 +743,15 @@ let currentAudioTarget = null; // 'chat', 'notes', or 'workspace'
 async function startTranscribableRecording(target) {
     currentAudioTarget = target;
     try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        mediaRecorder = new MediaRecorder(stream);
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        // Compressed speech (about 15 min fits in the 4 MB upload limit). Browsers and the Android WebView differ,
+        // so use the first format this one can record.
+        const preferred = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+        const mimeType = (window.MediaRecorder && MediaRecorder.isTypeSupported)
+            ? preferred.find(t => MediaRecorder.isTypeSupported(t)) : undefined;
+        const options = { audioBitsPerSecond: 32000 };
+        if (mimeType) options.mimeType = mimeType;
+        mediaRecorder = new MediaRecorder(stream, options);
         audioChunks = [];
 
         // Setup Visualizer if target is notes (where the canvas lives)
@@ -739,8 +761,12 @@ async function startTranscribableRecording(target) {
 
         mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
         mediaRecorder.onstop = async () => {
-            const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
-            const file = new File([audioBlob], `recording_${Date.now()}.wav`, { type: 'audio/wav' });
+            const type = (mediaRecorder.mimeType || mimeType || 'audio/webm').split(';')[0];
+            const ext = type.includes('mp4') ? 'm4a' : (type.includes('ogg') ? 'ogg' : 'webm');
+            const audioBlob = new Blob(audioChunks, { type });
+            const file = new File([audioBlob], `recording_${Date.now()}.${ext}`, { type });
+            clearTimeout(recordLimitTimer);
+            if (animationId) cancelAnimationFrame(animationId);
             
             // Cleanup UI
             stream.getTracks().forEach(t => t.stop());
@@ -751,12 +777,52 @@ async function startTranscribableRecording(target) {
             await processAudioTranscription(file, target);
         };
 
-        mediaRecorder.start();
+        mediaRecorder.start(1000);
         startTime = Date.now();
+        // Stop by itself at 14 minutes so the upload stays under the size limit.
+        clearTimeout(recordLimitTimer);
+        recordLimitTimer = setTimeout(() => {
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                showToast('Recording stopped at 14 minutes. Record again to add more.', 'info');
+                stopActiveRecordingUI();
+                mediaRecorder.stop();
+            }
+        }, 14 * 60 * 1000);
         recordInterval = setInterval(updateInlineTimer, 1000);
     } catch (err) {
-        showToast('Microphone access denied', 'error');
         console.error(err);
+        stopActiveRecordingUI();
+        showToast(window.isSecureContext === false
+            ? 'Microphone needs a secure (https) connection.'
+            : 'Microphone access denied. Allow microphone access and try again.', 'error');
+    }
+}
+
+let recordLimitTimer;
+
+// Puts the mic buttons back to their idle look (after a stop, a time limit or a denied microphone).
+function stopActiveRecordingUI() {
+    const inlineBtn = document.getElementById('inline-record-btn');
+    if (inlineBtn && currentAudioTarget === 'notes') {
+        inlineBtn.querySelector('span').textContent = '🎤';
+        const status = document.getElementById('pt-record-status');
+        if (status) status.style.display = 'none';
+        const parent = document.querySelector('.pt-notes-container');
+        if (parent) parent.classList.remove('recording-active');
+    }
+    const chatBtn = document.getElementById('chat-mic-btn');
+    if (chatBtn && currentAudioTarget === 'chat') {
+        chatBtn.classList.remove('recording');
+        chatBtn.querySelector('span').textContent = '🎤';
+        const status = document.getElementById('chat-record-status');
+        if (status) status.style.display = 'none';
+    }
+    const workBtn = document.getElementById('workspace-mic-btn');
+    if (workBtn && currentAudioTarget === 'workspace') {
+        workBtn.classList.remove('active');
+        workBtn.querySelector('.mic-icon').textContent = '🎤';
+        const status = document.getElementById('workspace-mic-status');
+        if (status) status.textContent = '';
     }
 }
 
@@ -771,6 +837,12 @@ async function processAudioTranscription(file, target) {
     }
 
     showToast('Transcribing audio...', 'info');
+    const statusEl = target === 'notes' ? document.getElementById('pt-audio-status') : null;
+    if (statusEl) {
+        statusEl.style.display = 'flex';
+        statusEl.style.background = '#ebf8ff';
+        statusEl.innerHTML = '<span class="loading-spinner" style="display:inline-block; animation: spin 1s linear infinite;">⏳</span> Transcribing recording...';
+    }
     
     try {
         const snapshot = getAudioSnapshot(file.name, null, 'Voice Command Processing...');
@@ -792,10 +864,20 @@ async function processAudioTranscription(file, target) {
         } else {
             // Default to PT panel notes
             const notesEl = document.getElementById('pt-notes');
-            notesEl.value = (notesEl.value + "\n\n" + transcript).trim();
+            notesEl.value = (notesEl.value + "\n\n" + (result.notes_text || transcript)).trim();
+            notesEl.scrollTop = notesEl.scrollHeight;
+            if (statusEl) {
+                statusEl.style.background = '#f0fff4';
+                statusEl.innerHTML = '<span>✅</span> Recording transcribed. Review the notes, then save.';
+            }
+            showToast('Clinical notes ready ✨', 'success');
         }
     } catch (err) {
         showToast('Transcription failed: ' + err.message, 'error');
+        if (statusEl) {
+            statusEl.style.background = '#fff5f5';
+            statusEl.innerHTML = '<span>❌</span> ' + (err.message || 'Transcription failed');
+        }
     }
 }
 
@@ -911,7 +993,7 @@ async function handlePTAudioUpload(input, isAppend = false) {
             statusEl.innerHTML = '<span>✅</span> Analysis Complete';
         }
         
-        const transcript = result.transcript;
+        const transcript = result.notes_text || result.transcript;
         const summary = result.summary;
 
         // APPEND LOGIC
@@ -949,9 +1031,9 @@ async function handlePTAudioUpload(input, isAppend = false) {
             statusEl.style.background = '#fff5f5';
             statusEl.style.borderColor = '#feb2b2';
             statusEl.style.color = '#c53030';
-            statusEl.innerHTML = '<span>❌</span> <span id="pt-audio-name">Error: ' + file.name + '</span>';
+            statusEl.innerHTML = '<span>❌</span> <span id="pt-audio-name">' + (err.message || 'Error') + '</span>';
         }
-        notesEl.value = 'Error: ' + (err.message || err);
+        if (!isAppend) notesEl.value = '';
     }
 }
 
@@ -1090,19 +1172,8 @@ async function saveAudioAssessment() {
     try {
         // Create clinical snapshot FROM the transcript/AI notes
         const snapshot = getAudioSnapshot('Consultation Update', null, transcript);
-        const result = await API.saveAudioTranscript(patientId, transcript, snapshot);
-        
-        // Also ensure an assessment record exists (if it doesn't already)
-        // to make it visible in the treatment plan system
-        const existing = await API.getAssessment(patientId, sessionNumber);
-        if (!existing) {
-            await API.createAssessment({
-                patient_id: patientId,
-                session_number: sessionNumber,
-                complaint: "Audio consultation (see snapshot)",
-                snapshot: snapshot
-            });
-        }
+        // Saves the notes as this session's assessment (transcript field), keeping anything already filled in.
+        await API.saveAudioTranscript(patientId, transcript, snapshot, sessionNumber);
         
         showToast('Audio assessment saved successfully! ✅', 'success');
         closePTPanel();

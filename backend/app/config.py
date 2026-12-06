@@ -65,6 +65,18 @@ class Settings(BaseSettings):
     AI_ENABLED: bool = False
     BEDROCK_MODEL_ID: str = ""
 
+    # Voice assessments (record or upload audio -> transcript -> clinical notes).
+    # Uses Groq's free plan (no card): Whisper for speech-to-text and a Llama model for the notes.
+    # Off until GROQ_API_KEY is set. Get a free key at https://console.groq.com/keys
+    GROQ_API_KEY: str = ""
+    GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
+    VOICE_STT_MODEL: str = "whisper-large-v3-turbo"
+    VOICE_NOTES_MODEL: str = "llama-3.3-70b-versatile"
+    # Lambda function URLs accept about 6 MB per request (base64 inside), so keep uploads under 4 MB.
+    VOICE_MAX_UPLOAD_MB: float = 4.0
+    # Recordings per signed-in user per hour (keeps a shared free Groq key from being used up)
+    VOICE_HOURLY_LIMIT: int = 60
+
     # Serve the built web app (web/dist) from the API on the same port
     SERVE_WEB: bool = True
 

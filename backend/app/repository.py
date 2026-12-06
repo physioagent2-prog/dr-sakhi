@@ -377,3 +377,26 @@ def hit_rate_limit(key: str, limit: int, window_seconds: int) -> bool:
         ReturnValues="UPDATED_NEW",
     )
     return int(resp["Attributes"]["hits"]) <= limit
+
+
+# ---------- voice notes (each recording's transcript and AI clinical notes, many per session) ----------
+
+def save_voice_note(patient_id: str, session_number: int, data: dict, user_id: str) -> dict:
+    created = now_iso()
+    note = {
+        **data,
+        "id": new_id(),
+        "patient_id": patient_id,
+        "session_number": session_number,
+        "created_at": created,
+        "created_by": user_id,
+    }
+    sk = f"VOICENOTE#{session_number:04d}#{created}#{note['id'][:8]}"
+    _put({"PK": f"PATIENT#{patient_id}", "SK": sk, "type": "voice_note", **note})
+    return _from_dynamo(_to_dynamo(note))
+
+
+def list_voice_notes(patient_id: str, session_number: Optional[int] = None) -> List[dict]:
+    prefix = f"VOICENOTE#{session_number:04d}#" if session_number is not None else "VOICENOTE#"
+    items = _query_all(KeyConditionExpression=Key("PK").eq(f"PATIENT#{patient_id}") & Key("SK").begins_with(prefix))
+    return [_clean(i) for i in items]

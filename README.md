@@ -117,6 +117,15 @@ backend refuses to start without a real `JWT_SECRET` (32+ characters) and refuse
 The AI assistant uses Amazon Bedrock, which is **charged per request**, so it is off
 (`AI_ENABLED=false`) until you turn it on.
 
+**Voice assessments** (Assessment → "Via audio script": record or upload, get a transcript and clinical
+notes, save) use Groq's **free** plan: Whisper for speech-to-text and a Llama model for the notes. No card is
+needed; the free plan allows about 2,000 recordings and 8 hours of audio a day. Create a key at
+https://console.groq.com/keys and set `GROQ_API_KEY` (locally in `backend/.env`; on AWS put
+`groq_api_key = "gsk_..."` in `infra/envs/<env>/terraform.tfvars` and run `terraform apply`). Without a key the
+voice option tells the doctor to fill the form manually. The audio is sent to Groq for transcription and is not
+stored; each recording's transcript and notes are saved in DynamoDB under the patient and session
+(`GET /api/patients/{id}/voice-notes`).
+
 ## Project layout
 
 ```

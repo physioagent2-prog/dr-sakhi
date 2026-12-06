@@ -152,7 +152,7 @@ resource "aws_lambda_function" "api" {
   handler          = "app.lambda_handler.handler"
   architectures    = [var.lambda_architecture]
   memory_size      = var.lambda_memory_mb
-  timeout          = 15
+  timeout          = 60 # voice assessments: transcription + clinical notes can take up to ~30 s
   filename         = var.lambda_zip
   source_code_hash = filebase64sha256(var.lambda_zip)
 
@@ -164,6 +164,7 @@ resource "aws_lambda_function" "api" {
       ALLOW_SIGNUP      = tostring(var.allow_signup)
       CORS_ORIGINS      = join(",", var.extra_cors_origins)
       AI_ENABLED        = "false"
+      GROQ_API_KEY      = var.groq_api_key
       SERVE_WEB         = "true"
       AUTO_CREATE_TABLE = "false"
       # Sign-in through Cognito (see cognito.tf). The API looks up the pool, app client and its own URL by name.

@@ -266,8 +266,45 @@ const API = {
     },
 
     // AUDIO UPLOADS
-    async uploadAudio() {
-        throw new Error('Audio transcription is not available on the new server yet. Please type the notes instead.');
+    // Sends the recording to the server, which transcribes it (Whisper) and writes clinical notes.
+    // Each recording is saved in DynamoDB under the patient and session (GET /patients/{id}/voice-notes).
+    async uploadAudio(file, patientId, sessionNumber = 1, clinicalSnapshot = null) {
+        const MAX_MB = 4;
+        if (!file || !file.size) throw new Error('The recording is empty. Please record again.');
+        if (file.size > MAX_MB * 1024 * 1024) {
+            throw new Error(`This recording is too large (limit ${MAX_MB} MB, about 15 minutes). Please record in shorter parts.`);
+        }
+        const session = parseInt(sessionNumber, 10) || 1;
+        const headers = { 'Accept': 'application/json', 'Content-Type': file.type || 'application/octet-stream' };
+        const token = this._getToken();
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+        const q = `session_number=${session}&file_name=${encodeURIComponent((file.name || '').slice(0, 200))}`;
+
+        let response;
+        try {
+            response = await fetch(`${API_BASE_URL}/patients/${patientId}/voice-notes?${q}`, { method: 'POST', headers, body: file });
+        } catch (error) {
+            throw new Error('Something went wrong. Please check your connection and try again.');
+        }
+        const result = await response.json().catch(() => null);
+        if (!response.ok) {
+            if (response.status === 401 && token && window.AuthModule && window.AuthModule.doLogout) {
+                window.AuthModule.doLogout('session_expired');
+            }
+            const err = new Error(this._message(result, response.status));
+            err.status = response.status;
+            throw err;
+        }
+        const transcript = (result.transcript || '').trim();
+        const summary = (result.clinical_notes || '').trim();
+        // Text for the notes box: AI clinical notes first, then the full transcript (as the old server stored it).
+        const notes_text = summary ? `CLINICAL NOTES:\n${summary}\n\nFULL TRANSCRIPT:\n${transcript}` : transcript;
+        return { ...result, transcript, summary, notes_text, transcription: notes_text };
+    },
+
+    async listVoiceNotes(patientId, sessionNumber = null) {
+        const q = sessionNumber ? `?session_number=${sessionNumber}` : '';
+        return this._fetch(`/patients/${patientId}/voice-notes${q}`, 'GET');
     },
 
     // CHATBOT
@@ -305,7 +342,12 @@ const API = {
 
     async saveAudioTranscript(patientId, transcript, snapshot = null, sessionNumber = 1) {
         const existing = await this.getAssessment(patientId, sessionNumber);
-        const data = { ...(existing || {}), patient_id: patientId, session_number: sessionNumber, transcript };
+        const data = { ...(existing || {}), patient_id: patientId, session_number: sessionNumber, transcript, entry_mode: 'voice' };
+        if (!data.chief_complaint && !data.complaint) {
+            // Use the AI notes' Chief Complaint line when there is one, so lists and plans show something useful.
+            const m = transcript.match(/Chief Complaint:?\s*\n?\s*-?\s*([^\n]+)/i);
+            data.chief_complaint = (m && !/not mentioned/i.test(m[1])) ? m[1].trim() : 'Voice assessment (see notes)';
+        }
         if (snapshot) data.clinical_snapshot = snapshot;
         ['id', 'created_at', 'updated_at', 'created_by', 'extra'].forEach(k => delete data[k]);
         await this.createAssessment(data);
