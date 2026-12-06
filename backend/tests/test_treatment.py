@@ -433,3 +433,11 @@ def test_groq_free_fallback_when_bedrock_refuses_everything(setup, monkeypatch):
     assert sent[0]["max_completion_tokens"] < 8000 and sent[0]["reasoning_effort"] == "low"
     assert len(sent) == 2 and 10 < slept[0] < 12
     get_settings.cache_clear()
+
+
+def test_block_tolerates_missing_title_and_none_placeholders():
+    from app.treatment.models import Block
+
+    b = Block.model_validate({"kind": "warm_up", "minutes": 10, "exercise_ids": ["ex1", "None"],
+                              "equipment": ["None", "Exercise bike"]})
+    assert b.title == "Warm up" and b.details == "" and b.exercise_ids == ["ex1"] and b.equipment == ["Exercise bike"]

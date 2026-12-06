@@ -7,7 +7,7 @@ Every field is required in the AI schema; empty strings and lists mean "nothing 
 
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Setting = Literal["clinic", "home", "both"]
 BlockKind = Literal[
@@ -82,6 +82,24 @@ class Block(_M):
     details: str
     exercise_ids: List[str]
     equipment: List[str]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fill_small_gaps(cls, v):
+        """Smaller models sometimes drop a block's title or details; a missing title is named from its kind
+        (nothing clinical is invented). "None" placeholders in lists are removed."""
+        if isinstance(v, dict):
+            v = dict(v)
+            if not v.get("title") and v.get("kind"):
+                v["title"] = str(v["kind"]).replace("_", " ").capitalize()
+            v.setdefault("details", "")
+            for key in ("exercise_ids", "equipment"):
+                items = v.get(key)
+                if items is None:
+                    v[key] = []
+                elif isinstance(items, list):
+                    v[key] = [x for x in items if not (isinstance(x, str) and x.strip().lower() in ("none", "", "n/a"))]
+        return v
 
 
 class Prescription(_M):
