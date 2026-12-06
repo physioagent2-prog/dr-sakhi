@@ -2515,7 +2515,19 @@ function renderPatientView(data) {
     }
 }
 
-// Patient panel: saved assessments per session, with "Add assessment" to fill one now or later.
+// Patient panel: every saved assessment with its full details, editable right here.
+let vpAssessments = [];
+
+function asList(v) {
+    if (Array.isArray(v)) return v.filter(x => x !== null && x !== undefined && String(x).trim() !== '').map(String);
+    if (v === null || v === undefined || v === '') return [];
+    return String(v).split(/,\s*/).filter(Boolean);
+}
+
+function asRows(a) {
+    return (Array.isArray(a.rom) ? a.rom : []).filter(r => r && (r.active || r.passive || (r.pain && r.pain !== 'No')));
+}
+
 async function renderPatientAssessments(patientId) {
     const box = document.getElementById('vp-assessment-list');
     if (!box) return;
@@ -2523,27 +2535,168 @@ async function renderPatientAssessments(patientId) {
     let rows = [];
     try { rows = await API.listAssessments(patientId); } catch (e) { rows = []; }
     if (patientId !== currentViewPatientId) return;
+    vpAssessments = rows;
     if (!rows.length) {
         box.innerHTML = '<div style="font-size:12px;color:var(--color-text-secondary);padding:10px;text-align:center;">No assessment yet. Tap "Add assessment" to fill one manually or via audio.</div>';
         return;
     }
-    box.innerHTML = rows.slice().reverse().map(a => {
-        const draft = assessmentStatus(a) === 'draft';
-        const when = a.updated_at ? new Date(a.updated_at).toLocaleDateString() : '';
-        const how = a.entry_mode === 'voice' ? '🎙️ Audio' : '✏️ Manual';
-        const complaint = a.chief_complaint || a.complaint || (draft ? 'Not finished yet' : '--');
-        return `
-            <div class="vp-history-item vp-assessment-item">
+    box.innerHTML = rows.slice().reverse().map(a => vpAssessmentCard(a)).join('');
+}
+
+function vpAssessmentCard(a, open = false) {
+    const draft = assessmentStatus(a) === 'draft';
+    const when = a.updated_at ? new Date(a.updated_at).toLocaleDateString() : '';
+    const how = a.entry_mode === 'voice' ? '🎙️ Audio' : '✏️ Manual';
+    const complaint = a.chief_complaint || a.complaint || (draft ? 'Not finished yet' : '--');
+    const pain = a.pain_intensity ?? a.pain_score;
+    const field = (label, value) => `<div class="vp-as-row"><div class="vp-field-lbl">${label}</div><div class="vp-field-val">${value ? escapeHtml(value) : '--'}</div></div>`;
+    const rom = asRows(a);
+    const romHtml = rom.length
+        ? `<table class="vp-as-rom"><tr><th>Joint</th><th>Active</th><th>Passive</th><th>Pain</th></tr>${rom.map(r =>
+            `<tr><td>${escapeHtml(r.joint)}</td><td>${escapeHtml(r.active || '-')}</td><td>${escapeHtml(r.passive || '-')}</td><td>${escapeHtml(r.pain || '-')}</td></tr>`).join('')}</table>`
+        : '--';
+    return `
+        <div class="vp-as-card" id="vp-as-${a.session_number}">
+            <div class="vp-as-head" onclick="toggleVpAssessment(${a.session_number})">
                 <div class="vp-h-info">
                     <div>Session ${a.session_number} · ${escapeHtml(complaint).slice(0, 80)}</div>
                     <div>${how} · ${escapeHtml(when)}</div>
                 </div>
-                <div style="display:flex; align-items:center; gap:8px;">
-                    <span class="as-chip ${draft ? 'draft' : 'done'}">${draft ? 'Draft' : 'Done'}</span>
-                    <button class="a-btn" onclick="addAssessmentFor('${a.patient_id}', ${a.session_number})">${draft ? 'Continue' : 'Open'}</button>
+                <span class="as-chip ${draft ? 'draft' : 'done'}">${draft ? 'Draft' : 'Done'}</span>
+                <span class="vp-as-caret">${open ? '▴' : '▾'}</span>
+            </div>
+            <div class="vp-as-body" style="display:${open ? 'block' : 'none'};">
+                ${field('Chief complaint', a.chief_complaint || a.complaint)}
+                ${field('Onset', a.onset)}
+                ${field('Pain intensity', (pain !== undefined && pain !== null && pain !== '') ? pain + '/10' : '')}
+                ${field('Pain type', asList(a.pain_types).join(', '))}
+                ${field('Associated symptoms', asList(a.associated_symptoms ?? a.symptoms).join(', '))}
+                ${field('Posture', asList(a.posture_observation).join(', '))}
+                <div class="vp-as-row"><div class="vp-field-lbl">Range of motion</div><div class="vp-field-val">${romHtml}</div></div>
+                ${field('Special tests', a.special_tests)}
+                ${field('Functional limitations', asList(a.functional_limitations).join(', '))}
+                ${a.transcript ? `<div class="vp-as-row"><div class="vp-field-lbl">Voice notes</div><div class="vp-field-val vp-as-notes">${escapeHtml(a.transcript)}</div></div>` : ''}
+                <div class="vp-as-actions">
+                    <button class="a-btn" onclick="editVpAssessment(${a.session_number})">✏️ Edit here</button>
+                    <button class="a-btn" onclick="addAssessmentFor('${a.patient_id}', ${a.session_number})">Open full form / voice</button>
                 </div>
-            </div>`;
-    }).join('');
+            </div>
+        </div>`;
+}
+
+function toggleVpAssessment(sessionNumber) {
+    const card = document.getElementById('vp-as-' + sessionNumber);
+    if (!card) return;
+    const body = card.querySelector('.vp-as-body');
+    if (!body || card.classList.contains('editing')) return;
+    const open = body.style.display === 'none';
+    body.style.display = open ? 'block' : 'none';
+    card.querySelector('.vp-as-caret').textContent = open ? '▴' : '▾';
+}
+
+function editVpAssessment(sessionNumber) {
+    const a = vpAssessments.find(x => x.session_number === sessionNumber);
+    const card = document.getElementById('vp-as-' + sessionNumber);
+    if (!a || !card) return;
+    card.classList.add('editing');
+    const v = x => escapeHtml(x ?? '');
+    const pain = a.pain_intensity ?? a.pain_score ?? '';
+    const rom = asRows(a);
+    const romRow = r => `<tr class="vp-ed-rom-row">
+            <td><input class="reg-input vp-ed-joint" value="${v(r.joint)}" placeholder="Joint"></td>
+            <td><input class="reg-input vp-ed-active" value="${v(r.active)}" placeholder="°"></td>
+            <td><input class="reg-input vp-ed-passive" value="${v(r.passive)}" placeholder="°"></td>
+            <td><select class="reg-input vp-ed-pain">${['No', 'Mild', 'Mod', 'Severe'].map(o => `<option ${o === (r.pain || 'No') ? 'selected' : ''}>${o}</option>`).join('')}</select></td>
+            <td><button type="button" class="rom-delete-btn" onclick="this.closest('tr').remove()">×</button></td></tr>`;
+    const input = (id, label, value, ph = '') =>
+        `<label class="vp-ed-lbl">${label}<input id="${id}" class="reg-input" value="${v(value)}" placeholder="${ph}"></label>`;
+    card.querySelector('.vp-as-body').style.display = 'block';
+    card.querySelector('.vp-as-body').innerHTML = `
+        <div class="vp-as-edit">
+            ${input('vp-ed-complaint', 'Chief complaint *', a.chief_complaint || a.complaint)}
+            ${input('vp-ed-onset', 'Onset', a.onset, 'Sudden, Gradual, Post-trauma...')}
+            <label class="vp-ed-lbl">Pain intensity (0-10)<input id="vp-ed-pain" class="reg-input" type="number" min="0" max="10" value="${v(pain)}"></label>
+            ${input('vp-ed-pain-types', 'Pain type (comma separated)', asList(a.pain_types).join(', '), 'Sharp, Dull...')}
+            ${input('vp-ed-symptoms', 'Associated symptoms (comma separated)', asList(a.associated_symptoms ?? a.symptoms).join(', '))}
+            ${input('vp-ed-posture', 'Posture (comma separated)', asList(a.posture_observation).join(', '))}
+            <div class="vp-ed-lbl">Range of motion
+                <table class="vp-as-rom vp-ed-rom"><tbody id="vp-ed-rom-${sessionNumber}">${(rom.length ? rom : [{}]).map(romRow).join('')}</tbody></table>
+                <button type="button" class="a-btn" onclick="document.getElementById('vp-ed-rom-${sessionNumber}').insertAdjacentHTML('beforeend', vpRomRowHtml())">+ Add joint</button>
+            </div>
+            ${input('vp-ed-tests', 'Special tests', a.special_tests)}
+            ${input('vp-ed-functional', 'Functional limitations (comma separated)', asList(a.functional_limitations).join(', '))}
+            <label class="vp-ed-lbl">Voice / clinical notes<textarea id="vp-ed-notes" class="reg-input" rows="5">${v(a.transcript)}</textarea></label>
+            <label class="vp-ed-lbl">Status
+                <select id="vp-ed-status" class="reg-input">
+                    <option value="completed" ${assessmentStatus(a) === 'completed' ? 'selected' : ''}>Completed</option>
+                    <option value="draft" ${assessmentStatus(a) === 'draft' ? 'selected' : ''}>Draft (finish later)</option>
+                </select>
+            </label>
+            <div class="vp-as-actions">
+                <button class="btn btn-primary" id="vp-ed-save" onclick="saveVpAssessment(${sessionNumber})">Save changes</button>
+                <button class="a-btn" onclick="cancelVpAssessmentEdit(${sessionNumber})">Cancel</button>
+            </div>
+        </div>`;
+    window.vpRomRowHtml = () => romRow({});
+}
+
+function cancelVpAssessmentEdit(sessionNumber) {
+    const a = vpAssessments.find(x => x.session_number === sessionNumber);
+    const card = document.getElementById('vp-as-' + sessionNumber);
+    if (a && card) card.outerHTML = vpAssessmentCard(a, true);
+}
+
+async function saveVpAssessment(sessionNumber) {
+    const a = vpAssessments.find(x => x.session_number === sessionNumber);
+    if (!a) return;
+    const val = id => (document.getElementById(id)?.value || '').trim();
+    const status = val('vp-ed-status') === 'draft' ? 'draft' : 'completed';
+    if (status === 'completed' && !val('vp-ed-complaint')) {
+        showToast('Add the chief complaint, or set the status to Draft.', 'warning');
+        document.getElementById('vp-ed-complaint').focus();
+        return;
+    }
+    const painRaw = val('vp-ed-pain');
+    const pain = painRaw === '' ? '' : Math.min(10, Math.max(0, parseInt(painRaw, 10) || 0));
+    const split = id => val(id).split(/,\s*/).map(x => x.trim()).filter(Boolean);
+    const rom = Array.from(document.querySelectorAll(`#vp-ed-rom-${sessionNumber} tr`)).map(tr => ({
+        joint: tr.querySelector('.vp-ed-joint').value.trim(),
+        active: tr.querySelector('.vp-ed-active').value.trim(),
+        passive: tr.querySelector('.vp-ed-passive').value.trim(),
+        pain: tr.querySelector('.vp-ed-pain').value,
+    })).filter(r => r.joint && (r.active || r.passive || r.pain !== 'No'));
+
+    // Keep everything already saved (extra fields from the full form), change only what was edited here
+    const data = { ...a };
+    ['id', 'created_at', 'updated_at', 'updated_by', 'created_by', 'extra'].forEach(k => delete data[k]);
+    Object.assign(data, {
+        chief_complaint: val('vp-ed-complaint'), complaint: val('vp-ed-complaint'),
+        onset: val('vp-ed-onset'),
+        pain_intensity: pain, pain_score: pain === '' ? 0 : pain,
+        pain_types: split('vp-ed-pain-types'),
+        associated_symptoms: split('vp-ed-symptoms'),
+        posture_observation: split('vp-ed-posture'),
+        rom,
+        special_tests: val('vp-ed-tests'),
+        functional_limitations: split('vp-ed-functional'),
+        transcript: document.getElementById('vp-ed-notes').value.trim(),
+        status,
+        entry_mode: a.entry_mode === 'voice' ? 'voice' : 'manual',
+    });
+    const btn = document.getElementById('vp-ed-save');
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+    try {
+        const saved = await API.createAssessment(data);
+        const i = vpAssessments.findIndex(x => x.session_number === sessionNumber);
+        vpAssessments[i] = saved;
+        document.getElementById('vp-as-' + sessionNumber).outerHTML = vpAssessmentCard(saved, true);
+        showToast(`Session ${sessionNumber} assessment updated ✅`, 'success');
+        // If the Assessment screen shows this patient and session, show the new values there too
+        if (document.getElementById('assessment-patient-id')?.value === a.patient_id) loadAssessmentForSession();
+    } catch (err) {
+        showToast('Could not save: ' + (err.message || err), 'error');
+        if (btn) { btn.disabled = false; btn.textContent = 'Save changes'; }
+    }
 }
 
 function closeViewPanel(e) {
