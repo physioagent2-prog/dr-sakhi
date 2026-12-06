@@ -282,6 +282,28 @@ def _invoke_converse(model: str, region: str, kind: str, system: str, user: str,
         return parsed, usage, stop
 
 
+def _groq_wait(exc, detail: str):
+    """Seconds Groq asks us to wait, from the retry-after header or the message ("try again in 10.26s")."""
+    import re
+
+    hdr = exc.headers.get("retry-after") if getattr(exc, "headers", None) else None
+    try:
+        if hdr:
+            return float(hdr)
+    except ValueError:
+        pass
+    m = re.search(r"try again in (?:(\d+)m)?([\d.]+)s", detail)
+    return (int(m.group(1) or 0) * 60 + float(m.group(2))) if m else None
+
+
+def _groq_raise(code: int, detail: str):
+    if code in (429, 413):
+        raise RuntimeError(f"rate limited by Groq ({code}): {detail}")
+    if code in (401, 403):
+        raise RuntimeError(f"access denied by Groq: {detail}")
+    raise RuntimeError(f"Groq error {code}: {detail}")
+
+
 def _invoke_groq(model: str, region: str, kind: str, system: str, user: str, schema: Type[BaseModel],
                  max_tokens: int):
     """Groq's free plan (OpenAI-compatible), already used here for voice notes. Last resort when Bedrock refuses
@@ -305,16 +327,19 @@ def _invoke_groq(model: str, region: str, kind: str, system: str, user: str, sch
                                  data=json.dumps(body).encode(), headers={
                                      "Authorization": f"Bearer {s.GROQ_API_KEY}", "Content-Type": "application/json",
                                      "User-Agent": "drsakhi-api"})
-    try:
-        with urllib.request.urlopen(req, timeout=170) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", "replace")[:400]
-        if exc.code == 429 or exc.code == 413:
-            raise RuntimeError(f"rate limited by Groq ({exc.code}): {detail}") from None
-        if exc.code in (401, 403):
-            raise RuntimeError(f"access denied by Groq: {detail}") from None
-        raise RuntimeError(f"Groq error {exc.code}: {detail}") from None
+    for attempt in (0, 1):
+        try:
+            with urllib.request.urlopen(req, timeout=170) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", "replace")[:400]
+            wait = _groq_wait(exc, detail)
+            if exc.code == 429 and attempt == 0 and wait is not None and wait <= 30:
+                logger.info("groq per-minute limit, waiting %.1fs then retrying once", wait)
+                time.sleep(wait + 0.5)  # the free plan frees tokens within the minute
+                continue
+            _groq_raise(exc.code, detail)
     u = data.get("usage") or {}
     usage = _Usage(int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0)))
     choice = (data.get("choices") or [{}])[0]

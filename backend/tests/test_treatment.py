@@ -416,13 +416,20 @@ def test_groq_free_fallback_when_bedrock_refuses_everything(setup, monkeypatch):
 
     def fake_urlopen(req, timeout=0):
         sent.append(_json.loads(req.data))
+        if len(sent) == 1:  # free plan's per-minute limit: wait as told, retry once
+            import urllib.error
+            raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {}, io.BytesIO(
+                b'{"error":{"message":"Rate limit reached ... Please try again in 10.2675s."}}'))
         out = {"choices": [{"finish_reason": "stop", "message": {"content": _json.dumps(
             {"reply": "Groq answer", "proposal_summary": "", "changes": []})}}],
             "usage": {"prompt_tokens": 900, "completion_tokens": 120}}
         return Resp(_json.dumps(out).encode())
 
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    slept = []
+    monkeypatch.setattr(llm.time, "sleep", lambda t: slept.append(t))
     parsed, usage = llm.call("chat", "c9", "sys", "hello", ChatAI, 14000)
     assert parsed.reply == "Groq answer" and usage["model"] == "groq:openai/gpt-oss-120b" and usage["usd"] == 0
     assert sent[0]["max_completion_tokens"] < 8000 and sent[0]["reasoning_effort"] == "low"
+    assert len(sent) == 2 and 10 < slept[0] < 12
     get_settings.cache_clear()
