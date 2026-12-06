@@ -258,10 +258,10 @@ class AuthViewModel(
     }
 
     /** Called when the browser returns to the app (movebetter://auth?token=… or ?error=…). */
-    fun finishGoogleSignIn(token: String?, error: String?) {
+    fun finishGoogleSignIn(token: String?, error: String?, refreshToken: String? = null) {
         update { it.copy(busy = true, error = null, notice = null) }
         viewModelScope.launch {
-            when (val res = repository.finishGoogleSignIn(token, error)) {
+            when (val res = repository.finishGoogleSignIn(token, error, refreshToken)) {
                 is AuthResult.Success -> signedIn(res.user)
                 is AuthResult.VerificationRequired -> update { it.copy(busy = false, notice = res.message) }
                 is AuthResult.Failure -> update {
@@ -277,8 +277,8 @@ class AuthViewModel(
 
     fun logout() {
         pollJob?.cancel()
-        repository.logout()
         _state.value = AuthUiState(loading = false, authenticated = false)
+        viewModelScope.launch { repository.logout() }
     }
 
     /** Typing clears old messages. The green "verified" email stays until the email is changed. */

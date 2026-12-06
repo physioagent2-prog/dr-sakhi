@@ -58,6 +58,9 @@ class User(BaseModel):
     clinic_name: str = ""
     role: str
     created_at: str
+    # The clinic this sign-in works in and the user's role there (owner, admin, doctor, staff)
+    clinic_id: str = ""
+    clinic_role: str = ""
 
 
 class TokenResponse(BaseModel):
@@ -65,6 +68,35 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     expires_in: int
     user: User
+    session_id: str = ""
+    # Only for the Android app (header X-Client: android). Browsers get it as an HttpOnly cookie instead.
+    refresh_token: Optional[str] = None
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: Optional[str] = Field(default=None, description="Android only; browsers send the cookie")
+
+
+class PasswordCheck(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+
+
+class LogoutAllRequest(BaseModel):
+    keep_current: bool = False
+
+
+class SessionInfo(BaseModel):
+    id: str
+    device: str
+    client: str
+    ip: str = ""
+    created_at: str
+    last_active_at: str
+    current: bool
+
+
+class Me(User):
+    pending_invites: List[dict] = []
 
 
 class VerificationPending(BaseModel):
@@ -149,6 +181,7 @@ class PatientUpdate(BaseModel):
     occupation: Optional[str] = Field(default=None, max_length=120)
     medical_history: Optional[str] = Field(default=None, max_length=5000)
     extra: Optional[dict] = None
+    version: Optional[int] = Field(default=None, description="The version you loaded; 409 stale_version if it changed")
 
 
 class Patient(PatientIn):
@@ -157,6 +190,8 @@ class Patient(PatientIn):
     created_by: str
     created_at: str
     updated_at: str
+    updated_by: str = ""
+    version: int = 0
 
 
 # ---------- appointments ----------
@@ -188,6 +223,7 @@ class AppointmentUpdate(BaseModel):
     status: Optional[AppointmentStatus] = None
     notes: Optional[str] = Field(default=None, max_length=2000)
     extra: Optional[dict] = None
+    version: Optional[int] = None
 
 
 class AppointmentRestore(BaseModel):
@@ -218,6 +254,7 @@ class Appointment(BaseModel):
     # Unix time when a cancelled appointment is deleted for good (7 days after cancelling)
     expires_at: Optional[int] = None
     extra: Optional[dict] = None
+    version: int = 0
 
 
 class PatientProfile(BaseModel):
@@ -229,6 +266,7 @@ class PatientProfile(BaseModel):
 
 class AssessmentIn(BaseModel):
     session_number: int = Field(default=1, ge=1, le=999)
+    version: Optional[int] = Field(default=None, description="The version you loaded; 409 stale_version if it changed")
     chief_complaint: str = Field(default="", max_length=2000)
     pain_score: int = Field(default=0, ge=0, le=10)
     onset: str = Field(default="", max_length=500)
@@ -248,6 +286,7 @@ class AssessmentIn(BaseModel):
 
 class SessionPlanIn(BaseModel):
     session_number: int = Field(default=1, ge=1, le=999)
+    version: Optional[int] = Field(default=None, description="The version you loaded; 409 stale_version if it changed")
     short_term_goals: str = Field(default="", max_length=2000)
     long_term_goals: str = Field(default="", max_length=2000)
     frequency: str = Field(default="", max_length=120)
@@ -260,6 +299,7 @@ class SessionPlanIn(BaseModel):
 
 class TreatmentPlanIn(BaseModel):
     session_number: int = Field(default=1, ge=1, le=999)
+    version: Optional[int] = Field(default=None, description="The version you loaded; 409 stale_version if it changed")
     appointment_id: Optional[str] = None
     content: str = Field(default="", max_length=20000)
     exercises: List[dict] = []
@@ -274,30 +314,7 @@ class ClinicalRecord(BaseModel):
     session_number: int
     created_at: str
     updated_at: str
-
-
-# ---------- clinic profile ----------
-
-class ClinicProfileIn(BaseModel):
-    clinic_name: str = Field(default="", max_length=200)
-    qualification: str = Field(default="", max_length=200)
-    reg_number: str = Field(default="", max_length=100)
-    address: str = Field(default="", max_length=500)
-    working_days: List[str] = []
-    morning_timing: str = Field(default="", max_length=60)
-    evening_timing: str = Field(default="", max_length=60)
-    session_duration_mins: int = Field(default=0, ge=0, le=600)
-    home_visit_available: bool = False
-    machines: List[str] = []
-    instruments: List[str] = []
-    consumables_medicines: List[str] = []
-    specializations: List[str] = []
-
-
-class ClinicProfile(ClinicProfileIn):
-    model_config = ConfigDict(extra="ignore")
-    uid: str
-    updated_at: str
+    version: int = 0
 
 
 # ---------- dashboard ----------

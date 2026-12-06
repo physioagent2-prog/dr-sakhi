@@ -279,12 +279,19 @@ function toSessionUser(u) {
     return {
         sub: u.id, id: u.id, uid: u.id, email: u.email || '', full_name: u.full_name || 'Doctor',
         clinic_name: u.clinic_name || clinicNameFor(u.email || ''), phone_number: u.phone || '',
-        role: u.role || 'Admin', email_verified: true
+        role: u.role || 'Admin', email_verified: true,
+        clinic_id: u.clinic_id || '', clinic_role: u.clinic_role || ''
     };
 }
 
-function storeSession(token, user) {
-    localStorage.setItem(AUTH_TOKEN_KEY, token);
+/** Keeps the signed-in user. The access token stays in memory (DrSakhiSession); only the non-secret
+ *  profile goes to localStorage, and a different user than last time wipes the previous user's data first. */
+function storeSession(tokenResponse, user) {
+    var previous = null;
+    try { previous = JSON.parse(localStorage.getItem(AUTH_USER_KEY) || 'null'); } catch (e) {}
+    if (previous && previous.id && previous.id !== user.id && window.wipeLocalData) window.wipeLocalData();
+    try { localStorage.removeItem(AUTH_TOKEN_KEY); } catch (e) {}   // tokens from older versions
+    if (tokenResponse && window.DrSakhiSession) window.DrSakhiSession.set(tokenResponse);
     localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
     window.currentUser = user;
 }
@@ -297,15 +304,15 @@ function showApp(user) {
     var authPage = $('auth-page');
     if (authPage) authPage.style.display = 'none';
     if (typeof setupAuthenticatedUI === 'function') setupAuthenticatedUI();
+    // First sign-in: opens clinic onboarding when the doctor has no completed clinic profile yet
+    if (window.ClinicProfile) window.ClinicProfile.onSignedIn(user);
 }
 
 /** Sign in with the v1 backend and open the app. */
 async function finalizeLogin(tokenResponse) {
     var user = toSessionUser(tokenResponse.user);
-    storeSession(tokenResponse.access_token, user);
-    if (window.AndroidBridge && typeof window.AndroidBridge.onLogin === 'function') {
-        try { window.AndroidBridge.onLogin(tokenResponse.access_token, JSON.stringify(user)); } catch (e) {}
-    }
+    storeSession(tokenResponse, user);
+    if (window.DrSakhiSession) window.DrSakhiSession.announce('login', user.id);
     showApp(user);
 }
 
@@ -318,51 +325,85 @@ function showAuthPage() {
 }
 
 function clearSession() {
-    localStorage.removeItem(AUTH_TOKEN_KEY);
-    localStorage.removeItem(AUTH_USER_KEY);
+    if (window.DrSakhiSession) window.DrSakhiSession.clear();
+    if (window.wipeLocalData) window.wipeLocalData();
+    else { localStorage.removeItem(AUTH_TOKEN_KEY); localStorage.removeItem(AUTH_USER_KEY); }
     window.currentUser = null;
 }
 
+var LOGOUT_REASON_KEY = 'drsakhi_logout_reason';
+var SERVER_ENDED = { signed_out: 1, session_expired: 1, session_revoked: 1, access_revoked: 1, account_disabled: 1 };
+
+/** Sign out: ends the session on the server, wipes this device's copy of the clinic's data and reloads,
+ *  so nothing from this account stays in memory for the next person who signs in. */
 var loggingOut = false;
 async function doLogout(reason) {
     if (loggingOut) return;
     loggingOut = true;
+    var userId = window.currentUser && window.currentUser.id;
+    if (!SERVER_ENDED[reason] && typeof API !== 'undefined' && API.endSession) await API.endSession();
     clearSession();
+    if (window.DrSakhiSession) window.DrSakhiSession.announce('logout', userId);
+    if (window.ClinicProfile) window.ClinicProfile.onSignedOut();
     if (window.AndroidBridge && typeof window.AndroidBridge.logout === 'function') {
         try { window.AndroidBridge.logout(); } catch (e) {}
+        loggingOut = false;
+        return;
     }
-    showAuthPage();
-    if (reason === 'session_expired') setAlert('login-alert', 'warn', M.CODES.session_expired);
-    loggingOut = false;
+    try { if (reason) sessionStorage.setItem(LOGOUT_REASON_KEY, reason); } catch (e) {}
+    window.location.reload();
+}
+
+function showLogoutReason() {
+    var reason = null;
+    try { reason = sessionStorage.getItem(LOGOUT_REASON_KEY); sessionStorage.removeItem(LOGOUT_REASON_KEY); } catch (e) {}
+    if (reason && M.CODES[reason]) setAlert('login-alert', 'warn', M.CODES[reason]);
 }
 
 
 /* ---------- Session ---------- */
 
-/** On page load: links from emails win; otherwise a saved, still valid token goes straight into the app. */
+var reconnectTimer = null;
+
+/** On page load or app restart: links from emails win; otherwise the HttpOnly refresh cookie restores the
+ *  session without asking for the password (like WhatsApp or Instagram). */
 async function checkSession() {
     var redirect = readAuthRedirect();
-    var token = localStorage.getItem(AUTH_TOKEN_KEY);
     if (redirect && redirect.forceAuth) { showAuthPage(); redirect.after(); return; }
-    if (!token) {
-        showAuthPage();
-        if (redirect) redirect.after(); else resumePendingVerification();
-        return;
-    }
+    try { localStorage.removeItem(AUTH_TOKEN_KEY); } catch (e) {}   // never keep tokens in storage
     try {
-        var me = await API.me();
-        var user = toSessionUser(me);
-        storeSession(token, user);
-        if (window.AndroidBridge && typeof window.AndroidBridge.onLogin === 'function') {
-            try { window.AndroidBridge.onLogin(token, JSON.stringify(user)); } catch (e) {}
-        }
+        var res = await window.DrSakhiSession.refresh();
+        var user = toSessionUser(res.user);
+        storeSession(res, user);
+        clearTimeout(reconnectTimer);
         showApp(user);
     } catch (e) {
+        if (e && e.code === 'network') {
+            // Offline or the server is unreachable: keep the sign-in and try again shortly.
+            showAuthPage();
+            setAlert('login-alert', 'info', 'Can\u2019t reach the clinic server. Reconnecting\u2026');
+            clearTimeout(reconnectTimer);
+            reconnectTimer = setTimeout(checkSession, 5000);
+            return;
+        }
         clearSession();
         showAuthPage();
-        if (e && e.status === 401) setAlert('login-alert', 'warn', M.CODES.session_expired);
-        if (redirect) redirect.after();
+        // A session that ended (expired, signed out elsewhere, access removed) says why; a first visit says nothing.
+        if (e && e.code && e.code !== 'signed_out' && M.CODES[e.code]) setAlert('login-alert', 'warn', M.CODES[e.code]);
+        else showLogoutReason();
+        if (redirect) redirect.after(); else resumePendingVerification();
     }
+}
+
+// Another tab signed out, or signed in as someone else: reload so this tab can't keep showing that data.
+function listenToOtherTabs() {
+    if (!window.DrSakhiSession || !window.DrSakhiSession._channel) return;
+    window.DrSakhiSession._channel.onmessage = function(ev) {
+        var msg = ev.data || {};
+        var me = window.currentUser && window.currentUser.id;
+        if (!me) return;
+        if (msg.type === 'logout' || (msg.type === 'login' && msg.userId && msg.userId !== me)) window.location.reload();
+    };
 }
 
 /* ---------- Login ---------- */
@@ -892,7 +933,7 @@ function readAuthRedirect() {
     if (!h.toString() && !q.toString()) return null;
     // Remove codes and tokens from the address bar and history right away.
     history.replaceState(null, '', window.location.pathname);
-    if (h.get('sso_token')) localStorage.setItem(AUTH_TOKEN_KEY, h.get('sso_token'));
+    // Google sign-in (#sso=1) leaves the session in the HttpOnly cookie; checkSession picks it up.
     var mode = q.get('mode');
     var forceAuth = mode === 'reset' || mode === 'verified' || mode === 'verify_failed';
     var after = function() {
@@ -951,6 +992,7 @@ function initAuth() {
         }
     });
 
+    listenToOtherTabs();
     initLoginForm();
     initGoogleSignIn();
     initSignupForm();

@@ -1,4 +1,22 @@
-"""All DynamoDB reads and writes live here, so routes never build keys themselves."""
+"""All DynamoDB reads and writes live here, so routes never build keys themselves.
+
+Two kinds of data share the one table:
+
+* Identity data, read with the Lambda's own role: ``USER#<email>``, ``MEMBER#<user_id>`` (which clinic a user
+  belongs to and their role there), ``INVITE#<email>``, ``SESSION#<id>`` and ``RATE#`` counters.
+* Clinic data, read only through ``ClinicRepo`` and ``tenancy.clinic_table``: every partition key starts with
+  ``CLINIC#<clinic_id>``. The clinic id always comes from the signed-in session, never from the request.
+
+Clinic data keys::
+
+    CLINIC#<c>                    PROFILE                        clinic profile
+    CLINIC#<c>#PATIENT#<p>        PROFILE                        patient       GSI1 CLINIC#<c>#PATIENT / name#id
+    CLINIC#<c>#PATIENT#<p>        ASSESSMENT#0001, VOICENOTE#..  clinical records of the patient
+    CLINIC#<c>#APPT#<a>           APPT                           appointment   GSI1 CLINIC#<c>#APPT / date#time#id
+                                                                               GSI2 CLINIC#<c>#PATIENT#<p> / APPT#...
+    CLINIC#<c>#SLOT#<date>#<time> SLOT                           holds a booked time (no double booking)
+    CLINIC#<c>#AUDIT#<yyyy-mm>    <time>#<id>                    audit log
+"""
 
 import json
 import time
@@ -10,6 +28,7 @@ from typing import Any, Dict, List, Optional
 from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
 
+from . import tenancy
 from .db import get_table
 
 KEY_FIELDS = {"PK", "SK", "GSI1PK", "GSI1SK", "GSI2PK", "GSI2SK", "type"}
@@ -19,6 +38,12 @@ TRASH_RETENTION_DAYS = 7
 CANCELLED_RETENTION_SECONDS = TRASH_RETENTION_DAYS * 24 * 60 * 60
 CLINICAL_KINDS = {"assessment": "ASSESSMENT", "session_plan": "SESSIONPLAN", "treatment_plan": "TREATMENTPLAN"}
 
+# Clinic roles, from most to least access
+ROLES = ("owner", "admin", "doctor", "staff")
+CLINIC_EDIT_ROLES = {"owner", "admin"}
+STAFF_ADMIN_ROLES = {"owner", "admin"}
+CLINICAL_ROLES = {"owner", "admin", "doctor"}
+
 
 class Conflict(Exception):
     """Raised when a record already exists (e.g. duplicate email)."""
@@ -26,6 +51,14 @@ class Conflict(Exception):
 
 class SlotTaken(Conflict):
     """Raised when another active appointment already holds the date and time."""
+
+
+class StaleVersion(Conflict):
+    """Raised when someone else saved the record after it was loaded (optimistic locking)."""
+
+    def __init__(self, current: Optional[dict] = None):
+        super().__init__("stale")
+        self.current = current
 
 
 # ---------- helpers ----------
@@ -70,19 +103,34 @@ def _query_all(**kwargs) -> List[dict]:
         kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
 
 
-def _put(item: dict, condition=None) -> None:
+def _conditional_failed(exc: ClientError) -> bool:
+    return exc.response["Error"]["Code"] == "ConditionalCheckFailedException"
+
+
+def _put(item: dict, condition=None, table=None) -> None:
     kwargs = {"Item": _to_dynamo(item)}
     if condition is not None:
         kwargs["ConditionExpression"] = condition
     try:
-        get_table().put_item(**kwargs)
+        (table or get_table()).put_item(**kwargs)
     except ClientError as exc:
-        if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+        if _conditional_failed(exc):
             raise Conflict() from exc
         raise
 
 
-# ---------- users ----------
+def _now() -> int:
+    return int(time.time())
+
+
+def _is_expired(a: dict) -> bool:
+    # DynamoDB TTL deletes expired items within ~48h in AWS; DynamoDB Local never does, so filter here too.
+    return a.get("expires_at") is not None and a["expires_at"] <= _now()
+
+
+# =====================================================================================
+# Identity data (Lambda role): users, memberships, invites, rate limits
+# =====================================================================================
 
 def get_user_by_email(email: str) -> Optional[dict]:
     resp = get_table().get_item(Key={"PK": f"USER#{email.lower()}", "SK": "PROFILE"})
@@ -116,307 +164,126 @@ def update_user(email: str, changes: Dict[str, Any]) -> dict:
     return user
 
 
-# ---------- patients ----------
+# ---------- clinic membership ----------
+#   MEMBER#<user_id> / CLINIC#<clinic_id>   GSI1 CLINIC#<clinic_id>#STAFF / <user_id>
+# A doctor's own clinic uses their user id as the clinic id, so repeated logins or two devices
+# signing in at once always write the same records and can never make a duplicate clinic.
 
-def _patient_item(p: dict) -> dict:
+def _member_item(user: dict, clinic_id: str, role: str, status: str = "active", **extra) -> dict:
     return {
-        "PK": f"PATIENT#{p['id']}",
-        "SK": "PROFILE",
-        "GSI1PK": "PATIENT",
-        "GSI1SK": f"{p['full_name'].lower()}#{p['id']}",
-        "type": "patient",
-        **p,
+        "PK": f"MEMBER#{user['id']}", "SK": f"CLINIC#{clinic_id}",
+        "GSI1PK": f"CLINIC#{clinic_id}#STAFF", "GSI1SK": user["id"],
+        "type": "clinic_member", "clinic_id": clinic_id, "user_id": user["id"], "email": user["email"],
+        "full_name": user.get("full_name", ""), "role": role, "status": status,
+        "created_at": extra.pop("created_at", None) or now_iso(), "updated_at": now_iso(), **extra,
     }
 
 
-def create_patient(data: dict, created_by: str) -> dict:
-    patient = {**data, "id": new_id(), "created_by": created_by, "created_at": now_iso(), "updated_at": now_iso()}
-    _put(_patient_item(patient))
-    return patient
-
-
-def list_patients(include_trashed: bool = False) -> List[dict]:
-    items = _query_all(IndexName="GSI1", KeyConditionExpression=Key("GSI1PK").eq("PATIENT"))
-    patients = [_clean(i) for i in items]
-    return [p for p in patients if not _is_expired(p) and (include_trashed or not p.get("expires_at"))]
-
-
-def get_patient(patient_id: str) -> Optional[dict]:
-    resp = get_table().get_item(Key={"PK": f"PATIENT#{patient_id}", "SK": "PROFILE"})
-    patient = _clean(resp.get("Item"))
-    return None if patient is None or _is_expired(patient) else patient
-
-
-def _patient_has_other_records(patient_id: str, except_appt_id: str) -> bool:
-    """True if the patient has anything besides this appointment: another live appointment,
-    an assessment, plan or voice note. Such a patient is never put in the trash."""
-    for appt in list_patient_appointments(patient_id, include_cancelled=True):
-        if appt["id"] != except_appt_id and appt["status"] != "Cancelled":
-            return True
-    resp = get_table().query(
-        KeyConditionExpression=Key("PK").eq(f"PATIENT#{patient_id}"), ProjectionExpression="SK", Limit=5
-    )
-    return any(i["SK"] != "PROFILE" for i in resp.get("Items", []))
-
-
-def _set_patient_expiry(patient_id: str, expires_at: Optional[int]) -> None:
-    """Puts a patient in the trash (expires_at = when DynamoDB deletes it) or takes it out (None)."""
-    key = {"PK": f"PATIENT#{patient_id}", "SK": "PROFILE"}
-    try:
-        if expires_at is None:
-            get_table().update_item(
-                Key=key, UpdateExpression="REMOVE expires_at, trashed_at", ConditionExpression="attribute_exists(PK)"
-            )
-        else:
-            get_table().update_item(
-                Key=key,
-                UpdateExpression="SET expires_at = :e, trashed_at = :t",
-                ConditionExpression="attribute_exists(PK)",
-                ExpressionAttributeValues={":e": expires_at, ":t": now_iso()},
-            )
-    except ClientError as exc:
-        if exc.response["Error"]["Code"] != "ConditionalCheckFailedException":
-            raise
-
-
-def keep_patient(patient_id: str) -> None:
-    """Called whenever a patient gets new data, so a patient in the trash is taken back out."""
-    resp = get_table().get_item(Key={"PK": f"PATIENT#{patient_id}", "SK": "PROFILE"}, ProjectionExpression="expires_at")
-    if resp.get("Item", {}).get("expires_at") is not None:
-        _set_patient_expiry(patient_id, None)
-
-
-def update_patient(patient_id: str, changes: dict) -> Optional[dict]:
-    patient = get_patient(patient_id)
-    if patient is None:
-        return None
-    name_changed = "full_name" in changes and changes["full_name"] != patient["full_name"]
-    patient.update(changes)
-    patient["updated_at"] = now_iso()
-    patient.pop("expires_at", None)
-    patient.pop("trashed_at", None)
-    _put(_patient_item(patient))
-    if name_changed:  # keep the copy of the name on appointments in sync
-        for appt in list_patient_appointments(patient_id, include_cancelled=True):
-            appt["patient_name"] = patient["full_name"]
-            _put(_appointment_item(appt))
-    return patient
-
-
-# ---------- appointments ----------
-
-def _appointment_item(a: dict) -> dict:
-    item = {
-        "PK": f"APPT#{a['id']}",
-        "SK": "APPT",
-        "GSI1PK": "APPT",
-        "GSI1SK": f"{a['date']}#{a['time']}#{a['id']}",
-        "GSI2PK": f"PATIENT#{a['patient_id']}",
-        "GSI2SK": f"APPT#{a['date']}#{a['time']}#{a['id']}",
-        "type": "appointment",
-        **a,
-    }
-    if item.get("expires_at") is None:
-        item.pop("expires_at", None)
-    return item
-
-
-def _is_expired(a: dict) -> bool:
-    # DynamoDB TTL deletes expired items within ~48h in AWS; DynamoDB Local never does, so filter here too.
-    return a.get("expires_at") is not None and a["expires_at"] <= int(time.time())
-
-
-def _slot_key(date: str, time_: str) -> dict:
-    return {"PK": f"SLOT#{date}#{time_}", "SK": "SLOT"}
-
-
-def _is_active(a: dict) -> bool:
-    return a["status"] != "Cancelled"
-
-
-def _holds_slot(a: dict) -> bool:
-    """Only scheduled, not cancelled appointments own a time slot. Unscheduled requests have no date/time."""
-    return _is_active(a) and bool(a.get("date")) and bool(a.get("time"))
-
-
-def _transact(ops: List[dict]) -> None:
-    """Write several items all-or-nothing. A failed slot condition means the time is taken."""
-    try:
-        get_table().meta.client.transact_write_items(TransactItems=ops)
-    except ClientError as exc:
-        reasons = exc.response.get("CancellationReasons", [])
-        if exc.response["Error"]["Code"] == "TransactionCanceledException" and any(
-            r.get("Code") == "ConditionalCheckFailed" for r in reasons
-        ):
-            raise SlotTaken() from exc
-        raise
-
-
-def _put_op(item: dict, condition: Optional[str] = None, values: Optional[dict] = None) -> dict:
-    op = {"TableName": get_table().name, "Item": _to_dynamo(item)}
-    if condition:
-        op["ConditionExpression"] = condition
-    if values:
-        op["ExpressionAttributeValues"] = values
-    return {"Put": op}
-
-
-def _claim_slot_op(a: dict) -> dict:
-    # Each active appointment owns a SLOT item; the condition makes double booking impossible,
-    # even when two people book the same time at the same moment.
-    return _put_op(
-        {**_slot_key(a["date"], a["time"]), "type": "slot", "appt_id": a["id"]},
-        "attribute_not_exists(PK) OR appt_id = :me",
-        {":me": a["id"]},
-    )
-
-
-def _release_slot_op(a: dict) -> dict:
-    return {
-        "Delete": {
-            "TableName": get_table().name,
-            "Key": _slot_key(a["date"], a["time"]),
-            "ConditionExpression": "attribute_not_exists(PK) OR appt_id = :me",
-            "ExpressionAttributeValues": {":me": a["id"]},
-        }
-    }
-
-
-def create_appointment(data: dict, patient_name: str) -> dict:
-    appt = {**data, "id": new_id(), "patient_name": patient_name, "created_at": now_iso(), "updated_at": now_iso()}
-    ops = [_put_op(_appointment_item(appt), "attribute_not_exists(PK)")]
-    if _holds_slot(appt):
-        ops.insert(0, _claim_slot_op(appt))
-    _transact(ops)
-    keep_patient(appt["patient_id"])
-    return appt
-
-
-def get_appointment(appt_id: str) -> Optional[dict]:
-    resp = get_table().get_item(Key={"PK": f"APPT#{appt_id}", "SK": "APPT"})
-    appt = _clean(resp.get("Item"))
-    return None if appt is None or _is_expired(appt) else appt
-
-
-def list_appointments(include_cancelled: bool = False, date_from: str = "", date_to: str = "") -> List[dict]:
-    cond = Key("GSI1PK").eq("APPT")
-    if date_from and date_to:
-        cond = cond & Key("GSI1SK").between(date_from, date_to + "#~")
-    items = [_clean(i) for i in _query_all(IndexName="GSI1", KeyConditionExpression=cond)]
-    return [a for a in items if not _is_expired(a) and (include_cancelled or a["status"] != "Cancelled")]
-
-
-def list_cancelled_appointments() -> List[dict]:
-    items = [a for a in list_appointments(include_cancelled=True) if a["status"] == "Cancelled"]
-    return sorted(items, key=lambda a: a.get("updated_at", ""), reverse=True)
-
-
-def list_patient_appointments(patient_id: str, include_cancelled: bool = False) -> List[dict]:
-    items = _query_all(
-        IndexName="GSI2",
-        KeyConditionExpression=Key("GSI2PK").eq(f"PATIENT#{patient_id}") & Key("GSI2SK").begins_with("APPT#"),
-        ScanIndexForward=False,
-    )
-    appts = [_clean(i) for i in items]
-    return [a for a in appts if not _is_expired(a) and (include_cancelled or a["status"] != "Cancelled")]
-
-
-def find_slot_conflict(date: str, time_: str, exclude_id: str = "") -> Optional[dict]:
-    items = _query_all(
-        IndexName="GSI1",
-        KeyConditionExpression=Key("GSI1PK").eq("APPT") & Key("GSI1SK").begins_with(f"{date}#{time_}#"),
-    )
-    for item in items:
-        appt = _clean(item)
-        if appt["id"] != exclude_id and appt["status"] != "Cancelled" and not _is_expired(appt):
-            return appt
-    return None
-
-
-def update_appointment(appt_id: str, changes: dict) -> Optional[dict]:
-    old = get_appointment(appt_id)
-    if old is None:
-        return None
-    appt = {**old, **changes}
-    if appt["status"] == "Cancelled":
-        appt.setdefault("cancelled_at", now_iso())
-        appt["expires_at"] = int(time.time()) + CANCELLED_RETENTION_SECONDS
-    else:
-        appt.pop("expires_at", None)
-        appt.pop("cancelled_at", None)
-    appt["updated_at"] = now_iso()
-
-    moved = (old["date"], old["time"]) != (appt["date"], appt["time"])
-    ops = []
-    if _holds_slot(old) and (not _holds_slot(appt) or moved):
-        ops.append(_release_slot_op(old))
-    if _holds_slot(appt) and (not _holds_slot(old) or moved):
-        ops.append(_claim_slot_op(appt))
-    ops.append(_put_op(_appointment_item(appt), "attribute_exists(PK)"))
-    _transact(ops)
-
-    # A patient with nothing but this appointment goes to the trash with it, and comes back on restore.
-    was_cancelled, is_cancelled = old["status"] == "Cancelled", appt["status"] == "Cancelled"
-    if is_cancelled and not was_cancelled and not _patient_has_other_records(appt["patient_id"], appt_id):
-        _set_patient_expiry(appt["patient_id"], appt["expires_at"])
-    elif was_cancelled and not is_cancelled:
-        keep_patient(appt["patient_id"])
-    return appt
-
-
-# ---------- clinical records (assessment, session plan, treatment plan) ----------
-
-def save_clinical(kind: str, patient_id: str, session_number: int, data: dict, user_id: str) -> dict:
-    prefix = CLINICAL_KINDS[kind]
-    sk = f"{prefix}#{session_number:04d}"
-    existing = get_table().get_item(Key={"PK": f"PATIENT#{patient_id}", "SK": sk}).get("Item")
-    record = {
-        **data,
-        "id": existing["id"] if existing else new_id(),
-        "patient_id": patient_id,
-        "session_number": session_number,
-        "created_at": existing["created_at"] if existing else now_iso(),
-        "updated_at": now_iso(),
-        "updated_by": user_id,
-    }
-    _put({"PK": f"PATIENT#{patient_id}", "SK": sk, "type": kind, **record})
-    keep_patient(patient_id)
-    return _from_dynamo(record)
-
-
-def get_clinical(kind: str, patient_id: str, session_number: Optional[int] = None) -> Optional[dict]:
-    prefix = CLINICAL_KINDS[kind]
-    if session_number is not None:
-        resp = get_table().get_item(Key={"PK": f"PATIENT#{patient_id}", "SK": f"{prefix}#{session_number:04d}"})
-        return _clean(resp.get("Item"))
-    resp = get_table().query(
-        KeyConditionExpression=Key("PK").eq(f"PATIENT#{patient_id}") & Key("SK").begins_with(f"{prefix}#"),
-        ScanIndexForward=False,
-        Limit=1,
-    )
-    items = resp.get("Items", [])
-    return _clean(items[0]) if items else None
-
-
-def list_clinical(kind: str, patient_id: str) -> List[dict]:
-    prefix = CLINICAL_KINDS[kind]
-    items = _query_all(
-        KeyConditionExpression=Key("PK").eq(f"PATIENT#{patient_id}") & Key("SK").begins_with(f"{prefix}#")
-    )
+def list_memberships(user_id: str) -> List[dict]:
+    items = _query_all(KeyConditionExpression=Key("PK").eq(f"MEMBER#{user_id}"), ConsistentRead=True)
     return [_clean(i) for i in items]
 
 
-# ---------- clinic profile (one per signed-in user, set up from the Android app) ----------
+def active_membership(user_id: str) -> Optional[dict]:
+    for m in list_memberships(user_id):
+        if m.get("status", "active") == "active":
+            return m
+    return None
 
-def get_clinic_profile(user_id: str) -> Optional[dict]:
-    resp = get_table().get_item(Key={"PK": f"CLINIC#{user_id}", "SK": "PROFILE"})
+
+def get_membership(user_id: str, clinic_id: str) -> Optional[dict]:
+    resp = get_table().get_item(Key={"PK": f"MEMBER#{user_id}", "SK": f"CLINIC#{clinic_id}"}, ConsistentRead=True)
     return _clean(resp.get("Item"))
 
 
-def save_clinic_profile(user_id: str, data: dict) -> dict:
-    profile = {**data, "uid": user_id, "updated_at": now_iso()}
-    _put({"PK": f"CLINIC#{user_id}", "SK": "PROFILE", "type": "clinic", **profile})
-    return _from_dynamo(_to_dynamo(profile))
+def put_membership(user: dict, clinic_id: str, role: str, status: str = "active", **extra) -> dict:
+    item = _member_item(user, clinic_id, role, status, **extra)
+    _put(item)
+    return _clean(item)
+
+
+def set_membership_status(user_id: str, clinic_id: str, status: str, role: Optional[str] = None) -> None:
+    expr, values = "SET #s = :s, updated_at = :u", {":s": status, ":u": now_iso()}
+    if role:
+        expr += ", #r = :r"
+        values[":r"] = role
+    get_table().update_item(
+        Key={"PK": f"MEMBER#{user_id}", "SK": f"CLINIC#{clinic_id}"},
+        UpdateExpression=expr,
+        ConditionExpression="attribute_exists(PK)",
+        ExpressionAttributeNames={"#s": "status", **({"#r": "role"} if role else {})},
+        ExpressionAttributeValues=values,
+    )
+
+
+def resolve_clinic(user: dict) -> dict:
+    """Which clinic a user works in, and their role there. Called at every sign-in.
+
+    1. An active membership wins.
+    2. Otherwise a pending invite (by email) is accepted.
+    3. Otherwise a user who was removed from their only clinic gets no access (raises PermissionError).
+    4. Otherwise the user runs their own clinic, whose id is their user id (owner)."""
+    memberships = list_memberships(user["id"])
+    for m in memberships:
+        if m.get("status", "active") == "active":
+            if "status" not in m:  # made by an earlier version: fill in the new fields once
+                m = put_membership(user, m["clinic_id"], m.get("role", "owner"), created_at=m.get("created_at"))
+            return m
+    invite = pending_invite(user["email"])
+    if invite:
+        return accept_invite(user, invite)
+    if memberships:
+        raise PermissionError("access_revoked")
+    try:
+        _put(_member_item(user, user["id"], "owner"), Attr("PK").not_exists())
+    except Conflict:
+        pass
+    return get_membership(user["id"], user["id"])
+
+
+# ---------- invites (an owner or admin adds a colleague by email) ----------
+#   INVITE#<email> / CLINIC#<clinic_id>   GSI1 CLINIC#<clinic_id>#INVITES / <email>
+
+def create_invite(clinic_id: str, clinic_name: str, email: str, role: str, invited_by: str) -> dict:
+    email = email.lower()
+    invite = {"clinic_id": clinic_id, "clinic_name": clinic_name, "email": email, "role": role,
+              "invited_by": invited_by, "status": "pending", "created_at": now_iso()}
+    _put({"PK": f"INVITE#{email}", "SK": f"CLINIC#{clinic_id}", "GSI1PK": f"CLINIC#{clinic_id}#INVITES",
+          "GSI1SK": email, "type": "invite", **invite})
+    return invite
+
+
+def pending_invites(email: str) -> List[dict]:
+    items = _query_all(KeyConditionExpression=Key("PK").eq(f"INVITE#{email.lower()}"), ConsistentRead=True)
+    return [i for i in (_clean(x) for x in items) if i.get("status") == "pending"]
+
+
+def pending_invite(email: str, clinic_id: str = "") -> Optional[dict]:
+    for i in pending_invites(email):
+        if not clinic_id or i["clinic_id"] == clinic_id:
+            return i
+    return None
+
+
+def delete_invite(clinic_id: str, email: str) -> None:
+    get_table().update_item(
+        Key={"PK": f"INVITE#{email.lower()}", "SK": f"CLINIC#{clinic_id}"},
+        UpdateExpression="SET #s = :s, updated_at = :u",
+        ConditionExpression="attribute_exists(PK)",
+        ExpressionAttributeNames={"#s": "status"},
+        ExpressionAttributeValues={":s": "cancelled", ":u": now_iso()},
+    )
+
+
+def accept_invite(user: dict, invite: dict) -> dict:
+    member = put_membership(user, invite["clinic_id"], invite["role"], invited_by=invite.get("invited_by", ""))
+    get_table().update_item(
+        Key={"PK": f"INVITE#{user['email']}", "SK": f"CLINIC#{invite['clinic_id']}"},
+        UpdateExpression="SET #s = :s, accepted_at = :t",
+        ExpressionAttributeNames={"#s": "status"},
+        ExpressionAttributeValues={":s": "accepted", ":t": now_iso()},
+    )
+    return member
 
 
 # ---------- rate limits (sign-in, sign-up and email sending) ----------
@@ -434,25 +301,461 @@ def hit_rate_limit(key: str, limit: int, window_seconds: int) -> bool:
     return int(resp["Attributes"]["hits"]) <= limit
 
 
-# ---------- voice notes (each recording's transcript and AI clinical notes, many per session) ----------
+# =====================================================================================
+# Clinic data: everything below only touches keys inside one clinic
+# =====================================================================================
 
-def save_voice_note(patient_id: str, session_number: int, data: dict, user_id: str) -> dict:
-    created = now_iso()
-    note = {
-        **data,
-        "id": new_id(),
-        "patient_id": patient_id,
-        "session_number": session_number,
-        "created_at": created,
-        "created_by": user_id,
+class ClinicRepo:
+    """Reads and writes for one clinic. Build it only from the signed-in session's clinic id."""
+
+    def __init__(self, clinic_id: str, user_id: str = ""):
+        self.clinic_id = clinic_id
+        self.user_id = user_id
+        self.t = tenancy.clinic_table(clinic_id)
+        self.p = self.t.prefix
+
+    # ----- keys -----
+    def _patient_pk(self, pid: str) -> str:
+        return f"{self.p}#PATIENT#{pid}"
+
+    def _appt_pk(self, aid: str) -> str:
+        return f"{self.p}#APPT#{aid}"
+
+    def _slot_key(self, date: str, time_: str) -> dict:
+        return {"PK": f"{self.p}#SLOT#{date}#{time_}", "SK": "SLOT"}
+
+    def _get(self, pk: str, sk: str, consistent: bool = False) -> Optional[dict]:
+        return self.t.get_item(Key={"PK": pk, "SK": sk}, ConsistentRead=consistent).get("Item")
+
+    def _put(self, item: dict, condition=None, values: Optional[dict] = None) -> None:
+        kwargs = {"Item": _to_dynamo(item)}
+        if condition is not None:
+            kwargs["ConditionExpression"] = condition
+        if values:
+            kwargs["ExpressionAttributeValues"] = _to_dynamo(values)
+        try:
+            self.t.put_item(**kwargs)
+        except ClientError as exc:
+            if _conditional_failed(exc):
+                raise Conflict() from exc
+            raise
+
+    def _versioned_put(self, item: dict, old_version: Optional[int]) -> None:
+        """Write `item` only if the stored record still has `old_version` (None = record made before versions)."""
+        if old_version is None:
+            cond, values = "attribute_exists(PK) AND attribute_not_exists(version)", None
+        else:
+            cond, values = "version = :v", {":v": old_version}
+        try:
+            self._put(item, cond, values)
+        except Conflict:
+            raise StaleVersion() from None
+
+    @staticmethod
+    def _check_expected(current: dict, expected: Optional[int]) -> None:
+        if expected is not None and int(current.get("version") or 0) != int(expected):
+            raise StaleVersion(current)
+
+    # ----- patients -----
+    def _patient_item(self, p: dict) -> dict:
+        return {
+            "PK": self._patient_pk(p["id"]),
+            "SK": "PROFILE",
+            "GSI1PK": f"{self.p}#PATIENT",
+            "GSI1SK": f"{p['full_name'].lower()}#{p['id']}",
+            "type": "patient",
+            **p,
+        }
+
+    def create_patient(self, data: dict, created_by: str) -> dict:
+        now = now_iso()
+        patient = {**data, "id": new_id(), "clinic_id": self.clinic_id, "created_by": created_by,
+                   "created_at": now, "updated_at": now, "updated_by": created_by, "version": 1}
+        self._put(self._patient_item(patient), "attribute_not_exists(PK)")
+        return patient
+
+    def list_patients(self, include_trashed: bool = False) -> List[dict]:
+        items = self.t.query_partition("GSI1PK", f"{self.p}#PATIENT", index="GSI1")
+        patients = [_clean(i) for i in items]
+        return [p for p in patients if not _is_expired(p) and (include_trashed or not p.get("expires_at"))]
+
+    def get_patient(self, patient_id: str, consistent: bool = False) -> Optional[dict]:
+        if not tenancy.valid_id(patient_id):
+            return None
+        patient = _clean(self._get(self._patient_pk(patient_id), "PROFILE", consistent))
+        return None if patient is None or _is_expired(patient) else patient
+
+    def _patient_has_other_records(self, patient_id: str, except_appt_id: str) -> bool:
+        """True if the patient has anything besides this appointment: another live appointment,
+        an assessment, plan or voice note. Such a patient is never put in the trash."""
+        for appt in self.list_patient_appointments(patient_id, include_cancelled=True):
+            if appt["id"] != except_appt_id and appt["status"] != "Cancelled":
+                return True
+        items = self.t.query_partition("PK", self._patient_pk(patient_id), ProjectionExpression="SK", Limit=5)
+        return any(i["SK"] != "PROFILE" for i in items)
+
+    def _set_patient_expiry(self, patient_id: str, expires_at: Optional[int]) -> None:
+        """Puts a patient in the trash (expires_at = when DynamoDB deletes it) or takes it out (None)."""
+        key = {"PK": self._patient_pk(patient_id), "SK": "PROFILE"}
+        try:
+            if expires_at is None:
+                self.t.update_item(Key=key, UpdateExpression="REMOVE expires_at, trashed_at",
+                                   ConditionExpression="attribute_exists(PK)")
+            else:
+                self.t.update_item(
+                    Key=key,
+                    UpdateExpression="SET expires_at = :e, trashed_at = :t",
+                    ConditionExpression="attribute_exists(PK)",
+                    ExpressionAttributeValues={":e": expires_at, ":t": now_iso()},
+                )
+        except ClientError as exc:
+            if not _conditional_failed(exc):
+                raise
+
+    def keep_patient(self, patient_id: str) -> None:
+        """Called whenever a patient gets new data, so a patient in the trash is taken back out."""
+        item = self.t.get_item(Key={"PK": self._patient_pk(patient_id), "SK": "PROFILE"},
+                               ProjectionExpression="expires_at").get("Item", {})
+        if item.get("expires_at") is not None:
+            self._set_patient_expiry(patient_id, None)
+
+    def update_patient(self, patient_id: str, changes: dict, expected_version: Optional[int] = None,
+                       user_id: str = "") -> Optional[dict]:
+        patient = self.get_patient(patient_id, consistent=True)
+        if patient is None:
+            return None
+        self._check_expected(patient, expected_version)
+        old_version = patient.get("version")
+        name_changed = "full_name" in changes and changes["full_name"] != patient["full_name"]
+        patient.update(changes)
+        patient.update({"updated_at": now_iso(), "updated_by": user_id or self.user_id,
+                        "version": int(old_version or 0) + 1, "clinic_id": self.clinic_id})
+        patient.pop("expires_at", None)
+        patient.pop("trashed_at", None)
+        self._versioned_put(self._patient_item(patient), old_version)
+        if name_changed:  # keep the copy of the name on appointments in sync
+            for appt in self.list_patient_appointments(patient_id, include_cancelled=True):
+                appt["patient_name"] = patient["full_name"]
+                self._put(self._appointment_item(appt))
+        return patient
+
+    # ----- appointments -----
+    def _appointment_item(self, a: dict) -> dict:
+        item = {
+            "PK": self._appt_pk(a["id"]),
+            "SK": "APPT",
+            "GSI1PK": f"{self.p}#APPT",
+            "GSI1SK": f"{a['date']}#{a['time']}#{a['id']}",
+            "GSI2PK": self._patient_pk(a["patient_id"]),
+            "GSI2SK": f"APPT#{a['date']}#{a['time']}#{a['id']}",
+            "type": "appointment",
+            **a,
+        }
+        if item.get("expires_at") is None:
+            item.pop("expires_at", None)
+        return item
+
+    @staticmethod
+    def _holds_slot(a: dict) -> bool:
+        """Only scheduled, not cancelled appointments own a time slot. Unscheduled requests have no date/time."""
+        return a["status"] != "Cancelled" and bool(a.get("date")) and bool(a.get("time"))
+
+    def _transact(self, ops: List[dict], slot_ops: int = 0) -> None:
+        """Write several items all-or-nothing. A failed condition on one of the first `slot_ops`
+        operations means the time is taken; on any other it means someone else saved first."""
+        try:
+            self.t.transact_write(ops)
+        except ClientError as exc:
+            reasons = exc.response.get("CancellationReasons", [])
+            if exc.response["Error"]["Code"] == "TransactionCanceledException":
+                failed = [i for i, r in enumerate(reasons) if r.get("Code") == "ConditionalCheckFailed"]
+                if failed and all(i < slot_ops for i in failed):
+                    raise SlotTaken() from exc
+                if failed:
+                    raise StaleVersion() from exc
+            raise
+
+    def _put_op(self, item: dict, condition: Optional[str] = None, values: Optional[dict] = None) -> dict:
+        op = {"TableName": self.t.name, "Item": _to_dynamo(item)}
+        if condition:
+            op["ConditionExpression"] = condition
+        if values:
+            op["ExpressionAttributeValues"] = _to_dynamo(values)
+        return {"Put": op}
+
+    def _claim_slot_op(self, a: dict) -> dict:
+        # Each active appointment owns a SLOT item; the condition makes double booking impossible,
+        # even when two people book the same time at the same moment.
+        return self._put_op(
+            {**self._slot_key(a["date"], a["time"]), "type": "slot", "appt_id": a["id"]},
+            "attribute_not_exists(PK) OR appt_id = :me",
+            {":me": a["id"]},
+        )
+
+    def _release_slot_op(self, a: dict) -> dict:
+        return {
+            "Delete": {
+                "TableName": self.t.name,
+                "Key": self._slot_key(a["date"], a["time"]),
+                "ConditionExpression": "attribute_not_exists(PK) OR appt_id = :me",
+                "ExpressionAttributeValues": {":me": a["id"]},
+            }
+        }
+
+    def create_appointment(self, data: dict, patient_name: str) -> dict:
+        now = now_iso()
+        appt = {**data, "id": new_id(), "clinic_id": self.clinic_id, "patient_name": patient_name,
+                "created_at": now, "updated_at": now, "created_by": self.user_id, "version": 1}
+        ops = [self._put_op(self._appointment_item(appt), "attribute_not_exists(PK)")]
+        slot_ops = 0
+        if self._holds_slot(appt):
+            ops.insert(0, self._claim_slot_op(appt))
+            slot_ops = 1
+        try:
+            self._transact(ops, slot_ops)
+        except StaleVersion:
+            raise SlotTaken() from None
+        self.keep_patient(appt["patient_id"])
+        return appt
+
+    def get_appointment(self, appt_id: str, consistent: bool = False) -> Optional[dict]:
+        if not tenancy.valid_id(appt_id):
+            return None
+        appt = _clean(self._get(self._appt_pk(appt_id), "APPT", consistent))
+        return None if appt is None or _is_expired(appt) else appt
+
+    def list_appointments(self, include_cancelled: bool = False, date_from: str = "", date_to: str = "") -> List[dict]:
+        sk = Key("GSI1SK").between(date_from, date_to + "#~") if date_from and date_to else None
+        items = [_clean(i) for i in self.t.query_partition("GSI1PK", f"{self.p}#APPT", sk, index="GSI1")]
+        return [a for a in items if not _is_expired(a) and (include_cancelled or a["status"] != "Cancelled")]
+
+    def list_cancelled_appointments(self) -> List[dict]:
+        items = [a for a in self.list_appointments(include_cancelled=True) if a["status"] == "Cancelled"]
+        return sorted(items, key=lambda a: a.get("updated_at", ""), reverse=True)
+
+    def list_patient_appointments(self, patient_id: str, include_cancelled: bool = False) -> List[dict]:
+        items = self.t.query_partition("GSI2PK", self._patient_pk(patient_id), Key("GSI2SK").begins_with("APPT#"),
+                                       index="GSI2", ScanIndexForward=False)
+        appts = [_clean(i) for i in items]
+        return [a for a in appts if not _is_expired(a) and (include_cancelled or a["status"] != "Cancelled")]
+
+    def find_slot_conflict(self, date: str, time_: str, exclude_id: str = "") -> Optional[dict]:
+        items = self.t.query_partition("GSI1PK", f"{self.p}#APPT", Key("GSI1SK").begins_with(f"{date}#{time_}#"),
+                                       index="GSI1")
+        for item in items:
+            appt = _clean(item)
+            if appt["id"] != exclude_id and appt["status"] != "Cancelled" and not _is_expired(appt):
+                return appt
+        return None
+
+    def update_appointment(self, appt_id: str, changes: dict, expected_version: Optional[int] = None) -> Optional[dict]:
+        old = self.get_appointment(appt_id, consistent=True)
+        if old is None:
+            return None
+        self._check_expected(old, expected_version)
+        appt = {**old, **changes}
+        if appt["status"] == "Cancelled":
+            appt.setdefault("cancelled_at", now_iso())
+            appt["expires_at"] = int(time.time()) + CANCELLED_RETENTION_SECONDS
+        else:
+            appt.pop("expires_at", None)
+            appt.pop("cancelled_at", None)
+        appt.update({"updated_at": now_iso(), "updated_by": self.user_id, "clinic_id": self.clinic_id,
+                     "version": int(old.get("version") or 0) + 1})
+
+        moved = (old["date"], old["time"]) != (appt["date"], appt["time"])
+        ops = []
+        if self._holds_slot(old) and (not self._holds_slot(appt) or moved):
+            ops.append(self._release_slot_op(old))
+        if self._holds_slot(appt) and (not self._holds_slot(old) or moved):
+            ops.append(self._claim_slot_op(appt))
+        slot_ops = len(ops)
+        if old.get("version") is None:
+            ops.append(self._put_op(self._appointment_item(appt), "attribute_exists(PK) AND attribute_not_exists(version)"))
+        else:
+            ops.append(self._put_op(self._appointment_item(appt), "version = :v", {":v": old["version"]}))
+        self._transact(ops, slot_ops)
+
+        # A patient with nothing but this appointment goes to the trash with it, and comes back on restore.
+        was_cancelled, is_cancelled = old["status"] == "Cancelled", appt["status"] == "Cancelled"
+        if is_cancelled and not was_cancelled and not self._patient_has_other_records(appt["patient_id"], appt_id):
+            self._set_patient_expiry(appt["patient_id"], appt["expires_at"])
+        elif was_cancelled and not is_cancelled:
+            self.keep_patient(appt["patient_id"])
+        return appt
+
+    # ----- clinical records (assessment, session plan, treatment plan) -----
+    def save_clinical(self, kind: str, patient_id: str, session_number: int, data: dict, user_id: str,
+                      expected_version: Optional[int] = None) -> dict:
+        prefix = CLINICAL_KINDS[kind]
+        sk = f"{prefix}#{session_number:04d}"
+        pk = self._patient_pk(patient_id)
+        existing = _clean(self._get(pk, sk, consistent=True))
+        if existing:
+            self._check_expected(existing, expected_version)
+        elif expected_version:  # the app thinks it is editing a record that is gone
+            raise StaleVersion(None)
+        now = now_iso()
+        record = {
+            **data,
+            "id": existing["id"] if existing else new_id(),
+            "patient_id": patient_id,
+            "clinic_id": self.clinic_id,
+            "session_number": session_number,
+            "created_at": existing["created_at"] if existing else now,
+            "created_by": (existing or {}).get("created_by") or user_id,
+            "updated_at": now,
+            "updated_by": user_id,
+            "version": int((existing or {}).get("version") or 0) + 1,
+        }
+        item = {"PK": pk, "SK": sk, "type": kind, **record}
+        if existing is None:
+            try:
+                self._put(item, "attribute_not_exists(PK)")
+            except Conflict:
+                raise StaleVersion() from None
+        else:
+            self._versioned_put(item, existing.get("version"))
+        self.keep_patient(patient_id)
+        return _from_dynamo(_to_dynamo(record))
+
+    def get_clinical(self, kind: str, patient_id: str, session_number: Optional[int] = None) -> Optional[dict]:
+        prefix = CLINICAL_KINDS[kind]
+        pk = self._patient_pk(patient_id)
+        if session_number is not None:
+            return _clean(self._get(pk, f"{prefix}#{session_number:04d}"))
+        items = self.t.query_partition("PK", pk, Key("SK").begins_with(f"{prefix}#"), ScanIndexForward=False, Limit=1)
+        return _clean(items[0]) if items else None
+
+    def list_clinical(self, kind: str, patient_id: str) -> List[dict]:
+        prefix = CLINICAL_KINDS[kind]
+        items = self.t.query_partition("PK", self._patient_pk(patient_id), Key("SK").begins_with(f"{prefix}#"))
+        return [_clean(i) for i in items]
+
+    # ----- voice notes (each recording's transcript and AI clinical notes, many per session) -----
+    def save_voice_note(self, patient_id: str, session_number: int, data: dict, user_id: str) -> dict:
+        created = now_iso()
+        note = {**data, "id": new_id(), "patient_id": patient_id, "clinic_id": self.clinic_id,
+                "session_number": session_number, "created_at": created, "created_by": user_id}
+        sk = f"VOICENOTE#{session_number:04d}#{created}#{note['id'][:8]}"
+        self._put({"PK": self._patient_pk(patient_id), "SK": sk, "type": "voice_note", **note})
+        self.keep_patient(patient_id)
+        return _from_dynamo(_to_dynamo(note))
+
+    def list_voice_notes(self, patient_id: str, session_number: Optional[int] = None) -> List[dict]:
+        prefix = f"VOICENOTE#{session_number:04d}#" if session_number is not None else "VOICENOTE#"
+        items = self.t.query_partition("PK", self._patient_pk(patient_id), Key("SK").begins_with(prefix))
+        return [_clean(i) for i in items]
+
+    # ----- clinic profile -----
+    def get_clinic_profile(self, my_role: str = "owner") -> Optional[dict]:
+        item = _clean(self._get(self.p, "PROFILE", consistent=True))
+        if item is None:
+            return None
+        if "status" not in item:  # saved by the earlier Clinic Setup dialog: offer it as a pre-filled draft
+            draft = _legacy_clinic_profile(item)
+            draft.update({"id": self.clinic_id, "owner_id": self.clinic_id, "status": "draft", "onboarding_step": 1,
+                          "created_at": item.get("updated_at") or now_iso(),
+                          "updated_at": item.get("updated_at") or now_iso()})
+            return {**draft, "my_role": my_role}
+        return {**item, "my_role": my_role}
+
+    def save_clinic_profile(self, user: dict, my_role: str, data: dict, status: str, onboarding_step: int = 5,
+                            expected_version: Optional[int] = None) -> dict:
+        """Create or update the clinic. `status` is "draft" (onboarding in progress) or "completed"."""
+        existing = self.get_clinic_profile(my_role)
+        raw_existing = _clean(self._get(self.p, "PROFILE", consistent=True))
+        if existing and not existing.get("legacy"):
+            self._check_expected(existing, expected_version)
+        now = now_iso()
+        created = bool(existing) and not existing.get("legacy")
+        old_version = (raw_existing or {}).get("version")
+        profile = {
+            **data,
+            "id": self.clinic_id,
+            "owner_id": existing["owner_id"] if created else user["id"],
+            "status": status,
+            "onboarding_step": onboarding_step,
+            "created_at": existing["created_at"] if created else now,
+            "updated_at": now,
+            "updated_by": user["id"],
+            "completed_at": (existing or {}).get("completed_at") or (now if status == "completed" else None),
+            "version": int(old_version or 0) + 1,
+        }
+        item = {"PK": self.p, "SK": "PROFILE", "type": "clinic", **profile}
+        if raw_existing is None:
+            try:
+                self._put(item, "attribute_not_exists(PK)")
+            except Conflict:
+                raise StaleVersion() from None
+        else:
+            self._versioned_put(item, old_version)
+        name = (data.get("clinic") or {}).get("name", "")
+        if status == "completed" and name and user.get("clinic_name") != name:
+            update_user(user["email"], {"clinic_name": name})
+        return {**_from_dynamo(_to_dynamo(profile)), "my_role": my_role}
+
+    def clinic_name(self) -> str:
+        item = _clean(self._get(self.p, "PROFILE")) or {}
+        return (item.get("clinic") or {}).get("name") or item.get("clinic_name") or ""
+
+    # ----- staff -----
+    def list_staff(self) -> List[dict]:
+        items = self.t.query_partition("GSI1PK", f"{self.p}#STAFF", index="GSI1")
+        return [_clean(i) for i in items]
+
+    def list_invites(self) -> List[dict]:
+        items = self.t.query_partition("GSI1PK", f"{self.p}#INVITES", index="GSI1")
+        return [i for i in (_clean(x) for x in items) if i.get("status") == "pending"]
+
+    def has_patients(self) -> bool:
+        return bool(self.t.query_partition("GSI1PK", f"{self.p}#PATIENT", index="GSI1", Limit=1))
+
+    # ----- audit log -----
+    def audit(self, action: str, actor: dict, target_type: str = "", target_id: str = "", **details) -> None:
+        """Append-only record of who did what. Never updated or deleted by the app."""
+        ts = datetime.now(timezone.utc)
+        item = {
+            "PK": f"{self.p}#AUDIT#{ts.strftime('%Y-%m')}",
+            "SK": f"{ts.isoformat(timespec='milliseconds')}#{new_id()[:8]}",
+            "type": "audit",
+            "at": ts.isoformat(timespec="seconds"),
+            "action": action,
+            "actor_id": actor.get("user_id", ""),
+            "actor_email": actor.get("email", ""),
+            "session_id": actor.get("session_id", ""),
+            "ip": actor.get("ip", ""),
+            "target_type": target_type,
+            "target_id": target_id,
+            "details": {k: v for k, v in details.items() if v not in (None, "")},
+        }
+        self._put(item, "attribute_not_exists(PK)")
+
+    def list_audit(self, month: str, limit: int = 200) -> List[dict]:
+        items = self.t.query_partition("PK", f"{self.p}#AUDIT#{month}", ScanIndexForward=False, Limit=limit)
+        return [_clean(i) for i in items[:limit]]
+
+
+def _legacy_clinic_profile(old: dict) -> dict:
+    """The earlier Clinic Setup dialog's flat record, mapped onto the onboarding sections as a draft."""
+    days = {"monday": "Mon", "tuesday": "Tue", "wednesday": "Wed", "thursday": "Thu", "friday": "Fri",
+            "saturday": "Sat", "sunday": "Sun"}
+    equipment = [{"name": n, "quantity": 1, "category": "", "custom": True}
+                 for n in (old.get("machines") or []) + (old.get("instruments") or []) if n]
+    return {
+        "clinic": {
+            "name": old.get("clinic_name", ""), "address": old.get("address", ""),
+            "working_days": [days.get(str(d).lower(), str(d)[:3].title()) for d in old.get("working_days") or []],
+        },
+        "services": {"selected": [], "custom": old.get("specializations") or []},
+        "equipment": equipment,
+        "credentials": {"registration_number": old.get("reg_number", ""),
+                        "owner_qualification": old.get("qualification", "")},
+        "home_visit": {"available": bool(old.get("home_visit_available"))},
+        "capacity": {"session_duration_mins": int(old.get("session_duration_mins") or 0)},
+        "legacy": True,
     }
-    sk = f"VOICENOTE#{session_number:04d}#{created}#{note['id'][:8]}"
-    _put({"PK": f"PATIENT#{patient_id}", "SK": sk, "type": "voice_note", **note})
-    keep_patient(patient_id)
-    return _from_dynamo(_to_dynamo(note))
 
 
-def list_voice_notes(patient_id: str, session_number: Optional[int] = None) -> List[dict]:
-    prefix = f"VOICENOTE#{session_number:04d}#" if session_number is not None else "VOICENOTE#"
-    items = _query_all(KeyConditionExpression=Key("PK").eq(f"PATIENT#{patient_id}") & Key("SK").begins_with(prefix))
-    return [_clean(i) for i in items]
+def can_edit_clinic(role: str) -> bool:
+    return role in CLINIC_EDIT_ROLES

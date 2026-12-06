@@ -68,6 +68,11 @@ $env:JWT_SECRET="only-needed-to-start-the-settings-loader-0000"
 python -m scripts.create_user --email you@clinic.com --name "Your Name" --role Admin
 ```
 
+### Clinic isolation and sessions
+
+See [docs/SECURITY.md](../docs/SECURITY.md) for how clinics are kept apart (per-clinic IAM role,
+free) and the one-time data migration to run when upgrading an existing table.
+
 ### Releasing a new version
 
 1. Bump `VERSION` (for example `1.1.0`) and note it in `CHANGELOG.md`.

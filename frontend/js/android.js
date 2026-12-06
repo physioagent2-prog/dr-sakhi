@@ -53,6 +53,7 @@
     var sheet = document.createElement('div'); sheet.id = 'a-sheet';
     document.body.appendChild(bg); document.body.appendChild(sheet);
 
+    function clinicLabel() { return (window.ClinicProfile && window.ClinicProfile.clinicName()) || 'DoctorSakhi'; }
     function userName() { var e = $('#current-user-name'); return (e && e.textContent.trim()) || 'Clinic user'; }
     function initials() { return userName().replace(/^Dr\.?\s*/i, '').split(/\s+/).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase() || 'MB'; }
     function adminVisible() { var a = $('#admin-nav-tab'); return !!a && getComputedStyle(a).display !== 'none'; }
@@ -61,11 +62,13 @@
     function buildSheet() {
       var cur = activeId();
       sheet.innerHTML = '<div class="grab"></div><div class="who"><div class="av">' + esc(initials()) + '</div><div><b>' +
-        esc(userName()) + '</b><span>Move Better Physiotherapy</span></div></div>' +
+        esc(userName()) + '</b><span>' + esc(clinicLabel()) + '</span></div></div>' +
         MORE.filter(function (m) { return m.id !== 'admin' || adminVisible(); }).map(function (m) {
           return '<button class="it' + (cur === m.id ? ' on' : '') + '" data-go="' + m.id + '"><i>' + m.ic + '</i>' + m.label + '</button>';
         }).join('') +
-        '<button class="it" data-clinic-setup="1"><i>🏥</i>Clinic Setup</button>' +
+        '<button class="it" data-clinic-profile="1"><i>🏥</i>Clinic Profile</button>' +
+        '<button class="it" data-team="1"><i>👥</i>Team</button>' +
+        '<button class="it" data-security="1"><i>🔒</i>Devices &amp; security</button>' +
         '<button class="it out" data-logout="1"><i>⎋</i>Logout</button>';
     }
     function openSheet() { buildSheet(); bg.classList.add('on'); sheet.classList.add('on'); }
@@ -101,11 +104,12 @@
         closeSheet();
         var lo = $$('#user-profile div').filter(function (d) { return /logout/i.test(d.textContent) && d.getAttribute('onclick'); })[0];
         if (lo) lo.click(); else if (window.API && API.logout) API.logout();
-      } else if (b.dataset.clinicSetup) {
+      } else if (b.dataset.team || b.dataset.security) {
         closeSheet();
-        if (window.AndroidBridge && typeof window.AndroidBridge.openClinicSetup === 'function') {
-          window.AndroidBridge.openClinicSetup();
-        }
+        if (window.AccountScreens) b.dataset.team ? window.AccountScreens.openTeam() : window.AccountScreens.openSecurity();
+      } else if (b.dataset.clinicProfile) {
+        closeSheet();
+        if (window.ClinicProfile) window.ClinicProfile.openProfile();
       } else if (b.dataset.go) { closeSheet(); go(b.dataset.go); }
     });
     bg.addEventListener('click', closeSheet);

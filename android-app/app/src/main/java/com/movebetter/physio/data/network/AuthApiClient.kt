@@ -32,7 +32,9 @@ data class UserDto(
 data class LoginResponse(
     val accessToken: String,
     val expiresIn: Int,
-    val user: UserDto
+    val user: UserDto,
+    /** Rotating sign-in token; handed to the WebView's cookie jar (see WebSession). */
+    val refreshToken: String = ""
 )
 
 /** What the server said about a sign in or sign up. */
@@ -56,6 +58,8 @@ internal fun httpRequest(
     val conn = (url.openConnection() as HttpURLConnection).apply {
         requestMethod = method
         setRequestProperty("Accept", "application/json")
+        // Tells the server to return the refresh token in the body instead of a browser cookie.
+        setRequestProperty("X-Client", "android")
         if (token != null) setRequestProperty("Authorization", "Bearer $token")
         connectTimeout = 20_000
         readTimeout = 30_000
@@ -129,8 +133,9 @@ private fun parseOutcome(json: JSONObject?, email: String): AuthOutcome {
         return AuthOutcome.SignedIn(
             LoginResponse(
                 accessToken = json.getString("access_token"),
-                expiresIn = json.optInt("expires_in", 3600),
-                user = parseUser(json.getJSONObject("user"))
+                expiresIn = json.optInt("expires_in", 900),
+                user = parseUser(json.getJSONObject("user")),
+                refreshToken = json.optString("refresh_token")
             )
         )
     }
@@ -203,5 +208,10 @@ class AuthApiClient {
 
     suspend fun me(accessToken: String): Result<UserDto> = withContext(Dispatchers.IO) {
         runCatching { parseUser(call("GET", "auth/me", token = accessToken) ?: JSONObject()) }
+    }
+
+    /** Ends this device's session on the server (best effort; the token is forgotten locally anyway). */
+    suspend fun logout(refreshToken: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching { call("POST", "auth/logout", JSONObject().put("refresh_token", refreshToken)); Unit }
     }
 }

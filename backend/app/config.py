@@ -41,7 +41,16 @@ class Settings(BaseSettings):
 
     # Auth
     JWT_SECRET: str = DEFAULT_JWT_SECRET
-    JWT_EXPIRE_MINUTES: int = 8 * 60
+    JWT_EXPIRE_MINUTES: int = 8 * 60  # no longer used; kept so old deploy settings still load
+    # Sessions: a short access token plus a rotating refresh token (HttpOnly cookie on the web).
+    ACCESS_TOKEN_MINUTES: int = 15
+    # Sign out after this many days without using the app, and always this long after signing in.
+    SESSION_IDLE_DAYS: float = 7
+    SESSION_MAX_DAYS: float = 30
+    # Sensitive actions (team changes, log out everywhere) ask for the password again after this long.
+    REAUTH_MINUTES: int = 10
+    # IAM role assumed per clinic so DynamoDB itself only allows that clinic's keys. Empty = app checks only.
+    TENANT_ROLE_ARN: str = ""
     ALLOW_SIGNUP: bool = True
 
     # Sign-in provider. local = passwords checked by this API (dev and tests).

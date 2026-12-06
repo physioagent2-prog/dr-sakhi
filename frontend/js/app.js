@@ -3582,7 +3582,7 @@ async function generateStreamingTreatmentPlan(patientId) {
     const streamTarget = document.getElementById(streamBubbleId);
 
     try {
-        const token = localStorage.getItem('mb_token');
+        const token = await API.getAccessToken();
         const payload = {
             appointment_id: currentAppointmentId,
             chat_history: chatHistory
@@ -3884,7 +3884,7 @@ async function sendClinicalChat() {
     const history = getSessionChatHistory();
 
     try {
-        const token = localStorage.getItem('mb_token');
+        const token = await API.getAccessToken();
         const response = await fetch(`${API_BASE_URL}/ai/chatbot/stream/${patientId}`, {
             method: 'POST',
             headers: { 
@@ -4101,7 +4101,7 @@ async function initiateCaseAnalysis() {
     const streamTarget = document.getElementById(streamId);
 
     try {
-        const token = localStorage.getItem('mb_token');
+        const token = await API.getAccessToken();
         let url = `${API_BASE_URL}/ai/treatment/analyze-case/${patientId}`;
         
         // Pass the locked appointment ID for specific session analysis

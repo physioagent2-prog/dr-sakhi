@@ -127,6 +127,100 @@ const V1 = {
     },
 };
 
+/* ---------- sign-in session ----------
+ * The access token (15 minutes) lives only in memory, never in localStorage, so a script injected into
+ * the page can't steal a long-lived sign-in. The refresh token is an HttpOnly cookie the page can't read:
+ * on every page load or app restart Session.refresh() swaps it for a new access token (and the server
+ * rotates the cookie). Tabs coordinate so only one refreshes at a time; a BroadcastChannel tells other tabs
+ * about logouts and account switches so they never keep showing another account's data.
+ */
+const Session = {
+    access: null,
+    expiresAt: 0,
+    user: null,
+    _inflight: null,
+    _channel: (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('drsakhi-auth') : null,
+
+    set(res) {
+        this.access = res.access_token;
+        this.expiresAt = Date.now() + (res.expires_in || 900) * 1000;
+        this.user = res.user || this.user;
+    },
+
+    clear() {
+        this.access = null;
+        this.expiresAt = 0;
+        this.user = null;
+    },
+
+    announce(type, userId) {
+        try { if (this._channel) this._channel.postMessage({ type, userId: userId || '' }); } catch (_) {}
+    },
+
+    /** New access token from the refresh cookie. Resolves with the token response, or rejects with
+     *  err.code = session_expired | session_revoked | access_revoked | account_disabled | network. */
+    refresh() {
+        if (this._inflight) return this._inflight;
+        const run = async () => {
+            for (let attempt = 0; attempt < 4; attempt++) {
+                let response;
+                try {
+                    response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+                        method: 'POST', credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'drsakhi' },
+                    });
+                } catch (_) {
+                    const e = new Error('You are offline. Reconnecting…'); e.code = 'network'; e.status = 0; throw e;
+                }
+                const data = await response.json().catch(() => null);
+                if (response.ok) { this.set(data); return data; }
+                const code = (data && data.detail && data.detail.code) || 'signed_out';
+                if (code === 'refresh_race') {  // another tab just rotated the cookie: use the new one
+                    await new Promise(r => setTimeout(r, 250 + attempt * 250));
+                    continue;
+                }
+                const e = new Error((data && data.detail && data.detail.message) || 'Your session has expired. Please log in again.');
+                e.code = code; e.status = response.status; throw e;
+            }
+            const e = new Error('Your session has expired. Please log in again.'); e.code = 'session_expired'; e.status = 401; throw e;
+        };
+        const locked = () => (navigator.locks && navigator.locks.request)
+            ? navigator.locks.request('drsakhi-refresh', run)
+            : run();
+        this._inflight = locked().finally(() => { this._inflight = null; });
+        return this._inflight;
+    },
+
+    async token() {
+        if (!this.access || Date.now() > this.expiresAt - 30000) await this.refresh();
+        return this.access;
+    },
+};
+window.DrSakhiSession = Session;
+
+// Records the app has loaded, by kind:id -> version. A save sends the version the doctor was looking at,
+// so if a colleague saved in between, the server answers 409 stale_version instead of overwriting.
+const Versions = {
+    _seen: {},
+    note(kind, id, rec) { if (rec && rec.version !== undefined && id) this._seen[`${kind}:${id}`] = rec.version; return rec; },
+    get(kind, id) { return this._seen[`${kind}:${id}`]; },
+    forget(kind, id) { delete this._seen[`${kind}:${id}`]; },
+    clear() { this._seen = {}; },
+};
+
+/** Remove everything this app saved on the device for the signed-in person. */
+function wipeLocalData() {
+    try {
+        Object.keys(localStorage).filter(k => k.startsWith('mb_') || k.startsWith('drsakhi')).forEach(k => localStorage.removeItem(k));
+    } catch (_) {}
+    try { sessionStorage.clear(); } catch (_) {}
+    Versions.clear();
+}
+window.wipeLocalData = wipeLocalData;
+
+const PUBLIC_AUTH = new Set(['/auth/login', '/auth/signup', '/auth/check-email', '/auth/verification-status',
+    '/auth/resend-verification', '/auth/forgot-password', '/auth/reset-link-check', '/auth/confirm-reset-password']);
+
 const API = {
     // AUTHENTICATION
     async login(email, password) {
@@ -168,13 +262,12 @@ const API = {
     },
 
     async logout() {
-        localStorage.removeItem('mb_clinic_profile');
         if (window.AuthModule && typeof window.AuthModule.doLogout === 'function') {
             await window.AuthModule.doLogout();
             return;
         }
-        localStorage.removeItem('mb_token');
-        localStorage.removeItem('mb_user');
+        await this.endSession();
+        wipeLocalData();
         if (window.AndroidBridge && typeof window.AndroidBridge.logout === 'function') {
             window.AndroidBridge.logout();
         } else {
@@ -182,10 +275,40 @@ const API = {
         }
     },
 
+    /** Ends this device's session on the server and removes the refresh cookie. Never throws. */
+    async endSession() {
+        const headers = { 'Accept': 'application/json', 'X-Requested-With': 'drsakhi' };
+        if (Session.access) headers['Authorization'] = `Bearer ${Session.access}`;
+        try { await fetch(`${API_BASE_URL}/auth/logout`, { method: 'POST', credentials: 'same-origin', headers }); } catch (_) {}
+        Session.clear();
+    },
+
+    async getAccessToken() {
+        try { return await Session.token(); } catch (_) { return null; }
+    },
+
+    // SESSIONS AND DEVICES
+    async refreshSession() { return Session.refresh(); },
+    async listSessions() { return this._fetch('/auth/sessions', 'GET'); },
+    async revokeSession(id) { return this._fetch(`/auth/sessions/${encodeURIComponent(id)}`, 'DELETE'); },
+    async logoutAllDevices(keepCurrent = true) { return this._fetch('/auth/logout-all', 'POST', { keep_current: keepCurrent }); },
+    async changePassword(currentPassword, newPassword) {
+        return this._fetch('/auth/change-password', 'POST', { current_password: currentPassword, new_password: newPassword });
+    },
+    async reauth(password) { return this._fetch('/auth/reauth', 'POST', { password }); },
+
+    // TEAM
+    async getStaff() { return this._fetch('/clinic/staff', 'GET'); },
+    async inviteStaff(email, role) { return this._fetch('/clinic/staff/invites', 'POST', { email, role }); },
+    async cancelInvite(email) { return this._fetch(`/clinic/staff/invites/${encodeURIComponent(email)}`, 'DELETE'); },
+    async changeStaffRole(userId, role) { return this._fetch(`/clinic/staff/${encodeURIComponent(userId)}`, 'PATCH', { role }); },
+    async removeStaff(userId) { return this._fetch(`/clinic/staff/${encodeURIComponent(userId)}`, 'DELETE'); },
+    async acceptInvite(clinicId) { return this._fetch('/clinic/invites/accept', 'POST', { clinic_id: clinicId }); },
+
     // PATIENTS (the whole clinic's patients)
     async getPatients() {
         const list = await this._fetch('/patients', 'GET');
-        return (list || []).map(V1.patientIn);
+        return (list || []).map(p => V1.patientIn(Versions.note('patient', p.id, p)));
     },
 
     async registerPatient(patientData) {
@@ -195,6 +318,8 @@ const API = {
 
     async getPatientProfile(patientId) {
         const data = await this._fetch(`/patients/${patientId}/profile`, 'GET');
+        Versions.note('patient', patientId, data.patient);
+        (data.appointments || []).forEach(a => Versions.note('appt', a.id, a));
         return {
             patient: V1.patientIn(data.patient),
             appointments: (data.appointments || []).map(V1.apptIn),
@@ -202,16 +327,20 @@ const API = {
     },
 
     async updatePatientProfile(patientId, updateData) {
+        const seen = Versions.get('patient', patientId);
         const current = await this._fetch(`/patients/${patientId}`, 'GET');
         const merged = V1.patientOut({ ...V1.patientIn(current), ...updateData });
         merged.extra = { ...(current.extra || {}), ...merged.extra };
-        return V1.patientIn(await this._fetch(`/patients/${patientId}`, 'PATCH', merged));
+        // The version the doctor was looking at, so a colleague's newer save is never overwritten silently.
+        merged.version = seen !== undefined ? seen : current.version;
+        const saved = await this._versioned('patient', patientId, () => this._fetch(`/patients/${patientId}`, 'PATCH', merged));
+        return V1.patientIn(saved);
     },
 
     // APPOINTMENTS
     async getAppointments() {
         const list = await this._fetch('/appointments', 'GET');
-        return (list || []).map(V1.apptIn);
+        return (list || []).map(a => V1.apptIn(Versions.note('appt', a.id, a)));
     },
 
     async bookAppointment(apptData) {
@@ -249,7 +378,9 @@ const API = {
             body.extra = { ...(current.extra || {}), ...extra };
         }
         if (!Object.keys(body).length) return V1.apptIn(await this._fetch(`/appointments/${apptId}`, 'GET'));
-        return V1.apptIn(await this._fetch(`/appointments/${apptId}`, 'PATCH', body));
+        const seen = Versions.get('appt', apptId);
+        if (seen !== undefined) body.version = seen;
+        return V1.apptIn(await this._versioned('appt', apptId, () => this._fetch(`/appointments/${apptId}`, 'PATCH', body)));
     },
 
     async deleteAppointment(apptId) {
@@ -258,7 +389,7 @@ const API = {
     },
 
     async getTrash() {
-        return ((await this._fetch('/appointments/trash', 'GET')) || []).map(V1.apptIn);
+        return ((await this._fetch('/appointments/trash', 'GET')) || []).map(a => V1.apptIn(Versions.note('appt', a.id, a)));
     },
 
     // body: none = old slot; { date, time } = new slot; { unschedule: true } = back to pending with no time.
@@ -277,7 +408,7 @@ const API = {
         }
         const session = parseInt(sessionNumber, 10) || 1;
         const headers = { 'Accept': 'application/json', 'Content-Type': file.type || 'application/octet-stream' };
-        const token = this._getToken();
+        const token = await this.getAccessToken();
         if (token) headers['Authorization'] = `Bearer ${token}`;
         const q = `session_number=${session}&file_name=${encodeURIComponent((file.name || '').slice(0, 200))}`;
 
@@ -289,9 +420,7 @@ const API = {
         }
         const result = await response.json().catch(() => null);
         if (!response.ok) {
-            if (response.status === 401 && token && window.AuthModule && window.AuthModule.doLogout) {
-                window.AuthModule.doLogout('session_expired');
-            }
+            if (response.status === 401) this._sessionEnded(result);
             const err = new Error(this._message(result, response.status));
             err.status = response.status;
             throw err;
@@ -335,18 +464,26 @@ const API = {
             entry_mode: data.entry_mode === 'voice' ? 'voice' : 'manual',
             extra: data,
         };
-        return V1.recordIn(await this._fetch(`/patients/${pid}/assessments`, 'PUT', body));
+        const key = `${pid}:${session}`;
+        const seen = Versions.get('assessment', key);
+        if (seen !== undefined) body.version = seen;
+        return V1.recordIn(await this._versioned('assessment', key,
+            () => this._fetch(`/patients/${pid}/assessments`, 'PUT', body)));
     },
 
     // Every saved assessment of a patient (one per session), oldest session first.
     async listAssessments(patientId) {
         const rows = (await this._fetch(`/patients/${patientId}/assessments`, 'GET')) || [];
+        rows.forEach(r => Versions.note('assessment', `${patientId}:${r.session_number}`, r));
         return rows.map(V1.recordIn).sort((a, b) => a.session_number - b.session_number);
     },
 
     async getAssessment(patientId, sessionNumber = null) {
         const q = sessionNumber ? `?session_number=${sessionNumber}` : '';
-        return V1.recordIn(await this._fetch(`/patients/${patientId}/assessments/latest${q}`, 'GET'));
+        const rec = await this._fetch(`/patients/${patientId}/assessments/latest${q}`, 'GET');
+        if (rec) Versions.note('assessment', `${patientId}:${rec.session_number}`, rec);
+        else if (sessionNumber) Versions.note('assessment', `${patientId}:${sessionNumber}`, { version: 0 });
+        return V1.recordIn(rec);
     },
 
     async saveAudioTranscript(patientId, transcript, snapshot = null, sessionNumber = 1, status = 'completed') {
@@ -447,7 +584,29 @@ const API = {
     },
 
     _getToken() {
-        return localStorage.getItem('mb_token');
+        return Session.access;
+    },
+
+    /** Runs a versioned save; on success remembers the new version, on 409 stale_version forgets the old one
+     *  so the next load picks up the colleague's change. */
+    async _versioned(kind, id, save) {
+        try {
+            const saved = await save();
+            Versions.note(kind, id, saved);
+            return saved;
+        } catch (err) {
+            if (err && err.code === 'stale_version') {
+                Versions.forget(kind, id);
+                err.message = 'Someone else changed this record after you opened it. Please reload it and make your change again.';
+            }
+            throw err;
+        }
+    },
+
+    _sessionEnded(data) {
+        const code = (data && data.detail && data.detail.code) || 'session_expired';
+        Session.clear();
+        if (window.AuthModule && window.AuthModule.doLogout) window.AuthModule.doLogout(code);
     },
 
     _message(data, status) {
@@ -463,11 +622,20 @@ const API = {
         return status >= 500 ? 'Server error. Please try again.' : `Request failed (${status})`;
     },
 
-    async _fetch(endpoint, method = 'GET', body = null) {
+    async _fetch(endpoint, method = 'GET', body = null, _retried = false) {
         const headers = { 'Accept': 'application/json' };
-        const token = this._getToken();
-        if (token) headers['Authorization'] = `Bearer ${token}`;
-        const config = { method, headers };
+        const needsAuth = !PUBLIC_AUTH.has(endpoint.split('?')[0]);
+        if (needsAuth) {
+            let token = null;
+            try {
+                token = await Session.token();
+            } catch (err) {
+                if (err.code !== 'network') this._sessionEnded({ detail: { code: err.code } });
+                throw err;
+            }
+            if (token) headers['Authorization'] = `Bearer ${token}`;
+        }
+        const config = { method, headers, credentials: 'same-origin' };
         if (body !== null && method !== 'GET') {
             headers['Content-Type'] = 'application/json';
             config.body = JSON.stringify(body);
@@ -486,12 +654,18 @@ const API = {
         if (response.status === 204) return null;
         const data = await response.json().catch(() => null);
         if (!response.ok) {
-            if (response.status === 401 && token && !endpoint.startsWith('/auth/') && window.AuthModule && window.AuthModule.doLogout) {
-                window.AuthModule.doLogout('session_expired');
+            const code = (data && data.detail && data.detail.code) || '';
+            if (response.status === 401 && needsAuth) {
+                if (code === 'token_expired' && !_retried) {  // quietly get a new access token and try once more
+                    Session.access = null;
+                    return this._fetch(endpoint, method, body, true);
+                }
+                this._sessionEnded(data);
             }
             const err = new Error(this._message(data, response.status));
             err.status = response.status;
-            err.code = (data && data.detail && data.detail.code) || '';
+            err.code = code;
+            err.detail = data && data.detail;
             console.error(`API Error [${endpoint}]:`, err.message);
             throw err;
         }

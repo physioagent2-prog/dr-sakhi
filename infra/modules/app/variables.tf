@@ -84,3 +84,21 @@ variable "groq_api_key" {
   default     = ""
   sensitive   = true
 }
+
+variable "tenant_isolation" {
+  description = "Run each clinic's database calls with a per-clinic IAM session, so DynamoDB itself refuses other clinics' rows (free: STS has no charge)"
+  type        = bool
+  default     = true
+}
+
+variable "session_idle_days" {
+  description = "Sign a device out after this many days without using the app"
+  type        = number
+  default     = 7
+}
+
+variable "session_max_days" {
+  description = "Always ask for the password again this many days after signing in"
+  type        = number
+  default     = 30
+}
