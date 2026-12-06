@@ -5583,6 +5583,11 @@
             "type": "boolean",
             "title": "Voice Enabled",
             "default": false
+          },
+          "treatment_ai_enabled": {
+            "type": "boolean",
+            "title": "Treatment Ai Enabled",
+            "default": false
           }
         },
         "type": "object",

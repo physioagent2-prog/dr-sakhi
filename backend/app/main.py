@@ -20,6 +20,7 @@ from .routes import treatment as treatment_routes
 from .routes import voice as voice_routes
 from .schemas import Health
 from .services import ai, voice
+from .treatment import llm as treatment_llm
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("drsakhi")
@@ -97,6 +98,7 @@ def create_app() -> FastAPI:
             "database": "connected" if error is None else "unreachable",
             "ai_enabled": ai.is_enabled(),
             "voice_enabled": voice.is_enabled(),
+            "treatment_ai_enabled": treatment_llm.enabled(),
         }
 
     # The Android app's screens (the original mobile web app in frontend/), shown in its WebView.
