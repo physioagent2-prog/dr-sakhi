@@ -332,7 +332,7 @@ function clearSession() {
 }
 
 var LOGOUT_REASON_KEY = 'drsakhi_logout_reason';
-var SERVER_ENDED = { session_expired: 1, session_revoked: 1, access_revoked: 1, account_disabled: 1 };
+var SERVER_ENDED = { signed_out: 1, session_expired: 1, session_revoked: 1, access_revoked: 1, account_disabled: 1 };
 
 /** Sign out: ends the session on the server, wipes this device's copy of the clinic's data and reloads,
  *  so nothing from this account stays in memory for the next person who signs in. */
@@ -341,7 +341,7 @@ async function doLogout(reason) {
     if (loggingOut) return;
     loggingOut = true;
     var userId = window.currentUser && window.currentUser.id;
-    if (!SERVER_ENDED[reason] && window.API && API.endSession) await API.endSession();
+    if (!SERVER_ENDED[reason] && typeof API !== 'undefined' && API.endSession) await API.endSession();
     clearSession();
     if (window.DrSakhiSession) window.DrSakhiSession.announce('logout', userId);
     if (window.ClinicProfile) window.ClinicProfile.onSignedOut();
@@ -388,7 +388,8 @@ async function checkSession() {
         }
         clearSession();
         showAuthPage();
-        if (e && e.code && e.code !== 'session_expired' && M.CODES[e.code]) setAlert('login-alert', 'warn', M.CODES[e.code]);
+        // A session that ended (expired, signed out elsewhere, access removed) says why; a first visit says nothing.
+        if (e && e.code && e.code !== 'signed_out' && M.CODES[e.code]) setAlert('login-alert', 'warn', M.CODES[e.code]);
         else showLogoutReason();
         if (redirect) redirect.after(); else resumePendingVerification();
     }

@@ -448,12 +448,12 @@ def refresh(request: Request, response: Response, body: Optional[RefreshRequest]
         from_cookie = True
         # The cookie is SameSite=Strict; the custom header also blocks other sites (it needs a CORS preflight).
         if token and not request.headers.get(CSRF_HEADER):
-            raise api_error("session_expired")
+            raise api_error("signed_out")
     _limit((f"refresh-ip:{_client_ip(request)}", 300, 600))
     try:
         session, new_token = sessions.refresh(token)
     except sessions.RefreshFailed as exc:
-        return _auth_failure(exc.code, clear_cookie=from_cookie and exc.code != "refresh_race")
+        return _auth_failure(exc.code, clear_cookie=from_cookie and exc.code not in ("refresh_race", "signed_out"))
     user = repository.get_user_by_email(session["email"])
     ok = user is not None and user["id"] == session["user_id"] and not user.get("disabled")
     if ok and _use_cognito() and not user.get("password_hash"):

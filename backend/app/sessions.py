@@ -128,13 +128,16 @@ def revoke_all(user_id: str, reason: str, except_sid: str = "", clinic_id: str =
 
 def refresh(token: str) -> Tuple[dict, str]:
     """Swap a refresh token for a new one (rotation). Returns (session, new_refresh_token).
-    Raises RefreshFailed with code session_expired, refresh_race or session_revoked."""
+    Raises RefreshFailed with code signed_out (no token), session_expired, refresh_race or session_revoked."""
     sid, _, secret = (token or "").partition(".")
     if not sid or not secret:
-        raise RefreshFailed("session_expired")
+        raise RefreshFailed("signed_out")
     session = get(sid, consistent=True)
-    if session is None or session.get("revoked"):
+    if session is None:
         raise RefreshFailed("session_expired")
+    if session.get("revoked"):
+        reason = session.get("revoke_reason", "")
+        raise RefreshFailed("session_expired" if reason in ("expired", "logout") else "session_revoked")
     now = int(time.time())
     presented = _hash(secret)
     if hmac.compare_digest(presented, session.get("prev_rt_hash") or "-"):

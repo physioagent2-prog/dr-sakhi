@@ -174,7 +174,7 @@ const Session = {
                 }
                 const data = await response.json().catch(() => null);
                 if (response.ok) { this.set(data); return data; }
-                const code = (data && data.detail && data.detail.code) || 'session_expired';
+                const code = (data && data.detail && data.detail.code) || 'signed_out';
                 if (code === 'refresh_race') {  // another tab just rotated the cookie: use the new one
                     await new Promise(r => setTimeout(r, 250 + attempt * 250));
                     continue;
