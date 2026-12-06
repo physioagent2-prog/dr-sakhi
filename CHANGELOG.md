@@ -7,6 +7,17 @@ The current version lives in the `VERSION` file.
 
 First structured version.
 
+- AI treatment planning (Treatment Plan tab in the app at /app): one plan per completed assessment, opened from the
+  assessment ("Generate Treatment Plan") or from the patient/session sidebar. Shows the full patient context with
+  missing, conflicting and red-flag information. Claude Haiku on Amazon Bedrock (Australian inference profile) drafts a
+  structured plan (strategy, phases, exercises, Session 01, home programme, safety) using only the clinic's own
+  equipment and session length; code then checks equipment, dosage ceilings and session timing. Doctors edit everything,
+  approve/reject each exercise, save versions, restore old ones and approve. Numbered sessions with their own plan,
+  progress record and AI chat; Session N is planned from what was recorded in earlier sessions. Chat suggestions are
+  proposals that change nothing until approved. Editable document preview and a PDF (made in Python, free) that always
+  uses the latest approved version. Spend guard: per-clinic daily caps and a monthly cap (USD 1.50) enforced in code,
+  plus AWS budget alerts at USD 1 and USD 2.
+
 - Voice assessments are back: on the Assessment screen choose "Fill form manually" or "Via audio script". Record with the mic (or upload an audio file); the server transcribes it with Whisper and writes clinical notes, both on Groq's free plan instead of the old local Whisper + paid Bedrock. Each recording is saved in DynamoDB per patient and session, and "Save assessment" stores the notes as that session's assessment.
 
 - Backend: Python FastAPI with a single DynamoDB table, JWT sign-in, OpenAPI docs at `/api/docs`.
