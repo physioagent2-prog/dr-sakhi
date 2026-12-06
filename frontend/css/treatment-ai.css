@@ -138,3 +138,8 @@ textarea.txp-input{resize:vertical}
 html body.in-app .content .txp-doc-in,.txp-doc-in{min-height:0!important;border:1px dashed transparent!important;border-radius:4px!important;padding:3px 4px!important;font-size:13px!important;box-shadow:none!important;background:transparent!important}
 html body.in-app .content .txp-doc-in:focus{border-color:#3AAECC!important;background:#f7fcfd!important}
 html body.in-app .content .txp-doc-head .txp-doc-in{font-size:20px!important;color:#fff!important}
+
+.txp-history-label{font-weight:600;margin-top:6px}
+.txp-history-label:first-child{margin-top:0}
+.txp-history ul{margin:2px 0 0;padding-left:18px}
+.txp-history li{margin:1px 0}

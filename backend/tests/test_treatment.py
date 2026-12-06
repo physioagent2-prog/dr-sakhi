@@ -441,3 +441,16 @@ def test_block_tolerates_missing_title_and_none_placeholders():
     b = Block.model_validate({"kind": "warm_up", "minutes": 10, "exercise_ids": ["ex1", "None"],
                               "equipment": ["None", "Exercise bike"]})
     assert b.title == "Warm up" and b.details == "" and b.exercise_ids == ["ex1"] and b.equipment == ["Exercise bike"]
+
+
+def test_medical_history_json_reads_as_text():
+    raw = ('{"Known conditions (check all that apply)":["Hypertension","Diabetes","Other: Mild hypertension for 5 years. '
+           '\\t•\\tType 2 diabetes, diagnosed 3 years ago."],"Current medications":"Amlodipine 5 mg once daily. '
+           '\\t•\\tMetformin 500 mg twice daily.","Allergies":"NKDA"}')
+    secs, text, meds = cx.parse_history(raw)
+    assert secs[0] == {"label": "Known conditions", "items": ["Hypertension", "Diabetes", "Other: Mild hypertension for 5 years.",
+                                                               "Type 2 diabetes, diagnosed 3 years ago."]}
+    assert meds == "Amlodipine 5 mg once daily; Metformin 500 mg twice daily"
+    assert "{" not in text and "\t" not in text and "•" not in text
+    assert cx.parse_history("Type 2 diabetes")[1] == "Type 2 diabetes"
+    assert cx.parse_history("")[0] == []
