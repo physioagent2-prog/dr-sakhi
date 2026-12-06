@@ -179,6 +179,13 @@
     const p = c.context.patient, a = c.context.assessment || {}, cl = c.clinic, f = c.flags, g = c.context.goals || {};
     const v = x => (x === null || x === undefined || x === '' || (Array.isArray(x) && !x.length)) ? '<span class="txp-missing">Not recorded</span>' : esc(Array.isArray(x) ? x.join(', ') : x);
     const row = (k, x) => `<div class="txp-kv"><span>${k}</span><div>${v(x)}</div></div>`;
+    const historyRow = pt => {
+      const secs = pt.medical_history_sections || [];
+      if (!secs.length) return row('Medical history', pt.medical_history);
+      return `<div class="txp-kv"><span>Medical history</span><div class="txp-history">${secs.map(s =>
+        `${s.label ? `<div class="txp-history-label">${esc(s.label)}</div>` : ''}${s.items.length > 1
+          ? `<ul>${s.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : `<div>${esc(s.items[0])}</div>`}`).join('')}</div></div>`;
+    };
     const flagBox = (f.red_flags.length || f.missing.length || f.conflicts.length || f.unverified.length) ? `
       <div class="txp-flags">
         ${f.red_flags.length ? `<div class="txp-flag red"><b>Red flags: medical review needed before exercise.</b><ul>${f.red_flags.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
@@ -194,7 +201,7 @@
           ${a.pain_score != null ? `<div class="txp-pain">Pain <b>${a.pain_score}</b>/10</div>` : ''}</div>
         ${flagBox}
         <details open><summary>Registration and medical history</summary>
-          ${row('Date of birth', p.date_of_birth)}${row('Phone', p.phone)}${row('Medical history', p.medical_history)}${row('Medications', p.medications)}${row('Registered', (p.registered_at || '').slice(0, 10))}</details>
+          ${row('Date of birth', p.date_of_birth)}${row('Phone', p.phone)}${historyRow(p)}${row('Medications', p.medications)}${row('Registered', (p.registered_at || '').slice(0, 10))}</details>
         <details ${withPlanInfo ? '' : 'open'}><summary>Present complaint, symptoms and pain</summary>
           ${row('Chief complaint', a.chief_complaint)}${row('Onset', a.onset)}${row('Pain', a.pain_score != null ? a.pain_score + '/10' : '')}${row('Pain type', a.pain_types)}${row('Symptoms', a.symptoms)}</details>
         <details><summary>Assessment findings</summary>

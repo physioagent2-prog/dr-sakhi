@@ -9,11 +9,50 @@
 address or date of birth (age only), no clinic contact details.
 """
 
+import json
 import re
 from datetime import date
 from typing import Dict, List, Optional, Tuple
 
 DEFAULT_SESSION_MINUTES = 45
+
+
+def _pieces(value) -> List[str]:
+    """Split pasted text such as "a. \t•\tb" or "Other: x \t•\t y" into clean separate entries."""
+    out: List[str] = []
+    for item in (value if isinstance(value, list) else [value]):
+        if isinstance(item, (dict, list)):
+            item = json.dumps(item, ensure_ascii=False)
+        for part in re.split(r"[\n\t]*[•●▪◦][\t ]*|\n+", str(item or "")):
+            part = re.sub(r"\s+", " ", part).strip(" ;,\t")
+            if part:
+                out.append(part)
+    return out
+
+
+def parse_history(raw) -> Tuple[List[Dict], str, str]:
+    """Medical history is saved by the registration form as a JSON object of question -> answer(s).
+    Returns (sections [{label, items}], plain text, current medications) so it reads as text, not code."""
+    data = raw
+    if isinstance(raw, str) and raw.strip().startswith("{"):
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            data = raw
+    if not isinstance(data, dict):
+        text = " ".join(_pieces(raw)) if raw else ""
+        return ([{"label": "", "items": _pieces(raw)}] if raw else []), text, ""
+    sections, meds = [], ""
+    for label, value in data.items():
+        items = _pieces(value)
+        if not items:
+            continue
+        label = re.sub(r"\s*\(.*?\)\s*$", "", str(label)).strip()  # "(check all that apply)"
+        sections.append({"label": label, "items": items})
+        if "medication" in label.lower() and not meds:
+            meds = "; ".join(i.rstrip(". ") for i in items)
+    text = "\n".join(f"{x['label']}: {'; '.join(i.rstrip('. ') for i in x['items'])}" for x in sections)
+    return sections, text, meds
 
 # Words that, in the complaint, symptoms or history, need a clinician's review before exercise is planned.
 RED_FLAGS: List[Tuple[str, str]] = [
@@ -125,6 +164,8 @@ def patient_context(repo, patient_id: str, assessment_session: Optional[int] = N
         done = [a for a in assessments if _done(a)]
         chosen = done[-1] if done else None
     extra = patient.get("extra") or {}
+    history_sections, history_text, history_meds = parse_history(patient.get("medical_history", ""))
+    meds = extra.get("medications", "") if isinstance(extra, dict) else ""
     return {
         "patient": {
             "id": patient.get("id"),
@@ -134,8 +175,9 @@ def patient_context(repo, patient_id: str, assessment_session: Optional[int] = N
             "gender": patient.get("gender", ""),
             "phone": patient.get("phone", ""),
             "occupation": patient.get("occupation", ""),
-            "medical_history": patient.get("medical_history", ""),
-            "medications": extra.get("medications", "") if isinstance(extra, dict) else "",
+            "medical_history": history_text,
+            "medical_history_sections": history_sections,
+            "medications": meds or history_meds,
             "registered_at": patient.get("created_at", ""),
         },
         "assessment": chosen,
