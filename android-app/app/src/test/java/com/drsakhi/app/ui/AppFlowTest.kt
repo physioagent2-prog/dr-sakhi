@@ -50,7 +50,7 @@ class AppFlowTest {
         rule.onNodeWithTag("signIn").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Today's schedule").assertIsDisplayed()
-        rule.onNodeWithTag("stat:Pending requests").assertIsDisplayed()
+        rule.onNodeWithTag("stat:Pending Appointments").assertIsDisplayed()
         assertEquals("Asha Demo", deps.session.user.value?.fullName)
     }
 
@@ -119,7 +119,8 @@ class AppFlowTest {
         rule.waitForIdle()
         assertEquals(AppointmentStatus.CANCELLED, api.appointments.first { it.id == "a2" }.status)
 
-        rule.onNodeWithTag("tab:trash").performClick()
+        rule.onNodeWithTag("tab:more").performClick()
+        rule.onNodeWithTag("more:trash").performClick()
         rule.onNodeWithText("Meera Shah").assertIsDisplayed()
         rule.onNodeWithTag("restore:a2").performClick()
         rule.waitForIdle()
@@ -147,7 +148,8 @@ class AppFlowTest {
         val deps = FakeClinicApi.deps(api, signedIn = true)
         launch(deps)
 
-        rule.onNodeWithTag("tab:assistant").performClick()
+        rule.onNodeWithTag("tab:more").performClick()
+        rule.onNodeWithTag("more:assistant").performClick()
         rule.onNodeWithTag("chatInput").performTextInput("Knee exercises?")
         rule.onNodeWithTag("chatSend").performClick()
         rule.waitForIdle()
@@ -159,7 +161,8 @@ class AppFlowTest {
         rule.waitForIdle()
         rule.onNodeWithText("The AI assistant is turned off").assertIsDisplayed()
 
-        rule.onNodeWithTag("tab:account").performClick()
+        rule.onNodeWithTag("tab:more").performClick()
+        rule.onNodeWithTag("more:account").performClick()
         rule.onNodeWithTag("signOut").performScrollTo().performClick()
         rule.waitForIdle()
         assertNull(deps.session.user.value)

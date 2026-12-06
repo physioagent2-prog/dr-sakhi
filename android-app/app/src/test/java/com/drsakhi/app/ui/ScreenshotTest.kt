@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -37,9 +39,10 @@ class ScreenshotTest {
         DrSakhiTheme { CompositionLocalProvider(LocalDeps provides deps) { DrSakhiRoot() } }
     }
 
-    private fun shot(name: String) {
+    private fun shot(name: String, lastRoot: Boolean = false) {
         rule.waitForIdle()
-        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        val node = if (lastRoot) rule.onAllNodes(isRoot()).onLast() else rule.onRoot()
+        val bitmap = node.captureToImage().asAndroidBitmap()
         File(outDir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -56,6 +59,9 @@ class ScreenshotTest {
         shot("03-dashboard")
         rule.onNodeWithTag("tab:patients").performClick()
         shot("04-patients")
+        rule.onNodeWithTag("addPatient").performClick()
+        shot("04b-register-patient")
+        rule.onNodeWithTag("back").performClick()
         rule.onNodeWithTag("patient:Ravi Kumar").performClick()
         shot("05-patient-overview")
         rule.onNodeWithTag("ptab:Assessment").performClick()
@@ -68,11 +74,16 @@ class ScreenshotTest {
         rule.onNodeWithTag("edit:a2").performClick()
         shot("09-appointment-form")
         rule.onNodeWithTag("back").performClick()
-        rule.onNodeWithTag("tab:assistant").performClick()
+        rule.onNodeWithTag("tab:pick-assess").performClick()
+        shot("09b-assess-pick-patient")
+        rule.onNodeWithTag("tab:more").performClick()
+        shot("09c-more-menu", lastRoot = true)
+        rule.onNodeWithTag("more:assistant").performClick()
         rule.onNodeWithTag("chatInput").performTextInput("Home exercises for knee pain?")
         rule.onNodeWithTag("chatSend").performClick()
         shot("10-assistant")
-        rule.onNodeWithTag("tab:account").performClick()
+        rule.onNodeWithTag("tab:more").performClick()
+        rule.onNodeWithTag("more:account").performClick()
         shot("11-account")
     }
 }

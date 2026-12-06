@@ -131,11 +131,12 @@ fun SectionCard(
     trailing: @Composable (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // White, 18dp corners and a soft shadow, like the earlier app's cards.
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Border),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (title != null || trailing != null) {
@@ -476,6 +477,16 @@ fun DetailRow(label: String, value: String) {
     Column {
         Text(label, style = MaterialTheme.typography.labelMedium, color = Muted)
         Text(value.ifBlank { "—" }, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Upper-case section heading with a cyan bar, e.g. "PATIENT REGISTRATION". */
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Row(modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(4.dp).fillMaxHeight().padding(vertical = 2.dp).background(com.drsakhi.app.ui.theme.Cyan, RoundedCornerShape(2.dp)))
+        Spacer(Modifier.width(8.dp))
+        Text(text.uppercase(), color = Navy, fontSize = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp)
     }
 }
 

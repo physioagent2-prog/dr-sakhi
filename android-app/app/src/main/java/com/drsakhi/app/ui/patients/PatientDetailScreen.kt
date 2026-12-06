@@ -65,6 +65,7 @@ private val TABS = listOf("Overview", "Assessment", "Session Design", "Treatment
 @Composable
 fun PatientDetailScreen(
     patientId: String,
+    initialTab: Int = 0,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onBook: (nextSession: Int) -> Unit,
@@ -73,7 +74,7 @@ fun PatientDetailScreen(
     val deps = LocalDeps.current
     val vm: PatientDetailViewModel = viewModel { PatientDetailViewModel(deps.api, patientId) }
     val state by vm.state.collectAsState()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     var chosenSession by rememberSaveable { mutableStateOf<Int?>(null) }
     LaunchedEffect(Unit) { vm.load() }
 

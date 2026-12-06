@@ -23,6 +23,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -49,7 +50,9 @@ import com.drsakhi.app.ui.components.Avatar
 import com.drsakhi.app.ui.components.EmptyState
 import com.drsakhi.app.ui.components.ErrorBanner
 import com.drsakhi.app.ui.components.LoadingBox
+import com.drsakhi.app.ui.components.GradientButton
 import com.drsakhi.app.ui.components.ScreenScaffold
+import com.drsakhi.app.ui.components.SectionLabel
 import com.drsakhi.app.ui.theme.Border
 import com.drsakhi.app.ui.theme.Muted
 import com.drsakhi.app.ui.theme.Navy
@@ -69,9 +72,18 @@ class PatientsViewModel(private val api: ClinicApi) : LoadViewModel<List<Patient
     }
 }
 
+@Composable
+fun PatientsScreen(onOpen: (String) -> Unit, onAdd: () -> Unit) =
+    PatientList(label = "Patient Registration", addLabel = "Register new patient", onOpen = onOpen, onAdd = onAdd)
+
+/** Opens a patient straight on their Assessment, Session Design or Treatment Plan tab. */
+@Composable
+fun PatientPickerScreen(purpose: String, onPick: (String) -> Unit, onAdd: () -> Unit) =
+    PatientList(label = "Select patient · $purpose", addLabel = "Register new patient", onOpen = onPick, onAdd = onAdd)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PatientsScreen(onOpen: (String) -> Unit, onAdd: () -> Unit) {
+private fun PatientList(label: String, addLabel: String, onOpen: (String) -> Unit, onAdd: () -> Unit) {
     val deps = LocalDeps.current
     val vm: PatientsViewModel = viewModel { PatientsViewModel(deps.api) }
     val state by vm.state.collectAsState()
@@ -81,53 +93,43 @@ fun PatientsScreen(onOpen: (String) -> Unit, onAdd: () -> Unit) {
     val all = state.data
     val shown = all?.let { PatientsViewModel.filter(it, query) }.orEmpty()
 
-    ScreenScaffold(
-        title = null,
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onAdd,
-                icon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
-                text = { Text("New patient") },
-                containerColor = Navy,
-                contentColor = Color.White,
-                modifier = Modifier.testTag("addPatient"),
-            )
-        },
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            Text(
-                if (all != null) "Patient Registration · ${all.size} patient${if (all.size == 1) "" else "s"}" else "Patient Registration",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 10.dp),
-            )
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Search by name, phone or email") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("search"),
-            )
-            PullToRefreshBox(
-                isRefreshing = state.loading && all != null,
-                onRefresh = vm::load,
-                modifier = Modifier.fillMaxSize(),
+    ScreenScaffold(title = null) { padding ->
+        PullToRefreshBox(
+            isRefreshing = state.loading && all != null,
+            onRefresh = vm::load,
+            modifier = Modifier.padding(padding).fillMaxSize(),
+        ) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(14.dp, 14.dp, 14.dp, 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    item { ErrorBanner(state.error, onRetry = vm::load) }
-                    if (all == null && state.loading) item { LoadingBox() }
-                    if (all != null && shown.isEmpty()) {
-                        item {
-                            EmptyState(if (all.isEmpty()) "No patients yet. Add your first patient." else "No patients match your search.")
-                        }
-                    }
-                    items(shown, key = { it.id }) { p -> PatientRow(p) { onOpen(p.id) } }
+                item {
+                    SectionLabel(if (all != null) "$label · ${all.size}" else label)
                 }
+                item {
+                    GradientButton(addLabel, onClick = onAdd, modifier = Modifier.fillMaxWidth().testTag("addPatient"))
+                }
+                item {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("Search by name, phone or email") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White),
+                        modifier = Modifier.fillMaxWidth().testTag("search"),
+                    )
+                }
+                item { ErrorBanner(state.error, onRetry = vm::load) }
+                if (all == null && state.loading) item { LoadingBox() }
+                if (all != null && shown.isEmpty()) {
+                    item {
+                        EmptyState(if (all.isEmpty()) "No patients yet. Register your first patient." else "No patients match your search.")
+                    }
+                }
+                items(shown, key = { it.id }) { p -> PatientRow(p) { onOpen(p.id) } }
             }
         }
     }
@@ -137,9 +139,9 @@ fun PatientsScreen(onOpen: (String) -> Unit, onAdd: () -> Unit) {
 private fun PatientRow(p: Patient, onClick: () -> Unit) {
     Card(
         Modifier.fillMaxWidth().clickable(onClick = onClick).testTag("patient:${p.fullName}"),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Border),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar(p.fullName)

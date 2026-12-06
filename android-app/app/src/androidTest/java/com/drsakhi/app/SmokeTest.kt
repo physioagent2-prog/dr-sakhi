@@ -36,7 +36,8 @@ class SmokeTest {
         rule.onNodeWithTag("patient:Ravi Kumar").assertIsDisplayed()
         rule.onNodeWithTag("tab:appointments").performClick()
         rule.onNodeWithText("Meera Shah").assertIsDisplayed()
-        rule.onNodeWithTag("tab:account").performClick()
+        rule.onNodeWithTag("tab:more").performClick()
+        rule.onNodeWithTag("more:account").performClick()
         rule.onNodeWithTag("signOut").assertIsDisplayed()
     }
 }
