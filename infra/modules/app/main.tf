@@ -118,6 +118,7 @@ data "aws_iam_policy_document" "lambda" {
     sid = "UserPool"
     actions = [
       "cognito-idp:ListUserPoolClients", "cognito-idp:AdminCreateUser", "cognito-idp:AdminSetUserPassword",
+      "cognito-idp:AdminGetUser",
     ]
     resources = ["arn:aws:cognito-idp:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:userpool/*"]
   }

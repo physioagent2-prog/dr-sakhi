@@ -44,7 +44,7 @@ export default function Signup() {
         <Field label="Phone (optional)">
           <input type="tel" autoComplete="tel" value={form.phone} onChange={set("phone")} />
         </Field>
-        <Field label="Password" hint="At least 8 characters with a letter and a number">
+        <Field label="Password" hint="8+ characters with upper and lower case letters, a number and a special character">
           <input type="password" required minLength={8} autoComplete="new-password" value={form.password} onChange={set("password")} />
         </Field>
         <Field label="Confirm password">

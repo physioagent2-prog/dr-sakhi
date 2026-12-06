@@ -128,6 +128,18 @@ def confirm_forgot_password(email: str, code: str, new_password: str) -> None:
     _call("confirm_forgot_password", ClientId=client_id(), Username=email, ConfirmationCode=code, Password=new_password)
 
 
+def email_verified(email: str) -> bool:
+    """True once the user clicked the verification link (or signed in with Google)."""
+    try:
+        user = _call("admin_get_user", UserPoolId=pool_id(), Username=email)
+    except CognitoError as exc:
+        if exc.code == "UserNotFoundException":
+            return False
+        raise
+    # Confirming sign-up from the emailed link is what verifies the email (email is auto-verified).
+    return user.get("UserStatus") in ("CONFIRMED", "EXTERNAL_PROVIDER")
+
+
 def import_user(email: str, password: str, full_name: str) -> None:
     """Move an account made before Cognito (password checked by this API) into the user pool."""
     _call(
@@ -219,14 +231,23 @@ def custom_message(event: dict) -> dict:
         link = f"{base}api/auth/verify-email?email={q_email}&code={code}"
         resp["emailSubject"] = "Verify your DoctorSakhi email"
         resp["emailMessage"] = _email_html(
-            "Verify your email", "Click the button to verify your email and finish creating your account.",
+            "Verify your email",
+            "Click the button to verify your email and finish creating your DoctorSakhi account. "
+            "If you didn't sign up, ignore this email.",
             link, "Verify email",
         )
     elif source == "CustomMessage_ForgotPassword":
-        link = f"{base}app/?mode=reset&email={q_email}&code={code}"
+        from .security import create_purpose_token
+
+        # A signed, 1-hour token instead of the bare address, so the app can tell an expired link
+        # before asking for a new password. Cognito's own reset code also expires after 1 hour.
+        t = create_purpose_token("reset", email, minutes=60)
+        link = f"{base}app/?mode=reset&t={t}&code={code}"
         resp["emailSubject"] = "Reset your DoctorSakhi password"
         resp["emailMessage"] = _email_html(
-            "Reset your password", "Click the button to choose a new password. The link works for one hour.",
+            "Reset your password",
+            "Someone asked to reset the password for this email. Click the button to choose a new password. "
+            "The link works for one hour. If it wasn't you, ignore this email: your password stays the same.",
             link, "Reset password",
         )
     return event

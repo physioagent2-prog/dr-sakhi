@@ -53,7 +53,7 @@ export default function Account() {
           <Field label="Current password">
             <input type="password" required autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} />
           </Field>
-          <Field label="New password" hint="At least 8 characters with a letter and a number">
+          <Field label="New password" hint="8+ characters with upper and lower case letters, a number and a special character">
             <input type="password" required minLength={8} autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
           </Field>
           {pwMsg && <Alert kind={pwMsg.kind}>{pwMsg.text}</Alert>}

@@ -60,6 +60,21 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
 
+    @app.middleware("http")
+    async def security_headers(request, call_next):
+        response = await call_next(request)
+        h = response.headers
+        h.setdefault("X-Content-Type-Options", "nosniff")
+        h.setdefault("X-Frame-Options", "DENY")
+        # Reset and verify links carry one-time codes in the address: never send them on to other sites.
+        h.setdefault("Referrer-Policy", "no-referrer")
+        h.setdefault("Permissions-Policy", "camera=(), geolocation=(), microphone=(self)")
+        if s.APP_ENV != "local":
+            h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        if request.url.path.startswith("/api/auth"):
+            h["Cache-Control"] = "no-store"
+        return response
+
     app.include_router(auth.router, prefix="/api/auth", tags=["Auth"])
     app.include_router(patients.router, prefix="/api/patients", tags=["Patients"])
     app.include_router(clinical.router, prefix="/api/patients", tags=["Clinical records"])

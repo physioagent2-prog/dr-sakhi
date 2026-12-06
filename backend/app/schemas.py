@@ -5,6 +5,25 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+PASSWORD_RULES = (
+    "at least 8 characters, an uppercase letter, a lowercase letter, a number and a special character (@ # $ ! % * ? & …)"
+)
+
+
+def check_password_strength(v: str) -> str:
+    """Same rules as the Cognito password policy and the live checklist on the sign-up screen."""
+    ok = (
+        len(v) >= 8
+        and any(c.isupper() for c in v)
+        and any(c.islower() for c in v)
+        and any(c.isdigit() for c in v)
+        and any(not c.isalnum() and not c.isspace() for c in v)
+    )
+    if not ok:
+        raise ValueError("Password needs " + PASSWORD_RULES)
+    return v
+
+
 AppointmentStatus = Literal["Pending", "Confirmed", "Completed", "Cancelled"]
 TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
 
@@ -21,9 +40,7 @@ class SignupRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def _strong_enough(cls, v: str) -> str:
-        if not any(c.isdigit() for c in v) or not any(c.isalpha() for c in v):
-            raise ValueError("Password needs at least one letter and one number")
-        return v
+        return check_password_strength(v)
 
 
 class LoginRequest(BaseModel):
@@ -49,10 +66,12 @@ class TokenResponse(BaseModel):
 
 
 class VerificationPending(BaseModel):
-    """Sign up (or sign in) worked, but the email must be verified first. A link was emailed."""
+    """Sign up worked, but the email must be verified first. A link was emailed.
+    Poll POST /api/auth/verification-status with `pending_token` to know when the link was clicked."""
     next_step: Literal["verify-email"] = "verify-email"
     email: EmailStr
     message: str
+    pending_token: str
 
 
 class EmailRequest(BaseModel):
@@ -60,9 +79,32 @@ class EmailRequest(BaseModel):
 
 
 class ResetPasswordRequest(BaseModel):
-    email: EmailStr
+    token: str = Field(min_length=10, max_length=2000, description="The `t` value from the reset link")
     code: str = Field(min_length=1, max_length=20)
     new_password: str = Field(min_length=8, max_length=128)
+
+    _strong = field_validator("new_password")(classmethod(lambda cls, v: check_password_strength(v)))
+
+
+class ResetLinkCheck(BaseModel):
+    token: str = Field(min_length=10, max_length=2000)
+
+
+class ResetLinkInfo(BaseModel):
+    email_hint: str
+
+
+class PendingToken(BaseModel):
+    pending_token: str = Field(min_length=10, max_length=2000)
+
+
+class VerificationStatus(BaseModel):
+    verified: bool
+
+
+class EmailCheck(BaseModel):
+    ok: bool
+    message: str = ""
 
 
 class MessageResponse(BaseModel):
@@ -77,6 +119,8 @@ class UpdateProfileRequest(BaseModel):
 class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str = Field(min_length=8, max_length=128)
+
+    _strong = field_validator("new_password")(classmethod(lambda cls, v: check_password_strength(v)))
 
 
 # ---------- patients ----------

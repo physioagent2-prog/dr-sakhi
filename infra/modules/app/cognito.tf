@@ -29,9 +29,9 @@ resource "aws_cognito_user_pool" "main" {
   password_policy {
     minimum_length                   = 8
     require_numbers                  = true
-    require_lowercase                = false
-    require_uppercase                = false
-    require_symbols                  = false
+    require_lowercase                = true
+    require_uppercase                = true
+    require_symbols                  = true
     temporary_password_validity_days = 7
   }
 

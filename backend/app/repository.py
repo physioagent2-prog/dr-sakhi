@@ -362,3 +362,18 @@ def save_clinic_profile(user_id: str, data: dict) -> dict:
     profile = {**data, "uid": user_id, "updated_at": now_iso()}
     _put({"PK": f"CLINIC#{user_id}", "SK": "PROFILE", "type": "clinic", **profile})
     return _from_dynamo(_to_dynamo(profile))
+
+
+# ---------- rate limits (sign-in, sign-up and email sending) ----------
+
+def hit_rate_limit(key: str, limit: int, window_seconds: int) -> bool:
+    """Count one attempt for `key`. Returns False once more than `limit` happen in the current window.
+    Counters delete themselves through the table's TTL, so this stays free."""
+    window = int(time.time()) // window_seconds
+    resp = get_table().update_item(
+        Key={"PK": f"RATE#{key}", "SK": f"W#{window}"},
+        UpdateExpression="ADD hits :one SET expires_at = if_not_exists(expires_at, :exp)",
+        ExpressionAttributeValues={":one": 1, ":exp": (window + 2) * window_seconds},
+        ReturnValues="UPDATED_NEW",
+    )
+    return int(resp["Attributes"]["hits"]) <= limit

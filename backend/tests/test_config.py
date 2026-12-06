@@ -26,3 +26,10 @@ def test_mobile_app_served_at_app(client):
         assert r.status_code == 200, path
         assert "DoctorSakhi" in r.text
     assert client.get("/app/js/api.js").status_code == 200
+
+
+def test_security_headers(client):
+    r = client.get("/app/")
+    assert r.headers["Referrer-Policy"] == "no-referrer"
+    assert r.headers["X-Frame-Options"] == "DENY"
+    assert client.post("/api/auth/login", json={"email": "a@example.com", "password": "x"}).headers["Cache-Control"] == "no-store"

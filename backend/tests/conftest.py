@@ -23,6 +23,14 @@ from app import db  # noqa: E402
 from app.config import get_settings  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def fake_dns(monkeypatch):
+    """No real DNS in tests: domains with 'nomail' in them don't accept mail, everything else does."""
+    from app import email_check
+
+    monkeypatch.setattr(email_check, "_domain_accepts_mail", lambda domain: "nomail" not in domain)
+
+
 @pytest.fixture
 def client():
     get_settings.cache_clear()
@@ -39,7 +47,7 @@ def client():
 def auth(client):
     r = client.post(
         "/api/auth/signup",
-        json={"email": "therapist@example.com", "password": "Secret123", "full_name": "Test Therapist"},
+        json={"email": "therapist@example.com", "password": "Secret@123", "full_name": "Test Therapist"},
     )
     assert r.status_code == 201, r.text
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
