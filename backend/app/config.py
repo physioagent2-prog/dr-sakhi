@@ -1,0 +1,82 @@
+"""Application settings, loaded from environment variables or a .env file."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, List, Literal
+
+from pydantic import field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+# Repo root locally (backend/app/config.py -> repo). In the Lambda zip VERSION and web/ sit next to app/.
+_APP_PARENT = Path(__file__).resolve().parents[1]
+ROOT_DIR = _APP_PARENT if (_APP_PARENT / "VERSION").exists() else _APP_PARENT.parent
+DEFAULT_JWT_SECRET = "local-dev-only-secret-change-me-before-deploying"
+
+
+def _read_version() -> str:
+    try:
+        return (ROOT_DIR / "VERSION").read_text().strip()
+    except OSError:
+        return "0.0.0"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    APP_NAME: str = "Dr. Sakhi Clinic API"
+    # local = your computer, test = AWS test environment, prod = AWS production
+    APP_ENV: Literal["local", "test", "prod"] = "local"
+
+    # DynamoDB
+    AWS_REGION: str = "ap-southeast-2"
+    DYNAMODB_TABLE: str = "drsakhi-local"
+    # Set to http://localhost:8001 to use DynamoDB Local (docker compose up -d)
+    DYNAMODB_ENDPOINT_URL: str = ""
+    # true = in-memory fake DynamoDB (no Docker, no AWS). Data resets on restart.
+    USE_IN_MEMORY_DB: bool = False
+    # Create the table on startup if it does not exist (local only)
+    AUTO_CREATE_TABLE: bool = True
+    # Add a demo login and sample patients on startup (local only)
+    SEED_DEMO_DATA: bool = False
+
+    # Auth
+    JWT_SECRET: str = DEFAULT_JWT_SECRET
+    JWT_EXPIRE_MINUTES: int = 8 * 60
+    ALLOW_SIGNUP: bool = True
+
+    # Comma separated list of web origins allowed to call the API
+    CORS_ORIGINS: Annotated[List[str], NoDecode] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+    # Optional AI assistant via Amazon Bedrock (costs money per request, off by default)
+    AI_ENABLED: bool = False
+    BEDROCK_MODEL_ID: str = ""
+
+    # Serve the built web app (web/dist) from the API on the same port
+    SERVE_WEB: bool = True
+
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def _split_origins(cls, value):
+        if isinstance(value, str) and not value.strip().startswith("["):
+            return [o.strip() for o in value.split(",") if o.strip()]
+        return value
+
+    @model_validator(mode="after")
+    def _check_production_safety(self):
+        if self.APP_ENV != "local":
+            if self.JWT_SECRET == DEFAULT_JWT_SECRET or len(self.JWT_SECRET) < 32:
+                raise ValueError("JWT_SECRET must be set to a random value of 32+ characters outside local")
+            if self.USE_IN_MEMORY_DB:
+                raise ValueError("USE_IN_MEMORY_DB is only allowed when APP_ENV=local")
+            if "*" in self.CORS_ORIGINS:
+                raise ValueError("CORS_ORIGINS must list real origins outside local")
+        return self
+
+    @property
+    def version(self) -> str:
+        return _read_version()
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

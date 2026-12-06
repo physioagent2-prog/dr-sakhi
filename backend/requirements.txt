@@ -1,16 +1,10 @@
-fastapi
-uvicorn
-supabase
-python-dotenv
-pydantic
-pydantic-settings
-python-multipart
-PyJWT[crypto]
-passlib[bcrypt]
-boto3
-mangum
-sqlalchemy
-psycopg2-binary
-openai-whisper
-soundfile
-pydub
+# Runtime dependencies (also packaged into the AWS Lambda zip)
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30
+pydantic>=2.7,<3
+pydantic-settings>=2.3
+email-validator>=2.1
+boto3>=1.34
+PyJWT>=2.8
+bcrypt>=4.1
+mangum>=0.17

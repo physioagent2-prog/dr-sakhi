@@ -22,3 +22,23 @@ google-services.json
 Thumbs.db
 build_lambda/
 *.zip
+
+# Web
+node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
+.pytest_cache/
+.ruff_cache/
+
+# DynamoDB Local data (docker compose)
+.dynamodb/
+infra/build/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl

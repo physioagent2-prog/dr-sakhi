@@ -1,0 +1,12 @@
+# Local database for development. Free, runs on your computer, no AWS account needed.
+#   docker compose up -d      start DynamoDB Local on http://localhost:8001
+#   docker compose down       stop it (data is kept in ./.dynamodb)
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:latest
+    command: "-jar DynamoDBLocal.jar -sharedDb -dbPath /home/dynamodblocal/data"
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./.dynamodb:/home/dynamodblocal/data
+    user: root

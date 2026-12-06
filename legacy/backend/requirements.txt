@@ -1,0 +1,16 @@
+fastapi
+uvicorn
+supabase
+python-dotenv
+pydantic
+pydantic-settings
+python-multipart
+PyJWT[crypto]
+passlib[bcrypt]
+boto3
+mangum
+sqlalchemy
+psycopg2-binary
+openai-whisper
+soundfile
+pydub

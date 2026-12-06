@@ -1,0 +1,63 @@
+"""Optional AI assistant using Amazon Bedrock.
+
+Bedrock is billed per request, so it is off unless AI_ENABLED=true and BEDROCK_MODEL_ID is set.
+"""
+
+import logging
+from typing import Optional
+
+from .. import repository
+from ..config import get_settings
+
+logger = logging.getLogger(__name__)
+
+SYSTEM_PROMPT = (
+    "You are Dr. Sakhi, an assistant for physiotherapists. Give concise, evidence-based clinical "
+    "suggestions. You support the therapist's judgement and never replace it. If something needs "
+    "urgent medical attention, say so clearly."
+)
+
+
+class AIUnavailable(Exception):
+    pass
+
+
+def is_enabled() -> bool:
+    s = get_settings()
+    return s.AI_ENABLED and bool(s.BEDROCK_MODEL_ID)
+
+
+def _patient_context(patient_id: Optional[str]) -> str:
+    if not patient_id:
+        return ""
+    patient = repository.get_patient(patient_id)
+    if not patient:
+        return ""
+    lines = [f"Patient: {patient['full_name']}, gender {patient.get('gender') or 'n/a'}, DOB {patient.get('date_of_birth') or 'n/a'}"]
+    if patient.get("medical_history"):
+        lines.append(f"History: {patient['medical_history']}")
+    assessment = repository.get_clinical("assessment", patient_id)
+    if assessment:
+        lines.append(
+            f"Latest assessment (session {assessment['session_number']}): complaint {assessment.get('chief_complaint')}, "
+            f"pain {assessment.get('pain_score')}/10, limitations {assessment.get('functional_limitations')}"
+        )
+    return "\n".join(lines)
+
+
+def chat(message: str, patient_id: Optional[str] = None) -> str:
+    if not is_enabled():
+        raise AIUnavailable("The AI assistant is turned off. Set AI_ENABLED=true and BEDROCK_MODEL_ID to use it.")
+    import boto3
+
+    s = get_settings()
+    context = _patient_context(patient_id)
+    text = f"{context}\n\nQuestion: {message}" if context else message
+    client = boto3.client("bedrock-runtime", region_name=s.AWS_REGION)
+    resp = client.converse(
+        modelId=s.BEDROCK_MODEL_ID,
+        system=[{"text": SYSTEM_PROMPT}],
+        messages=[{"role": "user", "content": [{"text": text}]}],
+        inferenceConfig={"maxTokens": 800},
+    )
+    return "".join(part.get("text", "") for part in resp["output"]["message"]["content"])
