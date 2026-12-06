@@ -1,0 +1,131 @@
+import type {
+  Appointment,
+  AppointmentInput,
+  Assessment,
+  DashboardStats,
+  Health,
+  Patient,
+  PatientInput,
+  PatientProfile,
+  SessionPlan,
+  TokenResponse,
+  TreatmentPlan,
+  User,
+} from "./types";
+
+// Empty means "same origin": Vite proxies /api in dev, and the backend serves the built app in production.
+const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
+const TOKEN_KEY = "drsakhi.token";
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export const tokenStore = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+};
+
+let onUnauthorized: () => void = () => {};
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn;
+}
+
+function errorMessage(body: unknown, status: number): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    // FastAPI validation errors: [{loc: [...], msg: "..."}]
+    return detail
+      .map((d: { loc?: (string | number)[]; msg?: string }) => {
+        const field = d.loc?.filter((p) => p !== "body").join(".");
+        return field ? `${field.replace(/_/g, " ")}: ${d.msg}` : d.msg;
+      })
+      .join("; ");
+  }
+  return status >= 500 ? "Server error. Please try again." : `Request failed (${status})`;
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  const token = tokenStore.get();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/api${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "Cannot reach the server. Is the backend running on port 8000?");
+  }
+
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 401 && token) onUnauthorized();
+    throw new ApiError(res.status, errorMessage(data, res.status));
+  }
+  return data as T;
+}
+
+const qs = (params: Record<string, string | number | undefined>) => {
+  const entries = Object.entries(params).filter(([, v]) => v !== undefined && v !== "");
+  return entries.length ? "?" + new URLSearchParams(entries.map(([k, v]) => [k, String(v)])).toString() : "";
+};
+
+type ClinicalInput<T> = Omit<T, "id" | "patient_id" | "created_at" | "updated_at">;
+
+export const api = {
+  health: () => request<Health>("GET", "/health"),
+
+  login: (email: string, password: string) => request<TokenResponse>("POST", "/auth/login", { email, password }),
+  signup: (body: { email: string; password: string; full_name: string; phone: string }) =>
+    request<TokenResponse>("POST", "/auth/signup", body),
+  me: () => request<User>("GET", "/auth/me"),
+  updateMe: (body: Partial<Pick<User, "full_name" | "phone">>) => request<User>("PATCH", "/auth/me", body),
+  changePassword: (current_password: string, new_password: string) =>
+    request<void>("POST", "/auth/change-password", { current_password, new_password }),
+
+  dashboard: () => request<DashboardStats>("GET", "/dashboard/stats"),
+
+  patients: () => request<Patient[]>("GET", "/patients"),
+  patient: (id: string) => request<Patient>("GET", `/patients/${id}`),
+  patientProfile: (id: string) => request<PatientProfile>("GET", `/patients/${id}/profile`),
+  createPatient: (body: PatientInput) => request<Patient>("POST", "/patients", body),
+  updatePatient: (id: string, body: Partial<PatientInput>) => request<Patient>("PATCH", `/patients/${id}`, body),
+
+  appointments: (date_from?: string, date_to?: string) =>
+    request<Appointment[]>("GET", `/appointments${qs({ date_from, date_to })}`),
+  trash: () => request<Appointment[]>("GET", "/appointments/trash"),
+  bookAppointment: (body: AppointmentInput) => request<Appointment>("POST", "/appointments", body),
+  updateAppointment: (id: string, body: Partial<Omit<Appointment, "id">>) =>
+    request<Appointment>("PATCH", `/appointments/${id}`, body),
+  cancelAppointment: (id: string) => request<Appointment>("DELETE", `/appointments/${id}`),
+  restoreAppointment: (id: string) => request<Appointment>("POST", `/appointments/${id}/restore`),
+
+  latestAssessment: (pid: string, session?: number) =>
+    request<Assessment | null>("GET", `/patients/${pid}/assessments/latest${qs({ session_number: session })}`),
+  saveAssessment: (pid: string, body: ClinicalInput<Assessment>) =>
+    request<Assessment>("PUT", `/patients/${pid}/assessments`, body),
+  latestSessionPlan: (pid: string, session?: number) =>
+    request<SessionPlan | null>("GET", `/patients/${pid}/session-plans/latest${qs({ session_number: session })}`),
+  saveSessionPlan: (pid: string, body: ClinicalInput<SessionPlan>) =>
+    request<SessionPlan>("PUT", `/patients/${pid}/session-plans`, body),
+  latestTreatmentPlan: (pid: string, session?: number) =>
+    request<TreatmentPlan | null>("GET", `/patients/${pid}/treatment-plans/latest${qs({ session_number: session })}`),
+  saveTreatmentPlan: (pid: string, body: ClinicalInput<TreatmentPlan>) =>
+    request<TreatmentPlan>("PUT", `/patients/${pid}/treatment-plans`, body),
+
+  chat: (message: string, patient_id?: string) =>
+    request<{ reply: string }>("POST", "/ai/chat", { message, patient_id: patient_id || null }),
+};

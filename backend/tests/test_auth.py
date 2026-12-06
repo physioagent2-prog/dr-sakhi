@@ -1,0 +1,50 @@
+def test_health(client):
+    body = client.get("/api/health").json()
+    assert body["status"] == "ok"
+    assert body["version"] == "1.0.0"
+
+
+def test_signup_login_me(client, auth):
+    me = client.get("/api/auth/me", headers=auth).json()
+    assert me["email"] == "therapist@example.com"
+    assert "password_hash" not in me
+
+    r = client.post("/api/auth/login", json={"email": "THERAPIST@example.com", "password": "Secret123"})
+    assert r.status_code == 200
+    assert r.json()["access_token"]
+
+
+def test_wrong_password(client, auth):
+    r = client.post("/api/auth/login", json={"email": "therapist@example.com", "password": "nope12345"})
+    assert r.status_code == 401
+
+
+def test_duplicate_signup(client, auth):
+    r = client.post(
+        "/api/auth/signup",
+        json={"email": "therapist@example.com", "password": "Secret123", "full_name": "Again"},
+    )
+    assert r.status_code == 409
+
+
+def test_weak_password_rejected(client):
+    r = client.post("/api/auth/signup", json={"email": "a@example.com", "password": "short", "full_name": "A"})
+    assert r.status_code == 422
+
+
+def test_protected_routes_need_token(client):
+    assert client.get("/api/patients").status_code == 401
+    assert client.get("/api/patients", headers={"Authorization": "Bearer junk"}).status_code == 401
+
+
+def test_change_password(client, auth):
+    r = client.post(
+        "/api/auth/change-password", headers=auth, json={"current_password": "Secret123", "new_password": "Newpass456"}
+    )
+    assert r.status_code == 204
+    assert client.post("/api/auth/login", json={"email": "therapist@example.com", "password": "Newpass456"}).status_code == 200
+
+
+def test_update_profile(client, auth):
+    r = client.patch("/api/auth/me", headers=auth, json={"full_name": "Dr. Test"})
+    assert r.json()["full_name"] == "Dr. Test"

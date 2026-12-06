@@ -1,0 +1,97 @@
+"""FastAPI application entry point.
+
+Run locally:   uvicorn app.main:app --reload --port 8000   (from the backend/ folder)
+AWS Lambda:    app.lambda_handler.handler
+"""
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import db
+from .config import ROOT_DIR, get_settings
+from .routes import ai as ai_routes
+from .routes import appointments, auth, clinical, dashboard, patients
+from .schemas import Health
+from .services import ai
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger("drsakhi")
+
+
+def init_storage() -> None:
+    s = get_settings()
+    if s.USE_IN_MEMORY_DB:
+        db.start_in_memory_db()
+    if s.APP_ENV == "local":
+        if s.AUTO_CREATE_TABLE:
+            db.create_table()
+        if s.SEED_DEMO_DATA:
+            from .seed import seed_demo_data
+
+            seed_demo_data()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_storage()
+    yield
+
+
+def create_app() -> FastAPI:
+    s = get_settings()
+    app = FastAPI(
+        title=s.APP_NAME,
+        version=s.version,
+        lifespan=lifespan,
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+        redoc_url=None,
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=s.CORS_ORIGINS,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
+    app.include_router(auth.router, prefix="/api/auth", tags=["Auth"])
+    app.include_router(patients.router, prefix="/api/patients", tags=["Patients"])
+    app.include_router(clinical.router, prefix="/api/patients", tags=["Clinical records"])
+    app.include_router(appointments.router, prefix="/api/appointments", tags=["Appointments"])
+    app.include_router(dashboard.router, prefix="/api/dashboard", tags=["Dashboard"])
+    app.include_router(ai_routes.router, prefix="/api/ai", tags=["AI assistant"])
+
+    @app.get("/api/health", response_model=Health, tags=["System"])
+    def health():
+        error = db.check_health()
+        return {
+            "status": "ok" if error is None else "degraded",
+            "version": s.version,
+            "environment": s.APP_ENV,
+            "database": "connected" if error is None else "unreachable",
+            "ai_enabled": ai.is_enabled(),
+        }
+
+    # Serve the built React app (npm run build in web/) so one port serves everything,
+    # which is also what the Android app's WebView loads.
+    web_dist = ROOT_DIR / "web" / "dist"
+    if s.SERVE_WEB and (web_dist / "index.html").exists():
+        app.mount("/assets", StaticFiles(directory=web_dist / "assets"), name="assets")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        def spa(path: str):
+            file = (web_dist / path).resolve()
+            if path and file.is_file() and web_dist.resolve() in file.parents:
+                return FileResponse(file)
+            return FileResponse(web_dist / "index.html")
+
+    return app
+
+
+app = create_app()
