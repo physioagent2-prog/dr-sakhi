@@ -164,7 +164,6 @@ fun DashboardScreen(
     }
 }
 
-@Composable
 private data class StatColor(val bar: Color, val number: Color)
 
 // Colours of the four stat cards in the earlier app.
