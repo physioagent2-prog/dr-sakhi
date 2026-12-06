@@ -84,7 +84,7 @@ fun AssistantScreen() {
     val list = rememberLazyListState()
     LaunchedEffect(state.messages.size) { if (state.messages.isNotEmpty()) list.animateScrollToItem(state.messages.size - 1) }
 
-    ScreenScaffold(title = "AI assistant") { padding ->
+    ScreenScaffold(title = null) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().imePadding()) {
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),

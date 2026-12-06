@@ -124,7 +124,7 @@ fun AccountScreen(onTrash: () -> Unit) {
         next = ""
     }
 
-    ScreenScaffold(title = "Account") { padding ->
+    ScreenScaffold(title = null) { padding ->
         Column(
             Modifier.padding(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

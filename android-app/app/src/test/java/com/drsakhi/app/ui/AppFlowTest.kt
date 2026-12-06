@@ -119,7 +119,7 @@ class AppFlowTest {
         rule.waitForIdle()
         assertEquals(AppointmentStatus.CANCELLED, api.appointments.first { it.id == "a2" }.status)
 
-        rule.onNodeWithTag("openTrash").performClick()
+        rule.onNodeWithTag("tab:trash").performClick()
         rule.onNodeWithText("Meera Shah").assertIsDisplayed()
         rule.onNodeWithTag("restore:a2").performClick()
         rule.waitForIdle()

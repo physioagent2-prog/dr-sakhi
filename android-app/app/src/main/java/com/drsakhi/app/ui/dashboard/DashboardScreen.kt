@@ -1,6 +1,15 @@
 package com.drsakhi.app.ui.dashboard
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import com.drsakhi.app.ui.components.NoteBox
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,7 +82,7 @@ fun DashboardScreen(
     val title = "${Format.greeting(LocalTime.now().hour)}, ${Format.firstName(user?.fullName.orEmpty())}".trimEnd(',', ' ')
 
     ScreenScaffold(
-        title = title,
+        title = null,
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onBook,
@@ -95,7 +104,9 @@ fun DashboardScreen(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 0.dp, 16.dp, 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item { Text(Format.longDay(LocalDate.now()), color = Muted) }
+                item {
+                    NoteBox("$title! Here is your clinic overview for ${Format.longDay(LocalDate.now())}.", Modifier.padding(top = 16.dp))
+                }
                 item { ErrorBanner(state.error, onRetry = vm::load) }
                 val data = state.data
                 if (data == null) {
@@ -104,12 +115,12 @@ fun DashboardScreen(
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                StatTile("Today's appointments", data.todayAppointments, Modifier.weight(1f))
+                                StatTile("Active Patients", data.activePatients, Modifier.weight(1f), sub = "${data.totalPatients} total")
                                 StatTile("Pending requests", data.pendingAppointments, Modifier.weight(1f), warn = true)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                StatTile("Sessions this week", data.sessionsThisWeek, Modifier.weight(1f))
-                                StatTile("Active patients", data.activePatients, Modifier.weight(1f), sub = "${data.totalPatients} total")
+                                StatTile("Today's Appointments", data.todayAppointments, Modifier.weight(1f))
+                                StatTile("Sessions (Week)", data.sessionsThisWeek, Modifier.weight(1f))
                             }
                         }
                     }
@@ -152,16 +163,13 @@ fun DashboardScreen(
 
 @Composable
 private fun StatTile(label: String, value: Int, modifier: Modifier = Modifier, sub: String? = null, warn: Boolean = false) {
-    SectionCard(modifier) {
-        Text(
-            "$value",
-            style = MaterialTheme.typography.headlineMedium,
-            color = if (warn && value > 0) Warn else Navy,
-            modifier = Modifier.testTag("stat:$label"),
-        )
-        Column {
-            Text(label, color = Muted, style = MaterialTheme.typography.bodySmall)
-            if (sub != null) Text(sub, color = Muted, style = MaterialTheme.typography.labelSmall)
+    // Grey, centred stat box from the earlier dashboard; pending gets an amber edge.
+    Row(modifier.height(IntrinsicSize.Min).background(Color(0xFFF8FAFC), RoundedCornerShape(8.dp))) {
+        if (warn) Box(Modifier.width(4.dp).fillMaxHeight().background(Color(0xFFF59E0B), RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)))
+        Column(Modifier.weight(1f).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("$value", fontSize = 28.sp, fontWeight = FontWeight.Medium, color = Navy, modifier = Modifier.testTag("stat:$label"))
+            Text(label, color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+            if (sub != null) Text(sub, color = Muted, fontSize = 11.sp)
         }
     }
 }

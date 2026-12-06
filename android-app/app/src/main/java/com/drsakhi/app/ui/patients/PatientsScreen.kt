@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.drsakhi.app.LocalDeps
 import com.drsakhi.app.data.ClinicApi
@@ -81,7 +82,7 @@ fun PatientsScreen(onOpen: (String) -> Unit, onAdd: () -> Unit) {
     val shown = all?.let { PatientsViewModel.filter(it, query) }.orEmpty()
 
     ScreenScaffold(
-        title = if (all != null) "Patients (${all.size})" else "Patients",
+        title = null,
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onAdd,
@@ -94,6 +95,12 @@ fun PatientsScreen(onOpen: (String) -> Unit, onAdd: () -> Unit) {
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
+            Text(
+                if (all != null) "Patient Registration · ${all.size} patient${if (all.size == 1) "" else "s"}" else "Patient Registration",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 10.dp),
+            )
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },

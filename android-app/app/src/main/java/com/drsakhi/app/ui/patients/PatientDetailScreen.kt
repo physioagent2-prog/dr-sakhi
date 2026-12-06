@@ -60,7 +60,7 @@ class PatientDetailViewModel(private val api: ClinicApi, private val patientId: 
     override suspend fun fetch() = api.patientProfile(patientId)
 }
 
-private val TABS = listOf("Overview", "Assessment", "Session plan", "Treatment plan")
+private val TABS = listOf("Overview", "Assessment", "Session Design", "Treatment Plan")
 
 @Composable
 fun PatientDetailScreen(

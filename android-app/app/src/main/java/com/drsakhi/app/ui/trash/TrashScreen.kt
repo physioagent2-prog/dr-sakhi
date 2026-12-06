@@ -46,7 +46,7 @@ fun TrashScreen(onBack: () -> Unit) {
     val actionError by vm.actionError.collectAsState()
     LaunchedEffect(Unit) { vm.load() }
 
-    ScreenScaffold(title = "Trash", onBack = onBack) { padding ->
+    ScreenScaffold(title = null) { padding ->
         LazyColumn(
             Modifier.padding(padding).fillMaxSize(),
             contentPadding = PaddingValues(16.dp),

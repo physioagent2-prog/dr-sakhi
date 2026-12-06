@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -76,7 +78,6 @@ import com.drsakhi.app.ui.theme.Danger
 import com.drsakhi.app.ui.theme.Muted
 import com.drsakhi.app.ui.theme.Navy
 import com.drsakhi.app.ui.theme.Success
-import com.drsakhi.app.ui.theme.Warn
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -86,7 +87,7 @@ import java.time.ZoneOffset
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScreenScaffold(
-    title: String,
+    title: String?,
     onBack: (() -> Unit)? = null,
     snackbar: SnackbarHostState? = null,
     actions: @Composable RowScope.() -> Unit = {},
@@ -95,18 +96,26 @@ fun ScreenScaffold(
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack, modifier = Modifier.testTag("back")) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            if (title != null) {
+                // Navy bar, like the header of the earlier app.
+                TopAppBar(
+                    title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = {
+                        if (onBack != null) {
+                            IconButton(onClick = onBack, modifier = Modifier.testTag("back")) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
                         }
-                    }
-                },
-                actions = actions,
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
+                    },
+                    actions = actions,
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Navy,
+                        titleContentColor = Color.White,
+                        navigationIconContentColor = Color.White,
+                        actionIconContentColor = Color.White,
+                    ),
+                )
+            }
         },
         snackbarHost = { if (snackbar != null) SnackbarHost(snackbar) },
         floatingActionButton = floatingActionButton,
@@ -212,17 +221,18 @@ fun Avatar(name: String, modifier: Modifier = Modifier, size: Int = 40) {
 
 @Composable
 fun StatusBadge(status: String, modifier: Modifier = Modifier) {
-    val color = when (status) {
-        AppointmentStatus.CONFIRMED -> Success
-        AppointmentStatus.PENDING -> Warn
-        AppointmentStatus.COMPLETED -> Navy
-        AppointmentStatus.CANCELLED -> Danger
-        else -> Muted
+    // Badge colours from the earlier web app.
+    val (bg, color) = when (status) {
+        AppointmentStatus.CONFIRMED -> Color(0xFFEAF3DE) to Color(0xFF3B6D11)
+        AppointmentStatus.PENDING -> Color(0xFFFAEEDA) to Color(0xFF854F0B)
+        AppointmentStatus.COMPLETED -> Color(0xFFE6F1FB) to Color(0xFF185FA5)
+        AppointmentStatus.CANCELLED -> Danger.copy(alpha = 0.1f) to Danger
+        else -> Border to Muted
     }
     Text(
         status,
         modifier = modifier
-            .background(color.copy(alpha = 0.1f), RoundedCornerShape(50))
+            .background(bg, RoundedCornerShape(50))
             .padding(horizontal = 10.dp, vertical = 3.dp),
         color = color,
         style = MaterialTheme.typography.labelMedium,
@@ -235,9 +245,9 @@ fun TimePill(hhmm: String, modifier: Modifier = Modifier) {
     Text(
         Format.time(hhmm),
         modifier = modifier
-            .background(CyanLight, RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        color = Navy,
+            .background(Navy, RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        color = Color.White,
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
     )
@@ -466,6 +476,15 @@ fun DetailRow(label: String, value: String) {
     Column {
         Text(label, style = MaterialTheme.typography.labelMedium, color = Muted)
         Text(value.ifBlank { "—" }, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Light-cyan note with a cyan bar on the left, like the old dashboard welcome box. */
+@Composable
+fun NoteBox(text: String, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).background(CyanLight, RoundedCornerShape(8.dp))) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(com.drsakhi.app.ui.theme.Cyan))
+        Text(text, color = Navy, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
     }
 }
 

@@ -1,6 +1,20 @@
 package com.drsakhi.app.ui.auth
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,8 +62,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.drsakhi.app.LocalDeps
-import com.drsakhi.app.ui.components.ErrorBanner
-import com.drsakhi.app.ui.components.ScreenScaffold
+import com.drsakhi.app.ui.components.GradientButton
+import com.drsakhi.app.ui.components.LogoMark
+import com.drsakhi.app.ui.theme.Mid
+import com.drsakhi.app.ui.theme.SurfaceSoft
 import com.drsakhi.app.ui.theme.Cyan
 import com.drsakhi.app.ui.theme.Muted
 import com.drsakhi.app.ui.theme.Navy
@@ -60,67 +76,99 @@ private fun authViewModel(): AuthViewModel {
     return viewModel { AuthViewModel(deps.api, deps.session) }
 }
 
+/** Sign in and create account on one screen, laid out like the earlier Android app. */
 @Composable
-fun BrandMark(size: Int = 56) {
-    Box(
-        Modifier.size(size.dp).background(Navy, RoundedCornerShape(14.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("DS", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-    }
-}
-
-@Composable
-fun LoginScreen(onSignup: () -> Unit) {
+fun LoginScreen() {
     val vm = authViewModel()
     val state by vm.state.collectAsState()
     val deps = LocalDeps.current
+    var signUp by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var phone by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var serverDialog by rememberSaveable { mutableStateOf(false) }
 
-    Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).systemBarsPadding().imePadding(),
-        contentAlignment = Alignment.Center,
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(SurfaceSoft)
+            .verticalScroll(rememberScrollState())
+            .imePadding(),
     ) {
-        Column(
-            Modifier.widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            BrandMark()
-            Text("Dr. Sakhi", style = MaterialTheme.typography.headlineMedium, color = Navy)
-            Text("Sign in to your physio clinic", color = Muted)
-            Spacer(Modifier.height(4.dp))
-            OutlinedTextField(
-                value = email,
-                onValueChange = { email = it },
-                label = { Text("Email") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth().testTag("email"),
-            )
-            PasswordField(password, { password = it }, "Password", Modifier.testTag("password"))
-            ErrorBanner(state.error)
-            Button(
-                onClick = { vm.login(email, password) },
-                enabled = !state.busy,
-                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("signIn"),
-            ) {
-                if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                else Text("Sign in")
+        // Gradient header with a wave at the bottom.
+        Box(Modifier.fillMaxWidth().height(275.dp).background(Brush.linearGradient(listOf(Navy, Mid, Cyan)))) {
+            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 28.dp, end = 28.dp, top = 30.dp)) {
+                LogoMark()
+                Spacer(Modifier.height(20.dp))
+                Text("Dr. Sakhi", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text("Physiotherapy Clinic", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(7.dp))
+                Text("Move Better. Live Better.", color = Color.White.copy(alpha = .85f), fontSize = 14.sp, letterSpacing = .3.sp)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("New here?", color = Muted)
-                TextButton(onClick = onSignup, modifier = Modifier.testTag("goSignup")) { Text("Create an account") }
-            }
-            TextButton(onClick = { serverDialog = true }) {
-                Text(
-                    if (deps.session.usingDefaultServer) "Server: default" else "Server: ${deps.session.serverUrl}",
-                    color = Muted,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            Canvas(Modifier.fillMaxWidth().height(40.dp).align(Alignment.BottomCenter)) {
+                val wave = Path().apply {
+                    moveTo(0f, size.height * .42f)
+                    cubicTo(size.width * .24f, size.height * 1.25f, size.width * .62f, -size.height * .2f, size.width, size.height * .48f)
+                    lineTo(size.width, size.height)
+                    lineTo(0f, size.height)
+                    close()
+                }
+                drawPath(wave, SurfaceSoft)
             }
         }
+
+        Card(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).offset(y = (-15).dp),
+            shape = RoundedCornerShape(26.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 9.dp),
+        ) {
+            Column(Modifier.padding(horizontal = 22.dp, vertical = 26.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column {
+                    Text(if (signUp) "Create Account" else "Welcome Back", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Navy)
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        if (signUp) "Register your clinic practitioner account." else "Sign in with your registered email and password.",
+                        color = Muted,
+                        fontSize = 13.sp,
+                    )
+                }
+                if (signUp) {
+                    IconField(name, { name = it; vm.clearError() }, "Full Name", Icons.Default.Person, Modifier.testTag("name"))
+                    IconField(phone, { phone = it; vm.clearError() }, "Phone Number", Icons.Default.Phone, keyboardType = KeyboardType.Phone)
+                }
+                IconField(email, { email = it; vm.clearError() }, "Email Address", Icons.Default.Email, Modifier.testTag("email"), KeyboardType.Email)
+                PasswordField(password, { password = it; vm.clearError() }, "Password", Modifier.testTag("password"))
+                if (signUp) Text("At least 8 characters with a letter and a number", color = Muted, fontSize = 12.sp)
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.testTag("error")) }
+                GradientButton(
+                    text = if (signUp) "Sign Up" else "Sign In",
+                    loading = state.busy,
+                    onClick = { if (signUp) vm.signup(name, email, phone, password) else vm.login(email, password) },
+                    modifier = Modifier.fillMaxWidth().testTag(if (signUp) "createAccount" else "signIn"),
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (signUp) "Already have an account?" else "Don't have an account?", color = Muted, fontSize = 13.sp)
+                    TextButton(
+                        onClick = {
+                            signUp = !signUp
+                            vm.clearError()
+                        },
+                        enabled = !state.busy,
+                        modifier = Modifier.testTag(if (signUp) "goSignIn" else "goSignup"),
+                    ) { Text(if (signUp) "Sign In" else "Sign Up", color = Mid, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                }
+                TextButton(onClick = { serverDialog = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text(
+                        if (deps.session.usingDefaultServer) "Server: default" else "Server: ${deps.session.serverUrl}",
+                        color = Muted,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.navigationBarsPadding().height(16.dp))
     }
 
     if (serverDialog) {
@@ -136,43 +184,24 @@ fun LoginScreen(onSignup: () -> Unit) {
 }
 
 @Composable
-fun SignupScreen(onBack: () -> Unit) {
-    val vm = authViewModel()
-    val state by vm.state.collectAsState()
-    var name by rememberSaveable { mutableStateOf("") }
-    var email by rememberSaveable { mutableStateOf("") }
-    var phone by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-
-    ScreenScaffold(title = "Create account", onBack = onBack) { padding ->
-        Column(
-            Modifier.padding(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            OutlinedTextField(name, { name = it }, label = { Text("Full name") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("name"))
-            OutlinedTextField(
-                email, { email = it }, label = { Text("Email") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                modifier = Modifier.fillMaxWidth().testTag("email"),
-            )
-            OutlinedTextField(
-                phone, { phone = it }, label = { Text("Phone (optional)") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            PasswordField(password, { password = it }, "Password", Modifier.testTag("password"))
-            Text("At least 8 characters with a letter and a number", color = Muted, style = MaterialTheme.typography.bodySmall)
-            ErrorBanner(state.error)
-            Button(
-                onClick = { vm.signup(name, email, phone, password) },
-                enabled = !state.busy,
-                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("createAccount"),
-            ) {
-                if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                else Text("Create account")
-            }
-        }
-    }
+private fun IconField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    keyboardType: KeyboardType = KeyboardType.Text,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        leadingIcon = { Icon(icon, contentDescription = null, tint = Mid) },
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Next),
+        modifier = modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -182,6 +211,8 @@ fun PasswordField(value: String, onChange: (String) -> Unit, label: String, modi
         value = value,
         onValueChange = onChange,
         label = { Text(label) },
+        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = Mid) },
+        shape = RoundedCornerShape(14.dp),
         singleLine = true,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),

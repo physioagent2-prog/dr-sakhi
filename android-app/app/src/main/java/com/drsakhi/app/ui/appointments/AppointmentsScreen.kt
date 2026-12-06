@@ -116,7 +116,7 @@ fun AppointmentsScreen(
     val groups = state.data?.let { AppointmentsViewModel.group(it, range, status, today) }
 
     ScreenScaffold(
-        title = "Appointments",
+        title = null,
         actions = {
             IconButton(onClick = onTrash, modifier = Modifier.testTag("openTrash")) {
                 Icon(Icons.Outlined.Delete, contentDescription = "Trash")
@@ -134,7 +134,7 @@ fun AppointmentsScreen(
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(16.dp, 16.dp, 16.dp, 0.dp)) {
                 Range.entries.forEachIndexed { i, r ->
                     SegmentedButton(
                         selected = range == r,
