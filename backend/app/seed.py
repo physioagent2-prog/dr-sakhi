@@ -16,6 +16,8 @@ def seed_demo_data() -> None:
     if repository.get_user_by_email(DEMO_EMAIL):
         return
     user = repository.create_user(DEMO_EMAIL, hash_password(DEMO_PASSWORD), "Demo Therapist", "", "Admin")
+    member = repository.resolve_clinic(user)
+    repo = repository.ClinicRepo(member["clinic_id"], user["id"])
     today = date.today()
     patients = [
         {"full_name": "Asha Mehta", "gender": "Female", "phone": "+91 98250 11111", "date_of_birth": "1988-04-12",
@@ -25,14 +27,14 @@ def seed_demo_data() -> None:
         {"full_name": "Meera Iyer", "gender": "Female", "phone": "+91 98250 33333", "date_of_birth": "1996-01-05",
          "occupation": "Software engineer", "medical_history": "Neck stiffness from desk work"},
     ]
-    created = [repository.create_patient({"email": None, "address": "", **p}, user["id"]) for p in patients]
+    created = [repo.create_patient({"email": None, "address": "", **p}, user["id"]) for p in patients]
     bookings = [
         (created[0], today, "09:30", "Confirmed", "Initial Assessment", 1),
         (created[1], today, "11:00", "Confirmed", "Follow-up", 4),
         (created[2], today + timedelta(days=1), "16:00", "Pending", "Initial Assessment", 1),
     ]
     for patient, day, time, status, session_type, number in bookings:
-        repository.create_appointment(
+        repo.create_appointment(
             {"patient_id": patient["id"], "date": day.isoformat(), "time": time, "status": status,
              "session_type": session_type, "session_number": number, "notes": ""},
             patient_name=patient["full_name"],

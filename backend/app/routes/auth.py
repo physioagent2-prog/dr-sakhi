@@ -2,25 +2,30 @@ import logging
 import secrets
 import urllib.parse
 from datetime import datetime, timedelta, timezone
-from typing import Literal, Union
+from typing import List, Literal, Optional, Union
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import JSONResponse, RedirectResponse
 
-from .. import cognito, email_check, repository
+from .. import cognito, email_check, repository, sessions
 from ..config import get_settings
-from ..error_messages import SUCCESS, api_error, from_cognito
+from ..error_messages import SUCCESS, api_error, from_cognito, message
 from ..schemas import (
     ChangePasswordRequest,
     EmailCheck,
     EmailRequest,
     LoginRequest,
+    LogoutAllRequest,
+    Me,
     MessageResponse,
+    PasswordCheck,
     PendingToken,
+    RefreshRequest,
     ResetLinkCheck,
     ResetLinkInfo,
     ResetPasswordRequest,
+    SessionInfo,
     SignupRequest,
     TokenResponse,
     UpdateProfileRequest,
@@ -30,9 +35,12 @@ from ..schemas import (
 )
 from ..security import (
     ALGORITHM,
+    Context,
     TokenExpired,
+    client_ip,
     create_access_token,
     create_purpose_token,
+    get_context,
     get_current_user,
     hash_password,
     public_user,
@@ -47,8 +55,7 @@ logger = logging.getLogger("drsakhi.auth")
 
 
 def _client_ip(request: Request) -> str:
-    fwd = request.headers.get("x-forwarded-for", "")
-    return fwd.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    return client_ip(request)
 
 
 def _limit(*keys_limits, code: str = "too_many") -> None:
@@ -58,12 +65,76 @@ def _limit(*keys_limits, code: str = "too_many") -> None:
             raise api_error(code)
 
 
-def _token_response(user: dict) -> dict:
-    return {
-        "access_token": create_access_token(user),
-        "expires_in": get_settings().JWT_EXPIRE_MINUTES * 60,
-        "user": public_user(user),
+REFRESH_COOKIE = "drsakhi_rt"
+COOKIE_PATH = "/api/auth"
+CSRF_HEADER = "x-requested-with"
+
+
+def _client_kind(request: Request) -> str:
+    return "android" if request.headers.get("x-client", "").lower() == "android" else "web"
+
+
+def _device_label(request: Request) -> str:
+    ua = request.headers.get("user-agent", "")
+    kind = _client_kind(request)
+    os_name = next((n for k, n in (("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Windows", "Windows"),
+                                    ("Mac OS", "Mac"), ("Linux", "Linux")) if k in ua), "")
+    browser = next((n for k, n in (("Edg/", "Edge"), ("Chrome/", "Chrome"), ("Firefox/", "Firefox"), ("Safari/", "Safari"))
+                    if k in ua), "")
+    if kind == "android" or "; wv)" in ua:
+        return "Android app" + (f" ({os_name})" if os_name and os_name != "Android" else "")
+    return " on ".join(x for x in (browser, os_name) if x) or "Browser"
+
+
+def _set_refresh_cookie(response: Response, refresh_token: str) -> None:
+    s = get_settings()
+    response.set_cookie(
+        REFRESH_COOKIE, refresh_token, max_age=int(s.SESSION_MAX_DAYS * 86400), path=COOKIE_PATH,
+        httponly=True, secure=s.APP_ENV != "local", samesite="strict",
+    )
+
+
+def _clear_refresh_cookie(response: Response) -> None:
+    s = get_settings()
+    response.delete_cookie(REFRESH_COOKIE, path=COOKIE_PATH, httponly=True, secure=s.APP_ENV != "local",
+                           samesite="strict")
+
+
+def _session_tokens(session: dict, refresh_token: str, user: dict, request: Request, response: Response) -> dict:
+    body = {
+        "access_token": create_access_token(session),
+        "expires_in": get_settings().ACCESS_TOKEN_MINUTES * 60,
+        "user": public_user(user, session),
+        "session_id": session["id"],
     }
+    if _client_kind(request) == "android":
+        body["refresh_token"] = refresh_token
+    else:
+        _set_refresh_cookie(response, refresh_token)
+    return body
+
+
+def _start_session(user: dict, request: Request, response: Response, client: str = "") -> dict:
+    """After the password (or Google) was checked: pick the user's clinic, open a session, hand out tokens."""
+    if user.get("disabled"):
+        raise api_error("account_disabled")
+    try:
+        member = repository.resolve_clinic(user)
+    except PermissionError:
+        raise api_error("access_revoked") from None
+    session, refresh_token = sessions.create(user, member, _device_label(request), _client_ip(request),
+                                             client or _client_kind(request))
+    _audit(session, "auth.login", request, client=session["client"])
+    return _session_tokens(session, refresh_token, user, request, response)
+
+
+def _audit(session: dict, action: str, request: Optional[Request] = None, **details) -> None:
+    try:
+        repository.ClinicRepo(session["clinic_id"], session["user_id"]).audit(
+            action, {"user_id": session["user_id"], "email": session["email"], "session_id": session["id"],
+                     "ip": _client_ip(request) if request else ""}, "session", session["id"], **details)
+    except Exception:  # noqa: BLE001
+        logger.exception("audit write failed: %s", action)
 
 
 def _use_cognito() -> bool:
@@ -120,7 +191,7 @@ def check_email(body: EmailRequest, request: Request):
     status_code=status.HTTP_201_CREATED,
     description="With Cognito the account must be verified from the emailed link before signing in.",
 )
-def signup(body: SignupRequest, request: Request):
+def signup(body: SignupRequest, request: Request, response: Response):
     if not get_settings().ALLOW_SIGNUP:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Sign up is turned off. Ask the clinic admin for an account.")
     email = body.email.lower()
@@ -151,7 +222,7 @@ def signup(body: SignupRequest, request: Request):
         )
     except repository.Conflict:
         raise api_error("account_exists") from None
-    return _token_response(user)
+    return _start_session(user, request, response)
 
 
 @router.post(
@@ -159,7 +230,7 @@ def signup(body: SignupRequest, request: Request):
     response_model=TokenResponse,
     responses={403: {"description": "detail.code = email_not_verified: the email link was not clicked yet"}},
 )
-def login(body: LoginRequest, request: Request):
+def login(body: LoginRequest, request: Request, response: Response):
     email = body.email.lower()
     # Slows down password guessing. Cognito also locks an account for a while after repeated wrong passwords.
     _limit((f"login:{email}", 10, 900), (f"login-ip:{_client_ip(request)}", 50, 900), code="login_too_many")
@@ -167,7 +238,7 @@ def login(body: LoginRequest, request: Request):
     if not _use_cognito():
         if user is None or not verify_password(body.password, user["password_hash"]):
             raise api_error("bad_credentials")
-        return _token_response(user)
+        return _start_session(user, request, response)
     try:
         cognito.sign_in(email, body.password)
     except cognito.CognitoError as exc:
@@ -182,14 +253,14 @@ def login(body: LoginRequest, request: Request):
                 if imp.code == "InvalidPasswordException":
                     # The old password is weaker than today's rules: let them in this time. Cognito takes
                     # over once they set a new password with "Forgot password?".
-                    return _token_response(user)
+                    return _start_session(user, request, response)
                 if imp.code != "UsernameExistsException":
                     raise _cognito_failed(imp, login=True) from None
                 raise _cognito_failed(exc, login=True) from None
             user = repository.update_user(email, {"password_hash": ""})
-            return _token_response(user)
+            return _start_session(user, request, response)
         raise _cognito_failed(exc, login=True) from None
-    return _token_response(_local_profile(email))
+    return _start_session(_local_profile(email), request, response)
 
 
 @router.post("/resend-verification", response_model=MessageResponse)
@@ -287,6 +358,9 @@ def confirm_reset_password(body: ResetPasswordRequest, request: Request):
         cognito.confirm_forgot_password(email, body.code.strip(), body.new_password)
     except cognito.CognitoError as exc:
         raise _cognito_failed(exc) from None
+    user = repository.get_user_by_email(email)
+    if user:  # a reset password signs out every device that used the old one
+        sessions.revoke_all(user["id"], "password_reset")
     return {"message": SUCCESS["reset"]}
 
 
@@ -299,13 +373,17 @@ def _state_token(client: str) -> str:
     return jwt.encode(payload, s.JWT_SECRET, algorithm=ALGORITHM)
 
 
-def _finish_redirect(client: str, token: str = "", error: str = "") -> RedirectResponse:
-    params = urllib.parse.urlencode({"token": token} if token else {"error": error})
+def _finish_redirect(client: str, token: str = "", error: str = "", refresh_token: str = "") -> RedirectResponse:
     if client == "android":
-        url = f"{ANDROID_REDIRECT}?{params}"
+        params = {"token": token, "refresh_token": refresh_token} if token else {"error": error}
+        url = f"{ANDROID_REDIRECT}?{urllib.parse.urlencode(params)}"
     else:
-        url = "/app/#" + urllib.parse.urlencode({"sso_token": token} if token else {"sso_error": error})
-    return RedirectResponse(url, status_code=status.HTTP_303_SEE_OTHER)
+        # The refresh token travels as an HttpOnly cookie; the page then calls /api/auth/refresh.
+        url = "/app/#" + urllib.parse.urlencode({"sso": "1"} if token else {"sso_error": error})
+    resp = RedirectResponse(url, status_code=status.HTTP_303_SEE_OTHER)
+    if token and client != "android":
+        _set_refresh_cookie(resp, refresh_token)
+    return resp
 
 
 @router.get("/google/start", include_in_schema=False)
@@ -316,7 +394,7 @@ def google_start(client: Literal["web", "android"] = "web"):
 
 
 @router.get("/google/callback", include_in_schema=False)
-def google_callback(state: str = "", code: str = "", error_description: str = ""):
+def google_callback(request: Request, state: str = "", code: str = "", error_description: str = ""):
     try:
         claims = jwt.decode(state, get_settings().JWT_SECRET, algorithms=[ALGORITHM], issuer="drsakhi")
         if claims.get("purpose") != "google":
@@ -334,30 +412,194 @@ def google_callback(state: str = "", code: str = "", error_description: str = ""
     if not email:
         return _finish_redirect(client, error="Your Google account did not share an email address.")
     user = _local_profile(email, info.get("name", ""))
-    return _finish_redirect(client, token=create_access_token(user))
+    if user.get("disabled"):
+        return _finish_redirect(client, error=message("account_disabled"))
+    try:
+        member = repository.resolve_clinic(user)
+    except PermissionError:
+        return _finish_redirect(client, error=message("access_revoked"))
+    session, refresh_token = sessions.create(user, member, _device_label(request), _client_ip(request), client)
+    _audit(session, "auth.login", request, client=client, method="google")
+    return _finish_redirect(client, token=create_access_token(session), refresh_token=refresh_token)
+
+
+# ---------- sessions: refresh, logout, devices ----------
+
+def _auth_failure(code: str, clear_cookie: bool) -> JSONResponse:
+    err = api_error(code)
+    resp = JSONResponse({"detail": err.detail}, status_code=err.status_code)
+    if clear_cookie:
+        _clear_refresh_cookie(resp)
+    return resp
+
+
+@router.post(
+    "/refresh",
+    response_model=TokenResponse,
+    description="New access token from the refresh token (browser: HttpOnly cookie plus header "
+    "X-Requested-With; Android: refresh_token in the body). The refresh token is replaced every time. "
+    "401 session_expired / session_revoked = sign in again. 409 refresh_race = another tab just refreshed: retry.",
+)
+def refresh(request: Request, response: Response, body: Optional[RefreshRequest] = None):
+    token = (body.refresh_token if body else None) or ""
+    from_cookie = False
+    if not token:
+        token = request.cookies.get(REFRESH_COOKIE, "")
+        from_cookie = True
+        # The cookie is SameSite=Strict; the custom header also blocks other sites (it needs a CORS preflight).
+        if token and not request.headers.get(CSRF_HEADER):
+            raise api_error("session_expired")
+    _limit((f"refresh-ip:{_client_ip(request)}", 300, 600))
+    try:
+        session, new_token = sessions.refresh(token)
+    except sessions.RefreshFailed as exc:
+        return _auth_failure(exc.code, clear_cookie=from_cookie and exc.code != "refresh_race")
+    user = repository.get_user_by_email(session["email"])
+    ok = user is not None and user["id"] == session["user_id"] and not user.get("disabled")
+    if ok and _use_cognito() and not user.get("password_hash"):
+        try:
+            ok = cognito.user_enabled(session["email"])
+        except cognito.CognitoError:
+            ok = True  # Cognito briefly unreachable: keep the doctor working; the session check still applies
+    member = repository.get_membership(session["user_id"], session["clinic_id"]) if ok else None
+    if not ok or member is None or member.get("status", "active") != "active":
+        sessions.revoke(session["id"], "access_removed")
+        return _auth_failure("access_revoked" if ok else "account_disabled", clear_cookie=from_cookie)
+    if member["role"] != session["role"]:  # the owner changed this person's role: the new one applies now
+        repository.get_table().update_item(Key={"PK": f"SESSION#{session['id']}", "SK": "SESSION"},
+                                           UpdateExpression="SET #r = :r", ExpressionAttributeNames={"#r": "role"},
+                                           ExpressionAttributeValues={":r": member["role"]})
+        session["role"] = member["role"]
+    body_out = {
+        "access_token": create_access_token(session),
+        "expires_in": get_settings().ACCESS_TOKEN_MINUTES * 60,
+        "user": public_user(user, session),
+        "session_id": session["id"],
+    }
+    if from_cookie:
+        _set_refresh_cookie(response, new_token)
+    else:
+        body_out["refresh_token"] = new_token
+    return body_out
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT,
+             description="Signs out this device: the session is revoked on the server and the cookie removed. "
+             "Works with an expired access token too (the refresh cookie or body token names the session).")
+def logout(request: Request, response: Response, body: Optional[RefreshRequest] = None):
+    sid = ""
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        try:
+            payload = jwt.decode(auth[7:], get_settings().JWT_SECRET, algorithms=[ALGORITHM], issuer="drsakhi",
+                                 options={"verify_exp": False})
+            sid = payload.get("sid", "") if payload.get("typ") == "access" else ""
+        except jwt.PyJWTError:
+            sid = ""
+    token = (body.refresh_token if body else None) or request.cookies.get(REFRESH_COOKIE, "")
+    if not sid and token:
+        sid = token.partition(".")[0]
+        session = sessions.get(sid)
+        # Only the holder of the current refresh secret may end the session this way.
+        if not session or not secrets.compare_digest(sessions._hash(token.partition(".")[2]), session["rt_hash"]):
+            sid = ""
+    if sid:
+        session = sessions.get(sid)
+        if session and not session.get("revoked"):
+            sessions.revoke(sid, "logout")
+            _audit(session, "auth.logout", request)
+    _clear_refresh_cookie(response)
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
+
+
+@router.post("/logout-all", response_model=MessageResponse,
+             description="Signs out every device of this account. keep_current=true keeps this one signed in.")
+def logout_all(request: Request, response: Response, body: Optional[LogoutAllRequest] = None,
+               ctx: Context = Depends(get_context)):
+    keep = bool(body and body.keep_current)
+    count = sessions.revoke_all(ctx.user_id, "logout_all", except_sid=ctx.session_id if keep else "")
+    ctx.audit("auth.logout_all", "user", ctx.user_id, sessions=count, kept_current=keep)
+    if not keep:
+        _clear_refresh_cookie(response)
+    return {"message": f"Signed out of {count} device{'s' if count != 1 else ''}."}
+
+
+@router.get("/sessions", response_model=List[SessionInfo], description="This account's signed-in devices.")
+def list_sessions(ctx: Context = Depends(get_context)):
+    items = sorted(sessions.list_for_user(ctx.user_id), key=lambda x: x.get("last_seen_ts", 0), reverse=True)
+    return [sessions.public(x, ctx.session_id) for x in items]
+
+
+@router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_session(session_id: str, ctx: Context = Depends(get_context)):
+    target = sessions.get(session_id)
+    if target is None or target["user_id"] != ctx.user_id:  # someone else's session looks the same as none
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
+    sessions.revoke(session_id, "revoked_by_user")
+    ctx.audit("auth.session_revoked", "session", session_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _password_ok(user: dict, password: str) -> bool:
+    if user.get("password_hash"):
+        return verify_password(password, user["password_hash"])
+    if _use_cognito():
+        try:
+            cognito.sign_in(user["email"], password)
+        except cognito.CognitoError as exc:
+            if from_cognito(exc.code, exc.message) == "too_many":
+                raise api_error("too_many") from None
+            return False
+        return True
+    return False
+
+
+@router.post("/reauth", status_code=status.HTTP_204_NO_CONTENT,
+             description="Confirm the password before a sensitive action (403 reauth_required asks for this).")
+def reauth(body: PasswordCheck, request: Request, ctx: Context = Depends(get_context),
+           user: dict = Depends(get_current_user)):
+    _limit((f"reauth:{ctx.user_id}", 10, 900), code="login_too_many")
+    if not _password_ok(user, body.password):
+        raise api_error("password_wrong")
+    sessions.mark_reauthenticated(ctx.session_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # ---------- profile ----------
 
-@router.get("/me", response_model=User)
-def me(user: dict = Depends(get_current_user)):
-    return public_user(user)
+@router.get("/me", response_model=Me)
+def me(ctx: Context = Depends(get_context), user: dict = Depends(get_current_user)):
+    invites = [{"clinic_id": i["clinic_id"], "clinic_name": i.get("clinic_name", ""), "role": i["role"]}
+               for i in repository.pending_invites(user["email"]) if i["clinic_id"] != ctx.clinic_id]
+    return {**public_user(user, {"clinic_id": ctx.clinic_id, "role": ctx.role}), "pending_invites": invites}
 
 
 @router.patch("/me", response_model=User)
-def update_me(body: UpdateProfileRequest, user: dict = Depends(get_current_user)):
+def update_me(body: UpdateProfileRequest, ctx: Context = Depends(get_context), user: dict = Depends(get_current_user)):
     changes = body.model_dump(exclude_none=True)
     if not changes:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nothing to update")
-    return public_user(repository.update_user(user["email"], changes))
+    return public_user(repository.update_user(user["email"], changes), {"clinic_id": ctx.clinic_id, "role": ctx.role})
 
 
-@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
-def change_password(body: ChangePasswordRequest, user: dict = Depends(get_current_user)):
-    if _use_cognito():
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "Use 'Forgot password?' on the sign-in screen to change your password."
-        )
-    if not verify_password(body.current_password, user["password_hash"]):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is wrong")
-    repository.update_user(user["email"], {"password_hash": hash_password(body.new_password)})
+@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT,
+             description="Changes the password and signs out every other device.")
+def change_password(body: ChangePasswordRequest, request: Request, ctx: Context = Depends(get_context),
+                    user: dict = Depends(get_current_user)):
+    _limit((f"chpw:{ctx.user_id}", 10, 3600), code="login_too_many")
+    if not _password_ok(user, body.current_password):
+        raise api_error("password_wrong")
+    if body.current_password == body.new_password:
+        raise api_error("password_reused")
+    if _use_cognito() and not user.get("password_hash"):
+        try:
+            cognito.set_password(user["email"], body.new_password)
+        except cognito.CognitoError as exc:
+            raise _cognito_failed(exc) from None
+    else:
+        repository.update_user(user["email"], {"password_hash": hash_password(body.new_password)})
+    count = sessions.revoke_all(ctx.user_id, "password_changed", except_sid=ctx.session_id)
+    sessions.mark_reauthenticated(ctx.session_id)
+    ctx.audit("auth.password_changed", "user", ctx.user_id, other_sessions_signed_out=count)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

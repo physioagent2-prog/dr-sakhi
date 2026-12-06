@@ -177,6 +177,8 @@ class ClinicProfileIn(_Base):
     emergency: Emergency = Emergency()
     home_visit: HomeVisit = HomeVisit()
     capacity: Capacity = Capacity()
+    # The version you loaded; a save over someone else's newer save gets 409 stale_version
+    version: Optional[int] = Field(default=None, ge=0)
 
     @field_validator("equipment")
     @classmethod
@@ -200,6 +202,7 @@ class ClinicProfile(ClinicProfileIn):
     created_at: str
     updated_at: str
     completed_at: Optional[str] = None
+    version: int = 0
 
 
 def missing_required(p: ClinicProfileIn) -> List[dict]:

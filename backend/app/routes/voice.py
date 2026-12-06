@@ -10,16 +10,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from .. import repository
 from ..config import get_settings
+from ..repository import CLINICAL_ROLES
 from ..schemas import VoiceNote
-from ..security import get_current_user
+from ..security import Context, require_roles
 from ..services import voice
+from .patients import require_patient
 
-router = APIRouter(dependencies=[Depends(get_current_user)])
-
-
-def _require_patient(patient_id: str) -> None:
-    if repository.get_patient(patient_id) is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Patient not found")
+router = APIRouter()
+clinician = require_roles(*CLINICAL_ROLES)
 
 
 @router.post(
@@ -38,11 +36,11 @@ async def create_voice_note(
     request: Request,
     session_number: int = Query(1, ge=1, le=999),
     file_name: str = Query("", max_length=200),
-    user: dict = Depends(get_current_user),
+    ctx: Context = Depends(clinician),
 ):
     """Send the raw audio as the request body (Content-Type audio/webm, audio/mp4, audio/mpeg, audio/wav...)."""
     s = get_settings()
-    _require_patient(patient_id)
+    require_patient(ctx, patient_id)
     if not voice.is_enabled():
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -64,7 +62,7 @@ async def create_voice_note(
             f"This recording is too large (limit {s.VOICE_MAX_UPLOAD_MB:g} MB, about 15 minutes). Please record in shorter parts.",
         )
 
-    if not repository.hit_rate_limit(f"voice#{user['id']}", s.VOICE_HOURLY_LIMIT, 3600):
+    if not repository.hit_rate_limit(f"voice#{ctx.user_id}", s.VOICE_HOURLY_LIMIT, 3600):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many recordings this hour. Please try again later.")
 
     try:
@@ -76,7 +74,7 @@ async def create_voice_note(
     except voice.VoiceFailed as exc:
         raise HTTPException(422, str(exc)) from None
 
-    return repository.save_voice_note(
+    note = ctx.repo.save_voice_note(
         patient_id,
         session_number,
         {
@@ -88,11 +86,14 @@ async def create_voice_note(
             "stt_model": s.VOICE_STT_MODEL,
             "notes_model": s.VOICE_NOTES_MODEL if notes else "",
         },
-        user["id"],
+        ctx.user_id,
     )
+    ctx.audit("voice_note.create", "patient", patient_id, session_number=session_number, note_id=note["id"])
+    return note
 
 
 @router.get("/{patient_id}/voice-notes", response_model=List[VoiceNote])
-def list_voice_notes(patient_id: str, session_number: Optional[int] = Query(None, ge=1, le=999)):
-    _require_patient(patient_id)
-    return repository.list_voice_notes(patient_id, session_number)
+def list_voice_notes(patient_id: str, session_number: Optional[int] = Query(None, ge=1, le=999),
+                     ctx: Context = Depends(clinician)):
+    require_patient(ctx, patient_id)
+    return ctx.repo.list_voice_notes(patient_id, session_number)

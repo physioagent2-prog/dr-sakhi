@@ -249,3 +249,18 @@ def custom_message(event: dict) -> dict:
         )
     return event
 
+
+
+def user_enabled(email: str) -> bool:
+    """False when an administrator disabled or deleted the user in Cognito (checked on every token refresh)."""
+    try:
+        user = _call("admin_get_user", UserPoolId=pool_id(), Username=email)
+    except CognitoError as exc:
+        if exc.code == "UserNotFoundException":
+            return False
+        raise
+    return bool(user.get("Enabled", True))
+
+
+def set_password(email: str, new_password: str) -> None:
+    _call("admin_set_user_password", UserPoolId=pool_id(), Username=email, Password=new_password, Permanent=True)

@@ -1,17 +1,23 @@
 """Password hashing and JWT tokens (no paid identity service needed)."""
 
+import logging
+import time
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from . import repository
+from . import repository, sessions
 from .config import get_settings
+from .error_messages import api_error
 
 ALGORITHM = "HS256"
 _bearer = HTTPBearer(auto_error=False)
+logger = logging.getLogger("drsakhi.security")
 
 
 def hash_password(password: str) -> str:
@@ -25,16 +31,20 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
-def create_access_token(user: dict) -> str:
+def create_access_token(session: dict) -> str:
+    """Short-lived token naming the session. Every request also checks the session is still active."""
     s = get_settings()
     now = datetime.now(timezone.utc)
     payload = {
-        "sub": user["id"],
-        "email": user["email"],
-        "role": user["role"],
+        "sub": session["user_id"],
+        "sid": session["id"],
+        "cid": session["clinic_id"],
+        "role": session["role"],
+        "email": session["email"],
         "iat": now,
-        "exp": now + timedelta(minutes=s.JWT_EXPIRE_MINUTES),
+        "exp": now + timedelta(minutes=s.ACCESS_TOKEN_MINUTES),
         "iss": "drsakhi",
+        "typ": "access",
         "env": s.APP_ENV,
     }
     return jwt.encode(payload, s.JWT_SECRET, algorithm=ALGORITHM)
@@ -66,27 +76,103 @@ def read_purpose_token(token: str, purpose: str) -> str:
     return payload["email"]
 
 
-def public_user(user: dict) -> dict:
+def public_user(user: dict, session: Optional[dict] = None) -> dict:
     fields = ("id", "email", "full_name", "phone", "clinic_name", "role", "created_at")
-    return {k: user.get(k) if k != "clinic_name" else user.get(k) or "" for k in fields}
+    out = {k: user.get(k) if k != "clinic_name" else user.get(k) or "" for k in fields}
+    if session:
+        out["clinic_id"] = session.get("clinic_id", "")
+        out["clinic_role"] = session.get("role", "")
+    return out
 
 
-def get_current_user(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> dict:
-    unauthorized = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail={"code": "session_expired", "message": "Your session has expired. Please log in again."},
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+def client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    return fwd.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+
+
+@dataclass
+class Context:
+    """Who is calling, from the verified token and the server-side session. Never from the request body."""
+
+    user_id: str
+    email: str
+    clinic_id: str
+    role: str
+    session_id: str
+    auth_ts: int
+    ip: str = ""
+    _repo: Optional[repository.ClinicRepo] = field(default=None, repr=False)
+
+    @property
+    def repo(self) -> repository.ClinicRepo:
+        if self._repo is None:
+            self._repo = repository.ClinicRepo(self.clinic_id, self.user_id)
+        return self._repo
+
+    @property
+    def actor(self) -> dict:
+        return {"user_id": self.user_id, "email": self.email, "session_id": self.session_id, "ip": self.ip}
+
+    def audit(self, action: str, target_type: str = "", target_id: str = "", **details) -> None:
+        try:
+            self.repo.audit(action, self.actor, target_type, target_id, **details)
+        except Exception:  # noqa: BLE001 (an audit write must never break the user's action; it is logged)
+            logger.exception("audit write failed: %s %s", action, target_id)
+
+
+def _unauthorized(code: str) -> HTTPException:
+    err = api_error(code)
+    err.headers = {"WWW-Authenticate": "Bearer"}
+    return err
+
+
+def get_context(request: Request, creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> Context:
     if creds is None:
-        raise unauthorized
+        raise _unauthorized("session_expired")
     s = get_settings()
     try:
         payload = jwt.decode(creds.credentials, s.JWT_SECRET, algorithms=[ALGORITHM], issuer="drsakhi")
+    except jwt.ExpiredSignatureError:
+        raise _unauthorized("token_expired") from None
     except jwt.PyJWTError:
-        raise unauthorized from None
-    if payload.get("env") != s.APP_ENV:  # a test token must not work in prod
-        raise unauthorized
-    user = repository.get_user_by_email(payload.get("email", ""))
-    if user is None or user["id"] != payload.get("sub"):
-        raise unauthorized
+        raise _unauthorized("session_expired") from None
+    if payload.get("env") != s.APP_ENV or payload.get("typ") != "access" or not payload.get("sid"):
+        raise _unauthorized("session_expired")  # a test token must not work in prod; old tokens have no session
+    session = sessions.get(payload["sid"])
+    if not sessions.is_active(session) or session["user_id"] != payload.get("sub"):
+        raise _unauthorized("session_revoked" if session and session.get("revoked") else "session_expired")
+    return Context(
+        user_id=session["user_id"],
+        email=session["email"],
+        clinic_id=session["clinic_id"],
+        role=session["role"],
+        session_id=session["id"],
+        auth_ts=int(session.get("auth_ts") or 0),
+        ip=client_ip(request),
+    )
+
+
+def get_current_user(ctx: Context = Depends(get_context)) -> dict:
+    user = repository.get_user_by_email(ctx.email)
+    if user is None or user["id"] != ctx.user_id or user.get("disabled"):
+        raise _unauthorized("session_expired")
     return user
+
+
+def require_roles(*roles: str):
+    """Dependency: the caller's role in their clinic must be one of `roles`."""
+    allowed = set(roles)
+
+    def check(ctx: Context = Depends(get_context)) -> Context:
+        if ctx.role not in allowed:
+            raise api_error("forbidden_role")
+        return ctx
+
+    return check
+
+
+def require_recent_auth(ctx: Context = Depends(get_context)) -> Context:
+    """Dependency for sensitive actions: the password must have been entered in the last REAUTH_MINUTES."""
+    if time.time() - ctx.auth_ts > get_settings().REAUTH_MINUTES * 60:
+        raise api_error("reauth_required")
+    return ctx

@@ -97,12 +97,11 @@ def test_doctors_only_see_their_own_clinic(client, auth):
 
 def test_staff_member_cannot_edit(client, auth):
     owner = client.put("/api/clinic/profile", headers=auth, json=FULL).json()
+    r = client.post("/api/clinic/staff/invites", headers=auth, json={"email": "staff@example.com", "role": "doctor"})
+    assert r.status_code == 201, r.text
     staff_headers = signup(client, "staff@example.com")
-    staff = repository.get_user_by_email("staff@example.com")
-    repository._put({"PK": f"MEMBER#{staff['id']}", "SK": f"CLINIC#{owner['id']}", "type": "clinic_member",
-                     "clinic_id": owner["id"], "user_id": staff["id"], "role": "physiotherapist"})
     got = client.get("/api/clinic/profile", headers=staff_headers).json()
-    assert got["id"] == owner["id"] and got["my_role"] == "physiotherapist"
+    assert got["id"] == owner["id"] and got["my_role"] == "doctor"
     assert client.put("/api/clinic/profile", headers=staff_headers, json=FULL).status_code == 403
 
 

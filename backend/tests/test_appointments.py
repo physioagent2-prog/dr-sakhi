@@ -72,11 +72,13 @@ def test_slot_lock_blocks_race(client, auth, patient):
 
     data = {"patient_id": patient["id"], "date": "2030-02-02", "time": "09:00", "session_type": "Review",
             "session_number": 1, "status": "Pending", "notes": ""}
-    repository.create_appointment(data, "A")
+    user = repository.get_user_by_email("therapist@example.com")
+    repo = repository.ClinicRepo(user["id"], user["id"])
+    repo.create_appointment(data, "A")
     import pytest
 
     with pytest.raises(repository.SlotTaken):
-        repository.create_appointment(data, "B")
+        repo.create_appointment(data, "B")
 
 
 def test_slot_freed_after_reschedule(client, auth, patient):
@@ -126,7 +128,7 @@ def test_expired_trash_is_gone(client, auth, patient, monkeypatch):
     appt = book(client, auth, patient).json()
     client.delete(f"/api/appointments/{appt['id']}", headers=auth)
     later = time.time() + 7 * 86400 + 60  # DynamoDB TTL may lag; reads already treat it as deleted
-    monkeypatch.setattr(repository.time, "time", lambda: later)
+    monkeypatch.setattr(repository, "_now", lambda: int(later))
     assert client.get("/api/appointments/trash", headers=auth).json() == []
     assert client.get(f"/api/patients/{patient['id']}", headers=auth).status_code == 404
 
