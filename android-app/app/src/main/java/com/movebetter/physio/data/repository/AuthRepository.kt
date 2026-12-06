@@ -1,6 +1,9 @@
 package com.movebetter.physio.data.repository
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import com.movebetter.physio.data.network.ApiConfig
 import com.movebetter.physio.data.network.ApiException
 import com.movebetter.physio.data.network.AuthApiClient
 import com.movebetter.physio.data.network.AuthOutcome
@@ -32,7 +35,9 @@ interface AuthGateway {
         email: String,
         password: String
     ): AuthResult
-    suspend fun signInWithGoogleActivity(activity: Activity): AuthResult
+    /** Opens Google sign-in in the browser. The result comes back to MainActivity as movebetter://auth. */
+    fun startGoogleSignIn(activity: Activity)
+    suspend fun finishGoogleSignIn(token: String?, error: String?): AuthResult
     suspend fun resendVerificationEmail(email: String, password: String): Result<String>
     suspend fun forgotPassword(email: String): Result<String>
     suspend fun restoreSession(): UserProfile?
@@ -60,7 +65,7 @@ class MoveBetterAuthRepository(
             email = u.email,
             fullName = u.fullName,
             phone = u.phone,
-            clinicName = clinicName,
+            clinicName = clinicName.ifBlank { u.clinicName },
             role = u.role
         )
     }
@@ -91,8 +96,20 @@ class MoveBetterAuthRepository(
     override suspend fun login(email: String, password: String): AuthResult =
         toResult(apiClient.login(email, password), fallback = "Authentication failed")
 
-    override suspend fun signInWithGoogleActivity(activity: Activity): AuthResult =
-        AuthResult.Failure("Google Sign-In is coming soon. Please sign in with email and password.")
+    override fun startGoogleSignIn(activity: Activity) {
+        val url = Uri.parse("${ApiConfig.BASE_URL}/auth/google/start?client=android")
+        activity.startActivity(Intent(Intent.ACTION_VIEW, url))
+    }
+
+    override suspend fun finishGoogleSignIn(token: String?, error: String?): AuthResult {
+        if (token.isNullOrBlank()) return AuthResult.Failure(error?.ifBlank { null } ?: "Google Sign-In was cancelled.")
+        return apiClient.me(token).fold(
+            onSuccess = { u ->
+                AuthResult.Success(saveSession(LoginResponse(accessToken = token, expiresIn = 0, user = u)))
+            },
+            onFailure = { AuthResult.Failure(it.message ?: "Google Sign-In failed") }
+        )
+    }
 
     override suspend fun resendVerificationEmail(email: String, password: String): Result<String> =
         apiClient.resendVerification(email)
@@ -105,7 +122,10 @@ class MoveBetterAuthRepository(
         if (stored.token.isBlank()) return null
         val me = apiClient.me(stored.token)
         me.onSuccess { u ->
-            return UserProfile(uid = u.id, email = u.email, fullName = u.fullName, phone = u.phone, role = u.role)
+            return UserProfile(
+                uid = u.id, email = u.email, fullName = u.fullName, phone = u.phone,
+                clinicName = u.clinicName, role = u.role
+            )
         }
         val err = me.exceptionOrNull()
         if (err is ApiException && err.status == 401) {

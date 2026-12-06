@@ -3,21 +3,18 @@ package com.movebetter.physio
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
-import org.json.JSONObject
+import com.movebetter.physio.di.ServiceLocator
 
-/** `window.AndroidAuth` inside the clinic WebView. */
+/** `window.AndroidAuth` inside the clinic WebView. Google blocks sign-in inside WebViews, so it opens the browser. */
 class AndroidAuthBridge(
     private val activity: ComponentActivity,
-    private val webView: WebView
+    @Suppress("unused") private val webView: WebView
 ) {
 
     @JavascriptInterface
     fun googleSignIn() {
-        val msg = JSONObject.quote("Google Sign-In is coming soon. Please sign in with email and password.")
         activity.runOnUiThread {
-            webView.evaluateJavascript(
-                "if (typeof setAlert === 'function') setAlert('login-alert', 'info', $msg);", null
-            )
+            ServiceLocator.repository(activity.applicationContext).startGoogleSignIn(activity)
         }
     }
 }

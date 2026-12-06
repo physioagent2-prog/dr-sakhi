@@ -133,8 +133,22 @@ const API = {
         return this._fetch('/auth/login', 'POST', { email, password });
     },
 
-    async signup(email, password, fullName = '', phone = '') {
-        return this._fetch('/auth/signup', 'POST', { email, password, full_name: fullName || email.split('@')[0], phone });
+    async signup(email, password, fullName = '', phone = '', clinicName = '') {
+        return this._fetch('/auth/signup', 'POST', {
+            email, password, full_name: fullName || email.split('@')[0], phone, clinic_name: clinicName,
+        });
+    },
+
+    async resendVerification(email) {
+        return this._fetch('/auth/resend-verification', 'POST', { email });
+    },
+
+    async forgotPassword(email) {
+        return this._fetch('/auth/forgot-password', 'POST', { email });
+    },
+
+    async confirmResetPassword(email, code, newPassword) {
+        return this._fetch('/auth/confirm-reset-password', 'POST', { email, code, new_password: newPassword });
     },
 
     async me() {
@@ -366,6 +380,7 @@ const API = {
     _message(data, status) {
         const detail = data && data.detail;
         if (typeof detail === 'string') return detail;
+        if (detail && typeof detail === 'object' && detail.message) return detail.message;
         if (Array.isArray(detail)) {
             return detail.map(d => {
                 const field = (d.loc || []).filter(p => p !== 'body').join('.');
@@ -395,11 +410,12 @@ const API = {
         if (response.status === 204) return null;
         const data = await response.json().catch(() => null);
         if (!response.ok) {
-            if (response.status === 401 && token && window.AuthModule && window.AuthModule.doLogout) {
+            if (response.status === 401 && token && !endpoint.startsWith('/auth/') && window.AuthModule && window.AuthModule.doLogout) {
                 window.AuthModule.doLogout();
             }
             const err = new Error(this._message(data, response.status));
             err.status = response.status;
+            err.code = (data && data.detail && data.detail.code) || '';
             console.error(`API Error [${endpoint}]:`, err.message);
             throw err;
         }

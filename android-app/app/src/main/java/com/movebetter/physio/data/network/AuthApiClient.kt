@@ -25,6 +25,7 @@ data class UserDto(
     val email: String,
     val fullName: String,
     val phone: String = "",
+    val clinicName: String = "",
     val role: String = "Therapist"
 )
 
@@ -118,6 +119,7 @@ private fun parseUser(o: JSONObject) = UserDto(
     email = o.optString("email"),
     fullName = o.optString("full_name", "Doctor"),
     phone = o.optString("phone"),
+    clinicName = o.optString("clinic_name"),
     role = o.optString("role", "Therapist")
 )
 

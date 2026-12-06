@@ -1,6 +1,7 @@
 /**
  * auth.js — DoctorSakhi / Move Better Physiotherapy Clinic
- * Email + password sign-in against the Dr. Sakhi v1 backend (JWT).
+ * Sign-in against the Dr. Sakhi v1 backend, which uses Amazon Cognito for email verification links,
+ * password reset emails and Google sign-in, and gives this app its own JWT.
  * The screens are unchanged; only the calls behind them moved off Firebase.
  */
 
@@ -9,7 +10,8 @@ var AUTH_USER_KEY  = window.AUTH_USER_KEY  = 'mb_user';
 var CLINIC_NAMES_KEY = 'mb_clinic_names';
 var RESEND_COOLDOWN_S = 60;
 
-var NOT_AVAILABLE_MSG = 'is not available yet on the new server. Please use email and password.';
+var pendingVerificationCreds = null;
+var resetParams = null;
 
 var $ = function(id) { return document.getElementById(id); };
 
@@ -193,7 +195,7 @@ function toSessionUser(u) {
     u = u || {};
     return {
         sub: u.id, id: u.id, uid: u.id, email: u.email || '', full_name: u.full_name || 'Doctor',
-        clinic_name: clinicNameFor(u.email || ''), phone_number: u.phone || '',
+        clinic_name: u.clinic_name || clinicNameFor(u.email || ''), phone_number: u.phone || '',
         role: u.role || 'Admin', email_verified: true
     };
 }
@@ -240,16 +242,21 @@ function clearSession() {
 
 /** On page load: if a saved token is still valid, go straight into the app. */
 async function checkSession() {
+    var afterRedirect = readAuthRedirect();
     var token = localStorage.getItem(AUTH_TOKEN_KEY);
-    if (!token) { showAuthPage(); return; }
+    if (!token) { showAuthPage(); if (afterRedirect) afterRedirect(); return; }
     try {
         var me = await API.me();
         var user = toSessionUser(me);
         storeSession(token, user);
+        if (window.AndroidBridge && typeof window.AndroidBridge.onLogin === 'function') {
+            try { window.AndroidBridge.onLogin(token, JSON.stringify(user)); } catch (e) {}
+        }
         showApp(user);
     } catch (e) {
         clearSession();
         showAuthPage();
+        if (afterRedirect) afterRedirect();
     }
 }
 
@@ -292,7 +299,13 @@ function initLoginForm() {
             var res = await API.login(emailVal, pwVal);
             await finalizeLogin(res);
         } catch (err) {
-            setAlert('login-alert', 'error', (err && err.message) || 'Incorrect email or password.');
+            if (err && err.code === 'email_not_verified') {
+                showVerifyEmail(emailVal, pwVal, 'warn', 'Please verify your email first! Click the verification link sent to your inbox.');
+                return;
+            }
+            var msg = (err && err.message) || 'Incorrect email or password.';
+            if (err && err.status === 401) msg = 'Incorrect email or password.';
+            setAlert('login-alert', 'error', msg);
         } finally {
             submitting = false;
             setButtonLoading('login-btn', false, 'Sign in');
@@ -305,8 +318,22 @@ function initGoogleSignIn() {
     if (!btn) return;
     btn.addEventListener('click', function() {
         clearAlert('login-alert');
-        setAlert('login-alert', 'info', 'Google sign-in ' + NOT_AVAILABLE_MSG);
+        if (window.AndroidAuth && typeof window.AndroidAuth.googleSignIn === 'function') {
+            window.AndroidAuth.googleSignIn();
+            return;
+        }
+        btn.disabled = true;
+        btn.innerHTML = '<span>Connecting to Google…</span>';
+        window.location.href = '/api/auth/google/start?client=web';
     });
+}
+
+function showVerifyEmail(email, password, type, msg) {
+    pendingVerificationCreds = { email: email, password: password };
+    if ($('verify-email-addr')) $('verify-email-addr').textContent = email;
+    clearAlert('verify-email-alert');
+    showView('view-verify-email');
+    if (msg) setAlert('verify-email-alert', type, msg);
 }
 
 function initSignupForm() {
@@ -380,8 +407,13 @@ function initSignupForm() {
         setButtonLoading('signup-btn', true, 'Creating account…');
         try {
             rememberClinicName(emailCheck.val, clinicCheck.val);
-            var res = await API.signup(emailCheck.val, pwVal, nameCheck.val, fullPhone);
-            await finalizeLogin(res);
+            var res = await API.signup(emailCheck.val, pwVal, nameCheck.val, fullPhone, clinicCheck.val);
+            if (res && res.access_token) {
+                await finalizeLogin(res);
+            } else {
+                showVerifyEmail(emailCheck.val, pwVal, 'success',
+                    'Verification link sent! Click the link in your inbox, then click "I\'ve Verified — Sign In".');
+            }
         } catch (err) {
             setAlert('signup-alert', 'error', (err && err.message) || 'Registration failed.');
         } finally {
@@ -394,11 +426,91 @@ function initSignupForm() {
 function initForgotPasswordForm() {
     var form = $('forgot-form');
     if (!form) return;
-    form.addEventListener('submit', function(e) {
+    var submitting = false;
+    form.addEventListener('submit', async function(e) {
         e.preventDefault();
+        if (submitting) return;
         clearAlert('forgot-alert');
-        setAlert('forgot-alert', 'info', 'Password reset by email ' + NOT_AVAILABLE_MSG.replace('Please use email and password.', 'Please ask your clinic admin to reset it.'));
+        var emailCheck = validateEmail($('forgot-email') ? $('forgot-email').value : '');
+        if (!emailCheck.ok) { setFieldError('forgot-email', 'forgot-email-msg', emailCheck.msg); return; }
+        submitting = true;
+        setButtonLoading('forgot-btn', true, 'Sending…');
+        try {
+            var res = await API.forgotPassword(emailCheck.val);
+            setAlert('forgot-alert', 'success', (res && res.message) || ('Password reset link sent to ' + emailCheck.val + '! Check your inbox.'));
+            form.reset();
+            startResendCountdown('forgot-resend-btn', 'forgot-resend-label');
+        } catch (err) {
+            setAlert('forgot-alert', 'error', (err && err.message) || 'Could not send reset email.');
+        } finally {
+            submitting = false;
+            setButtonLoading('forgot-btn', false, 'Send reset link');
+        }
     });
+}
+
+function initResetPasswordForm() {
+    setupPasswordToggle('reset-password', 'reset-pw-toggle');
+    setupPasswordToggle('reset-confirm', 'reset-confirm-toggle');
+    var form = $('reset-form');
+    if (!form) return;
+    var submitting = false;
+    form.addEventListener('submit', async function(e) {
+        e.preventDefault();
+        if (submitting) return;
+        clearAlert('reset-alert');
+        var pw = $('reset-password') ? $('reset-password').value : '';
+        var confirmVal = $('reset-confirm') ? $('reset-confirm').value : '';
+        var pwCheck = validateStrongPassword(pw);
+        if (!pwCheck.ok) { setFieldError('reset-password', 'reset-pw-msg', pwCheck.msg); return; }
+        clearField('reset-password', 'reset-pw-msg');
+        if (pw !== confirmVal) { setFieldError('reset-confirm', 'reset-confirm-msg', 'Passwords do not match.'); return; }
+        if (!resetParams) { showView('view-forgot-password'); return; }
+        submitting = true;
+        setButtonLoading('reset-btn', true, 'Saving…');
+        try {
+            await API.confirmResetPassword(resetParams.email, resetParams.code, pw);
+            var email = resetParams.email;
+            resetParams = null;
+            form.reset();
+            showView('view-login');
+            if ($('login-email')) $('login-email').value = email;
+            setAlert('login-alert', 'success', 'Password changed! Sign in with your new password.');
+        } catch (err) {
+            setAlert('reset-alert', 'error', (err && err.message) || 'Could not change the password.');
+        } finally {
+            submitting = false;
+            setButtonLoading('reset-btn', false, 'Set new password');
+        }
+    });
+}
+
+/** Links from emails and Google sign-in come back to this page with details in the address. */
+function readAuthRedirect() {
+    var q = new URLSearchParams(window.location.search);
+    var h = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    var handled = false;
+    if (h.get('sso_token')) {
+        localStorage.setItem(AUTH_TOKEN_KEY, h.get('sso_token'));
+        handled = true;
+    }
+    var after = function() {
+        if (h.get('sso_error')) setAlert('login-alert', 'error', h.get('sso_error'));
+        if (q.get('verified') === '1') {
+            if ($('login-email') && q.get('email')) $('login-email').value = q.get('email');
+            setAlert('login-alert', 'success', 'Email verified! You can sign in now.');
+        }
+        if (q.get('verify_error')) setAlert('login-alert', 'error', q.get('verify_error'));
+        if (q.get('mode') === 'reset' && q.get('email') && q.get('code')) {
+            resetParams = { email: q.get('email'), code: q.get('code') };
+            showView('view-reset-password');
+        }
+    };
+    if (h.toString() || q.toString()) {
+        handled = true;
+        history.replaceState(null, '', window.location.pathname);
+    }
+    return handled ? after : null;
 }
 
 function initAuth() {
@@ -415,9 +527,47 @@ function initAuth() {
     initGoogleSignIn();
     initSignupForm();
     initForgotPasswordForm();
+    initResetPasswordForm();
 
-    // Email verification is not needed on the v1 server: accounts work right after sign-up.
-    wire('verify-email-submit-btn', function() { showView('view-login'); });
+    wire('signup-phone-verify-btn', function() {
+        var m = $('signup-phone-msg');
+        if (m) { m.className = 'auth-field-msg hint show'; m.textContent = 'SMS verification is coming soon. You can sign up without it.'; }
+    });
+
+    wire('verify-email-submit-btn', async function() {
+        clearAlert('verify-email-alert');
+        if (!pendingVerificationCreds) {
+            showView('view-login');
+            setAlert('login-alert', 'info', 'Please sign in with your email and password.');
+            return;
+        }
+        setButtonLoading('verify-email-submit-btn', true, 'Checking…');
+        try {
+            var res = await API.login(pendingVerificationCreds.email, pendingVerificationCreds.password);
+            pendingVerificationCreds = null;
+            await finalizeLogin(res);
+        } catch (err) {
+            if (err && err.code === 'email_not_verified') {
+                setAlert('verify-email-alert', 'warn', 'Email not verified yet. Please click the link in your email inbox first.');
+            } else {
+                setAlert('verify-email-alert', 'error', (err && err.message) || 'Verification failed.');
+            }
+        } finally {
+            setButtonLoading('verify-email-submit-btn', false, "I've Verified — Sign In");
+        }
+    });
+
+    wire('verify-resend-btn', async function() {
+        clearAlert('verify-email-alert');
+        if (!pendingVerificationCreds) return;
+        startResendCountdown('verify-resend-btn', 'verify-resend-label');
+        try {
+            var res = await API.resendVerification(pendingVerificationCreds.email);
+            setAlert('verify-email-alert', 'success', (res && res.message) || 'Verification link resent!');
+        } catch (err) {
+            setAlert('verify-email-alert', 'error', (err && err.message) || 'Could not resend link.');
+        }
+    });
 }
 
 document.addEventListener('DOMContentLoaded', initAuth);

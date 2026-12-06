@@ -1,6 +1,8 @@
 package com.movebetter.physio
 
+import android.content.Intent
 import android.os.Bundle
+import androidx.activity.viewModels
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -32,16 +33,33 @@ import com.movebetter.physio.ui.theme.Navy
 import com.movebetter.physio.ui.theme.SurfaceSoft
 
 class MainActivity : ComponentActivity() {
+    private val authViewModel: AuthViewModel by viewModels {
+        AuthVmFactory(ServiceLocator.repository(applicationContext))
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleAuthRedirect(intent)
+    }
+
+    /** Google sign-in finishes in the browser, which sends the user back here as movebetter://auth. */
+    private fun handleAuthRedirect(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme != "movebetter" || uri.host != "auth") return
+        authViewModel.finishGoogleSignIn(uri.getQueryParameter("token"), uri.getQueryParameter("error"))
+        intent.data = null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = true
 
-        val repository = ServiceLocator.repository(applicationContext)
+        handleAuthRedirect(intent)
         setContent {
             MoveBetterTheme {
-                val vm: AuthViewModel = viewModel(factory = AuthVmFactory(repository))
+                val vm = authViewModel
                 val state by vm.state.collectAsState()
                 val nav = rememberNavController()
 

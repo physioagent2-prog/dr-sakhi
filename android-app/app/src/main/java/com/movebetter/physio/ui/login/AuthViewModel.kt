@@ -36,6 +36,7 @@ class AuthViewModel(
     private fun restoreSession() {
         viewModelScope.launch {
             val user = repository.restoreSession()
+            if (_state.value.authenticated) return@launch // Google sign-in finished first
             if (user != null) {
                 _state.value = AuthUiState(
                     loading = false,
@@ -160,28 +161,38 @@ class AuthViewModel(
     }
 
     fun signInWithGoogle(activity: android.app.Activity) {
-    _state.value = _state.value.copy(busy = true, error = null, notice = null)
-    viewModelScope.launch {
-        when (val res = repository.signInWithGoogleActivity(activity)) {
-            is AuthResult.Success -> {
-                _state.value = AuthUiState(
-                    loading = false,
-                    busy = false,
-                    authenticated = true,
-                    fullName = res.user.fullName,
-                    clinicName = res.user.clinicName,
-                    email = res.user.email
-                )
-            }
-            is AuthResult.VerificationRequired -> {
-                _state.value = _state.value.copy(busy = false, notice = res.message)
-            }
-            is AuthResult.Failure -> {
-                _state.value = _state.value.copy(busy = false, error = res.message)
+        _state.value = _state.value.copy(busy = false, error = null, notice = null)
+        try {
+            repository.startGoogleSignIn(activity)
+        } catch (e: Exception) {
+            _state.value = _state.value.copy(error = "Unable to start Google Sign-In.")
+        }
+    }
+
+    /** Called when the browser returns to the app (movebetter://auth?token=… or ?error=…). */
+    fun finishGoogleSignIn(token: String?, error: String?) {
+        _state.value = _state.value.copy(busy = true, error = null, notice = null)
+        viewModelScope.launch {
+            when (val res = repository.finishGoogleSignIn(token, error)) {
+                is AuthResult.Success -> {
+                    _state.value = AuthUiState(
+                        loading = false,
+                        busy = false,
+                        authenticated = true,
+                        fullName = res.user.fullName,
+                        clinicName = res.user.clinicName,
+                        email = res.user.email
+                    )
+                }
+                is AuthResult.VerificationRequired -> {
+                    _state.value = _state.value.copy(busy = false, notice = res.message)
+                }
+                is AuthResult.Failure -> {
+                    _state.value = _state.value.copy(loading = false, busy = false, error = res.message)
+                }
             }
         }
     }
-}
 
     fun resendVerification(email: String, password: String) {
         if (email.isBlank() || password.isBlank()) {
