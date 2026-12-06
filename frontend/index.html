@@ -646,17 +646,18 @@
 
             <!-- ASSESSMENT -->
             <div id="assessment" class="section">
-                <div class="assessment-header-banner" style="background: rgba(41, 128, 185, 0.05); padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid rgba(41, 128, 185, 0.1);">
-                    <div style="font-size: 16px; font-weight: 600; color: #2c3e50;">Physical therapy assessment</div>
-                    <div style="font-size: 12px; color: #7f8c8d; margin-top: 4px;">Select a patient and choose your assessment methodology below.</div>
+                <div class="assessment-header-banner ds-page-head">
+                    <span class="ds-ph-ic" data-ds-icon="clipboard-list" data-size="22"></span>
+                    <div><h2>Physiotherapy assessment</h2><p>Pick the patient and session, then fill the form or dictate voice notes. Save as draft anytime.</p></div>
+                    <span class="ds-as-art" data-ds-art="knee" aria-hidden="true"></span>
                 </div>
 
                 <!-- STEP 1: PATIENT IDENTIFICATION (Always Visible) -->
-                <div class="assessment-main-header card-white" style="padding: 24px; margin-bottom: 30px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
+                <div class="assessment-main-header card-white" data-tour="as-picker" style="padding: 24px; margin-bottom: 30px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; align-items: flex-end;">
                         <!-- PATIENT & SESSION SELECT -->
                         <div class="form-group" style="position: relative; margin-bottom: 0;">
-                            <label class="as-step-indicator"><span>1.</span> Select Patient & Session</label>
+                            <label class="as-step-indicator" for="assessment-patient-search"><span>1</span> Patient &amp; session <button type="button" class="ds-info" data-tip="Search by name or phone. The session number links this assessment to that visit; pick an existing one or type a new number." aria-label="About patient and session"><span data-ds-icon="info" data-size="15"></span></button></label>
                             <div style="display: grid; grid-template-columns: 1fr 110px; gap: 10px;">
                                 <div class="searchable-select-wrapper">
                                     <input type="text" id="assessment-patient-search" placeholder="Type name or phone to search..." class="reg-input" autocomplete="off" style="padding: 12px 16px; border-radius: 8px;">
@@ -664,7 +665,7 @@
                                     <input type="hidden" id="assessment-patient-id">
                                 </div>
                                 <div>
-                                    <input type="number" id="assessment-session-select" list="assessment-sessions-list" class="reg-input" style="padding: 12px; border-radius: 8px; font-weight: 600;" placeholder="Sess #">
+                                    <input type="number" id="assessment-session-select" list="assessment-sessions-list" class="reg-input" style="padding: 12px; border-radius: 8px; font-weight: 600;" placeholder="Sess #" aria-label="Session number">
                                     <datalist id="assessment-sessions-list"></datalist>
                                 </div>
                             </div>
@@ -672,15 +673,17 @@
 
                         <!-- STEP 2: METHODOLOGY SELECT (Hidden Initially) -->
                         <div id="as-step-2-container" class="form-group" style="margin-bottom: 0; display: none;">
-                            <label class="as-step-indicator"><span>2.</span> Assessment Method</label>
+                            <label class="as-step-indicator"><span>2</span> How do you want to record it?</label>
                             <div style="display: flex; gap: 15px; margin-top: 10px;">
-                                <div id="mode-btn-manual" class="mode-option-v2" onclick="selectAssessmentMode('manual')">
+                                <div id="mode-btn-manual" class="mode-option-v2" role="button" tabindex="0" onclick="selectAssessmentMode('manual')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
                                     <span id="dot-manual" class="status-dot"></span>
-                                    ✏️ Fill form manually
+                                    <span class="ds-mode-ic" data-ds-icon="pencil" data-size="20"></span>
+                                    <span class="ds-mode-t"><b>Fill the form</b><small>Tap through the clinical fields</small></span>
                                 </div>
-                                <div id="mode-btn-audio" class="mode-option-v2" onclick="selectAssessmentMode('audio')">
+                                <div id="mode-btn-audio" class="mode-option-v2" role="button" tabindex="0" onclick="selectAssessmentMode('audio')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
                                     <span id="dot-audio" class="status-dot"></span>
-                                    🎙️ Via audio script
+                                    <span class="ds-mode-ic" data-ds-icon="mic" data-size="20"></span>
+                                    <span class="ds-mode-t"><b>Voice notes</b><small>Dictate; AI fills the form for review</small></span>
                                 </div>
                             </div>
                             <!-- Saved assessment for this session (draft or completed) and the patient's other sessions -->
@@ -727,7 +730,7 @@
                     
                     <!-- LEFT COLUMN -->
                     <div class="assessment-col" id="as-manual-col-left" style="position: relative; transition: all 0.3s ease;">
-                        <h4 style="font-size: 14px; margin-bottom:15px; border-bottom: 1px solid #eee; padding-bottom: 8px;">Chief complaint & pain</h4>
+                        <h4 class="ds-as-h"><span data-ds-icon="activity" data-size="18"></span>Chief complaint &amp; pain</h4>
                         
                         <div class="form-group">
                             <label>Chief complaint</label>
@@ -784,7 +787,7 @@
 
                     <!-- RIGHT COLUMN -->
                     <div class="assessment-col" id="as-manual-col-right" style="position: relative; transition: all 0.3s ease;">
-                        <h4 style="font-size: 14px; margin-bottom:15px; border-bottom: 1px solid #eee; padding-bottom: 8px;">Range of motion & posture</h4>
+                        <h4 class="ds-as-h"><span data-ds-icon="bone" data-size="18"></span>Range of motion &amp; posture</h4>
                         
                         <div class="form-group">
                             <label>Posture observation</label>
@@ -893,10 +896,10 @@
                             </div>
                         </div>
 
-                        <div class="assessment-footer" style="margin-top: 40px; display:flex; align-items:center; gap: 20px;">
+                        <div class="assessment-footer ds-as-footer" style="margin-top: 40px; display:flex; align-items:center; gap: 20px;">
                             <button class="btn btn-primary" onclick="saveAssessment()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save assessment</button>
                             <button type="button" class="btn btn-primary btn-draft" onclick="saveAssessment('draft')" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save as draft</button>
-                            <button type="button" id="as-generate-plan" class="btn btn-primary txp-gen-btn" style="display:none; padding: 14px 30px; font-size: 14px; font-weight: 700;" onclick="openTreatmentPlanFromAssessment()">✨ Generate Treatment Plan</button>
+                            <button type="button" id="as-generate-plan" class="btn btn-primary txp-gen-btn" style="display:none; padding: 14px 30px; font-size: 14px; font-weight: 700;" onclick="openTreatmentPlanFromAssessment()"><span data-ds-icon="sparkles" data-size="18"></span> Generate Treatment Plan</button>
                         </div>
                     </div>
 
