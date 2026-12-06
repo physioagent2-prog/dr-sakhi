@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     # job (plans, sessions, chat). "au." = Australia-only inference profile, so data stays in Australia.
     TREATMENT_AI_MODEL: str = "au.anthropic.claude-haiku-5-5"
     BEDROCK_REGION: str = ""  # empty = AWS_REGION
+    # Used only when the main model is refused for access reasons (e.g. account verification pending).
+    AI_FALLBACK_MODEL: str = ""
+    AI_FALLBACK_REGION: str = ""
     # true = canned, deterministic answers (tests and local dev; no AWS calls, no cost)
     AI_MOCK: bool = False
     # Spend guard. Prices are USD per million tokens, set a little above the list price so the
@@ -91,6 +94,7 @@ class Settings(BaseSettings):
     AI_MAX_TOKENS_PLAN: int = 14000
     AI_MAX_TOKENS_SESSION: int = 7000
     AI_MAX_TOKENS_CHAT: int = 2500
+    AI_MAX_OUTPUT_TOKENS: int = 0  # 0 = no extra cap; set to the model's output limit (e.g. Nova Lite 10000)
 
     # Voice assessments (record or upload audio -> transcript -> clinical notes).
     # Uses Groq's free plan (no card): Whisper for speech-to-text and a Llama model for the notes.

@@ -299,3 +299,85 @@ def test_pdf_is_valid_and_paginates():
            "doctor": {"name": "Dr X"}}
     pdf = build_pdf(doc, "Version 1")
     assert pdf.startswith(b"%PDF") and pdf.rstrip().endswith(b"%%EOF") and page_count(pdf) >= 3
+
+
+def test_converse_route_for_non_claude_models(setup, monkeypatch):
+    """Nova / gpt-oss go through the Converse API: tool-choice fallback, wrapped answers, one retry on a bad answer,
+    and every call (including the bad one) is counted towards the spend cap."""
+    from botocore.exceptions import ClientError
+
+    from app.treatment import llm
+
+    c, h, pid = setup
+    monkeypatch.setenv("AI_MOCK", "false")
+    monkeypatch.setenv("AI_ENABLED", "true")
+    monkeypatch.setenv("TREATMENT_AI_MODEL", "openai.gpt-oss-120b-1:0")
+    get_settings.cache_clear()
+    monkeypatch.setattr(llm, "_conv_mode", 0)
+    ctx = {"clinic": {"equipment": ["Resistance bands"], "session_minutes": 40},
+           "assessment": {"chief_complaint": "Knee pain"}, "patient": {"age": 55}}
+    calls = []
+
+    class Fake:
+        def converse(self, **req):
+            calls.append(req)
+            props = req.get("toolConfig", {}).get("tools", [{}])[0].get("toolSpec", {}).get("inputSchema", {}) \
+                .get("json", {}).get("properties", {})
+            assert "$ref" not in str(props)  # schema flattened for the model
+            if req["toolConfig"]["toolChoice"] == {"tool": {"name": "answer"}}:
+                raise ClientError({"Error": {"Code": "ValidationException",
+                                             "Message": "This model doesn't support the toolChoice field"}}, "Converse")
+            usage = {"inputTokens": 3000, "outputTokens": 2000}
+            if len(calls) == 2:  # first real answer is incomplete JSON text -> retried
+                return {"output": {"message": {"content": [{"text": '```json\n{"strategy": {}}\n```'}]}},
+                        "stopReason": "end_turn", "usage": usage}
+            return {"output": {"message": {"content": [{"toolUse": {"name": "answer", "toolUseId": "t1",
+                                                                     "input": {"answer": service.mock_plan(ctx)}}}]}},
+                    "stopReason": "tool_use", "usage": usage}
+
+    monkeypatch.setattr(llm, "_converse_client", lambda region: Fake())
+    plan = _open(c, h, pid)
+    r = c.post(base(pid, plan) + "/generate", headers=h, json={})
+    assert r.status_code == 200, r.text
+    assert len(calls) == 3 and calls[-1]["toolConfig"]["toolChoice"] == {"any": {}}
+    assert r.json()["plan"]["content"]["exercises"]
+    u = llm.usage_summary()
+    assert u["calls"] == 2 and u["model"] == "openai.gpt-oss-120b-1:0"  # the bad answer is billed too
+    get_settings.cache_clear()
+
+
+def test_fallback_model_when_main_model_is_blocked(setup, monkeypatch):
+    """A new AWS account still being verified refuses the main model; the fallback answers, and the main model
+    is not hammered on every request."""
+    from app.treatment import llm
+
+    c, h, pid = setup
+    monkeypatch.setenv("AI_MOCK", "false")
+    monkeypatch.setenv("AI_ENABLED", "true")
+    monkeypatch.setenv("TREATMENT_AI_MODEL", "au.anthropic.claude-haiku-5-5")
+    monkeypatch.setenv("AI_FALLBACK_MODEL", "openai.gpt-oss-120b-1:0")
+    monkeypatch.setenv("AI_FALLBACK_REGION", "us-west-2")
+    get_settings.cache_clear()
+    monkeypatch.setattr(llm, "_primary_blocked_until", 0.0)
+    seen = []
+
+    def main(model, region, *a):
+        seen.append(("main", model, region))
+        raise RuntimeError("Error code: 400 - {'message': 'Operation not allowed'}")
+
+    def conv(model, region, kind, system, user, schema, max_tokens):
+        seen.append(("fb", model, region))
+        data = {"reply": "Fallback answer", "proposal_summary": "", "changes": []} if kind == "chat" else None
+        return schema.model_validate(data), llm._Usage(100, 50), "end_turn"
+
+    monkeypatch.setattr(llm, "_invoke", main)
+    monkeypatch.setattr(llm, "_invoke_converse", conv)
+    from app.treatment.models import ChatAI
+
+    parsed, usage = llm.call("chat", "c1", "sys", "hi", ChatAI, 500)
+    assert parsed.reply == "Fallback answer" and usage["model"] == "openai.gpt-oss-120b-1:0"
+    llm.call("chat", "c1", "sys", "hi again", ChatAI, 500)
+    assert seen == [("main", "au.anthropic.claude-haiku-5-5", "ap-southeast-2"),
+                    ("fb", "openai.gpt-oss-120b-1:0", "us-west-2"), ("fb", "openai.gpt-oss-120b-1:0", "us-west-2")]
+    monkeypatch.setattr(llm, "_primary_blocked_until", 0.0)
+    get_settings.cache_clear()

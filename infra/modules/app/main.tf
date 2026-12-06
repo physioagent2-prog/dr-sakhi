@@ -166,11 +166,17 @@ data "aws_iam_policy_document" "lambda" {
   dynamic "statement" {
     for_each = var.ai_enabled ? [1] : []
     content {
-      sid     = "ClaudeOnBedrock"
+      sid     = "TreatmentAIOnBedrock"
       actions = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+      # Only the low-cost model families the app can use (Claude, Amazon Nova, OpenAI gpt-oss), and only in
+      # Australia / Asia-Pacific routing.
       resources = [
         "arn:aws:bedrock:*:${data.aws_caller_identity.current.account_id}:inference-profile/au.anthropic.*",
+        "arn:aws:bedrock:*:${data.aws_caller_identity.current.account_id}:inference-profile/au.amazon.nova*",
+        "arn:aws:bedrock:*:${data.aws_caller_identity.current.account_id}:inference-profile/apac.amazon.nova*",
         "arn:aws:bedrock:*::foundation-model/anthropic.*",
+        "arn:aws:bedrock:*::foundation-model/amazon.nova*",
+        "arn:aws:bedrock:*::foundation-model/openai.gpt-oss*",
       ]
     }
   }
@@ -263,6 +269,11 @@ resource "aws_lambda_function" "api" {
       AI_MONTHLY_BUDGET_USD           = tostring(var.ai_monthly_budget_usd)
       AI_DAILY_GENERATIONS_PER_CLINIC = tostring(var.ai_daily_generations_per_clinic)
       AI_DAILY_CHATS_PER_CLINIC       = tostring(var.ai_daily_chats_per_clinic)
+      AI_PRICE_INPUT_PER_M            = tostring(var.ai_price_input_per_m)
+      AI_PRICE_OUTPUT_PER_M           = tostring(var.ai_price_output_per_m)
+      AI_MAX_OUTPUT_TOKENS            = tostring(var.ai_max_output_tokens)
+      AI_FALLBACK_MODEL               = var.ai_fallback_model
+      AI_FALLBACK_REGION              = var.ai_fallback_region
       GROQ_API_KEY      = var.groq_api_key
       SERVE_WEB         = "true"
       AUTO_CREATE_TABLE = "false"

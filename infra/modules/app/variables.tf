@@ -130,3 +130,33 @@ variable "ai_daily_chats_per_clinic" {
   type    = number
   default = 60
 }
+
+variable "ai_price_input_per_m" {
+  description = "USD per million input tokens for ai_model, set a little above list price (used by the spend cap)"
+  type        = number
+  default     = 0.15
+}
+
+variable "ai_price_output_per_m" {
+  description = "USD per million output tokens for ai_model, set a little above list price (used by the spend cap)"
+  type        = number
+  default     = 0.75
+}
+
+variable "ai_max_output_tokens" {
+  description = "Output token limit of ai_model (0 = no extra cap)"
+  type        = number
+  default     = 0
+}
+
+variable "ai_fallback_model" {
+  description = "Bedrock model used only while ai_model is refused for access reasons (e.g. account verification). Empty = none."
+  type        = string
+  default     = ""
+}
+
+variable "ai_fallback_region" {
+  description = "Region for ai_fallback_model (empty = the main Bedrock region)"
+  type        = string
+  default     = ""
+}

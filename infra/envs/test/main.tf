@@ -59,6 +59,10 @@ module "app" {
   ai_enabled            = true
   # The app stops AI calls at this estimate; the AWS budget below emails at USD 1 and USD 2 actual spend.
   ai_monthly_budget_usd = 1.5
+  # While this new AWS account is still being verified, Claude in Sydney is refused; gpt-oss-120b in Oregon
+  # answers instead (de-identified context only: age, no name/phone/DOB). Claude takes over by itself once allowed.
+  ai_fallback_model  = "openai.gpt-oss-120b-1:0"
+  ai_fallback_region = "us-west-2"
 }
 
 # Account-wide cost alert (the first two AWS budgets are free): emails at USD 1 (50%) and USD 2 (100%)

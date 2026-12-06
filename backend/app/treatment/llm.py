@@ -1,4 +1,10 @@
-"""Model calls for treatment planning: Claude on Amazon Bedrock (bedrock-runtime, Australian inference profile).
+"""Model calls for treatment planning on Amazon Bedrock.
+
+Two routes, picked from the model id:
+* anthropic.* / au.anthropic.* -> the Anthropic SDK on bedrock-runtime (structured output).
+* anything else (Amazon Nova, OpenAI gpt-oss, ...) -> the Bedrock Converse API with a forced tool call whose
+  input schema is the answer schema; if the model refuses tool choice, plain JSON text. Either way the answer
+  is validated here against the Pydantic schema, never trusted as is.
 
 Cost guard, enforced here in code before every call (never left to the model):
 * AI must be switched on (AI_ENABLED) or mocked (AI_MOCK).
@@ -66,6 +72,7 @@ def usage_summary(clinic_id: str = "") -> dict:
         "input_tokens": int(item.get("input_tokens", 0)),
         "output_tokens": int(item.get("output_tokens", 0)),
         "model": s.TREATMENT_AI_MODEL if not s.AI_MOCK else "mock",
+        "fallback_model": s.AI_FALLBACK_MODEL if not s.AI_MOCK else "",
     }
     if clinic_id:
         c = t.get_item(Key={"PK": f"RATE#aiusage#{_month()}", "SK": f"CLINIC#{clinic_id}"}).get("Item") or {}
@@ -115,41 +122,38 @@ def _record(clinic_id: str, usage: dict) -> float:
 
 # ----------------------------------------------------------------------------- the call
 
-_client = None
+_clients: dict = {}
 # Which request shape this deployment's Bedrock accepts, learnt on the first call (a 400 costs nothing):
 # 0 = JSON output + effort, 1 = JSON output, 2 = forced tool call (schema-validated here).
 _mode = 0
 
 
-def _bedrock():
+def _bedrock(region: str):
     """bedrock-runtime (InvokeModel) through the Anthropic SDK; in Sydney the model is reached through the
     Australia-only inference profile (au.anthropic.*), so patient data stays in Australia."""
-    global _client
-    if _client is None:
+    if region not in _clients:
         from anthropic import AnthropicBedrock
 
-        s = get_settings()
-        _client = AnthropicBedrock(aws_region=s.BEDROCK_REGION or s.AWS_REGION, max_retries=2, timeout=170)
-    return _client
+        _clients[region] = AnthropicBedrock(aws_region=region, max_retries=2, timeout=170)
+    return _clients[region]
 
 
-def _invoke(kind: str, system: str, user: str, schema: Type[BaseModel], max_tokens: int):
+def _invoke(model: str, region: str, kind: str, system: str, user: str, schema: Type[BaseModel], max_tokens: int):
     """Returns (parsed model, usage, stop_reason)."""
     import anthropic
 
     global _mode
-    s = get_settings()
-    base = {"model": s.TREATMENT_AI_MODEL, "max_tokens": max_tokens, "system": system,
+    base = {"model": model, "max_tokens": max_tokens, "system": system,
             "messages": [{"role": "user", "content": user}]}
     while True:
         try:
             if _mode < 2:
                 kw = {"output_config": {"effort": "low" if kind == "chat" else "medium"}} if _mode == 0 else {}
-                msg = _bedrock().messages.parse(**base, **kw, output_format=schema)
+                msg = _bedrock(region).messages.parse(**base, **kw, output_format=schema)
                 return msg.parsed_output, msg.usage, msg.stop_reason
             tool = {"name": "answer", "description": "Return the answer in this exact structure.",
                     "input_schema": schema.model_json_schema()}
-            msg = _bedrock().messages.create(**base, tools=[tool], tool_choice={"type": "tool", "name": "answer"})
+            msg = _bedrock(region).messages.create(**base, tools=[tool], tool_choice={"type": "tool", "name": "answer"})
             block = next((b for b in msg.content if b.type == "tool_use"), None)
             parsed = schema.model_validate(block.input) if block is not None else None
             return parsed, msg.usage, msg.stop_reason
@@ -159,6 +163,163 @@ def _invoke(kind: str, system: str, user: str, schema: Type[BaseModel], max_toke
                                                      "extra inputs", "not permitted", "unsupported")):
                 logger.warning("bedrock rejected request shape %s, trying the next: %s", _mode, exc)
                 _mode += 1
+                continue
+            raise
+
+
+def _inline_refs(schema: dict) -> dict:
+    """Pydantic puts nested models under $defs/$ref; several Bedrock models want a flat JSON schema."""
+    defs = schema.get("$defs", {})
+
+    def walk(node, depth=0):
+        if isinstance(node, dict):
+            if "$ref" in node and depth < 12:
+                return walk(defs[node["$ref"].split("/")[-1]], depth + 1)
+            return {k: walk(v, depth) for k, v in node.items() if k not in ("$defs", "title")}
+        if isinstance(node, list):
+            return [walk(v, depth) for v in node]
+        return node
+
+    return walk(schema)
+
+
+_runtimes: dict = {}
+# Converse tool choice this model accepts, learnt on the first call: 0 = forced tool, 1 = any tool, 2 = JSON text.
+_conv_mode = 0
+
+
+def _converse_client(region: str):
+    if region not in _runtimes:
+        import boto3
+        from botocore.config import Config
+
+        _runtimes[region] = boto3.client("bedrock-runtime", region_name=region, config=Config(
+            read_timeout=170, connect_timeout=10, retries={"max_attempts": 2}))
+    return _runtimes[region]
+
+
+def _extract_json(text: str):
+    text = (text or "").strip()
+    if "```" in text:
+        parts = text.split("```")
+        for part in parts[1::2]:
+            part = part.split("\n", 1)[1] if part.lower().startswith("json") else part
+            try:
+                return json.loads(part)
+            except ValueError:
+                continue
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        return json.loads(text[start:end + 1])
+    except ValueError:
+        return None
+
+
+class _Usage:
+    def __init__(self, i, o):
+        self.input_tokens, self.output_tokens = i, o
+
+
+def _invoke_converse(model: str, region: str, kind: str, system: str, user: str, schema: Type[BaseModel],
+                     max_tokens: int):
+    global _conv_mode
+    s = get_settings()
+    flat = _inline_refs(schema.model_json_schema())
+    if s.AI_MAX_OUTPUT_TOKENS:
+        max_tokens = min(max_tokens, s.AI_MAX_OUTPUT_TOKENS)
+    while True:
+        sys_text = system
+        req = {"modelId": model, "messages": [{"role": "user", "content": [{"text": user}]}],
+               "inferenceConfig": {"maxTokens": max_tokens, "temperature": 0.3}}
+        if _conv_mode < 2:
+            choice = {"tool": {"name": "answer"}} if _conv_mode == 0 else {"any": {}}
+            req["toolConfig"] = {"tools": [{"toolSpec": {
+                "name": "answer", "description": "Return the complete answer in exactly this structure.",
+                "inputSchema": {"json": flat}}}], "toolChoice": choice}
+            sys_text += "\n\nReturn your whole answer by calling the tool `answer` once, with every required field."
+        else:
+            sys_text += ("\n\nReturn ONLY one JSON object (no prose, no code fences) that matches this JSON schema "
+                         "exactly, with every required field:\n" + json.dumps(flat, separators=(",", ":")))
+        req["system"] = [{"text": sys_text}]
+        try:
+            resp = _converse_client(region).converse(**req)
+        except ClientError as exc:
+            text = str(exc).lower()
+            if exc.response.get("Error", {}).get("Code") == "ValidationException" and _conv_mode < 2 and \
+                    any(w in text for w in ("tool", "toolchoice", "tool_choice", "not support")):
+                logger.warning("converse rejected tool mode %s, trying the next: %s", _conv_mode, exc)
+                _conv_mode += 1
+                continue
+            raise
+        u = resp.get("usage", {})
+        usage = _Usage(int(u.get("inputTokens", 0)), int(u.get("outputTokens", 0)))
+        stop = resp.get("stopReason", "")
+        data = None
+        texts = []
+        for block in resp.get("output", {}).get("message", {}).get("content", []):
+            if "toolUse" in block and data is None:
+                data = block["toolUse"].get("input")
+                if isinstance(data, str):
+                    data = _extract_json(data)
+            elif "text" in block:
+                texts.append(block["text"])
+        if data is None and texts:
+            data = _extract_json("\n".join(texts))
+        if isinstance(data, dict) and len(data) == 1 and isinstance(next(iter(data.values())), dict) \
+                and next(iter(data)) not in schema.model_fields:
+            data = next(iter(data.values()))  # some models wrap the answer one level deep
+        stop = {"max_tokens": "max_tokens", "content_filtered": "refusal", "guardrail_intervened": "refusal"}.get(stop, stop)
+        try:
+            parsed = schema.model_validate(data) if data is not None else None
+        except ValidationError as exc:
+            logger.warning("ai answer failed validation: %s", str(exc)[:500])
+            parsed, stop = None, (stop if stop == "max_tokens" else "invalid")
+        return parsed, usage, stop
+
+
+def _anthropic_model(model: str) -> bool:
+    return "anthropic." in model
+
+
+# The main model can be unusable for reasons the app cannot fix (a new AWS account still being verified, model
+# access not granted yet). Such refusals cost nothing; the fallback model is then used, and the main model is
+# tried again after a while so it takes over by itself once access arrives.
+_primary_blocked_until = 0.0
+_BLOCK_SECONDS = 600
+
+
+def _access_problem(exc: Exception) -> bool:
+    low = str(exc).lower()
+    return any(w in low for w in ("operation not allowed", "being verified", "accessdenied", "access denied",
+                                  "not authorized", "don't have access", "do not have access",
+                                  "model identifier is invalid", "use case", "use-case"))
+
+
+def _routes():
+    s = get_settings()
+    main = (s.TREATMENT_AI_MODEL, s.BEDROCK_REGION or s.AWS_REGION)
+    fb = (s.AI_FALLBACK_MODEL, s.AI_FALLBACK_REGION or s.BEDROCK_REGION or s.AWS_REGION) if s.AI_FALLBACK_MODEL else None
+    return main, fb
+
+
+def _invoke_any(kind, system, user, schema, max_tokens):
+    """Returns (parsed, usage, stop, model)."""
+    global _primary_blocked_until
+    main, fb = _routes()
+    order = [main] + ([fb] if fb else [])
+    if fb and time.time() < _primary_blocked_until:
+        order = [fb]
+    for i, (model, region) in enumerate(order):
+        fn = _invoke if _anthropic_model(model) else _invoke_converse
+        try:
+            parsed, u, stop = fn(model, region, kind, system, user, schema, max_tokens)
+            return parsed, u, stop, model
+        except Exception as exc:  # noqa: BLE001
+            if i + 1 < len(order) and _access_problem(exc):
+                logger.warning("ai model %s in %s not usable (%s); using fallback %s", model, region, exc, order[i + 1][0])
+                _primary_blocked_until = time.time() + _BLOCK_SECONDS
                 continue
             raise
 
@@ -179,15 +340,21 @@ def call(kind: str, clinic_id: str, system: str, user: str, schema: Type[BaseMod
         usage = {"input_tokens": est_input, "output_tokens": len(json.dumps(data)) // 4, "model": "mock"}
     else:
         try:
-            parsed, u, stop = _invoke(kind, system, user, schema, max_tokens)
+            parsed, u, stop, model = _invoke_any(kind, system, user, schema, max_tokens)
+            if stop == "invalid":  # cheap models slip now and then: bill the miss, then one retry
+                _record(clinic_id, {"input_tokens": u.input_tokens, "output_tokens": u.output_tokens})
+                _check_budget(max_tokens, est_input)
+                parsed, u, stop, model = _invoke_any(kind, system, user, schema, max_tokens)
         except Exception as exc:  # noqa: BLE001 (any SDK, auth or network failure -> one clear message)
             logger.exception("bedrock call failed")
             raise _friendly(exc) from None
-        usage = {"input_tokens": u.input_tokens, "output_tokens": u.output_tokens, "model": s.TREATMENT_AI_MODEL}
+        usage = {"input_tokens": u.input_tokens, "output_tokens": u.output_tokens, "model": model}
         if stop == "refusal" or stop == "max_tokens" or parsed is None:
             _record(clinic_id, usage)  # still billed
             if stop == "refusal":
                 raise AIError("ai_refused", "The AI declined this request. Rephrase it or plan this part manually.", 422)
+            if stop == "invalid":
+                raise AIError("ai_invalid", "The AI answer did not match the plan format. Try again.", 502)
             raise AIError("ai_incomplete", "The AI answer was cut off before it finished. Try again.", 502)
     usage["usd"] = round(_record(clinic_id, usage), 5)
     usage["seconds"] = round(time.time() - started, 1)
@@ -201,7 +368,7 @@ def _friendly(exc: Exception) -> AIError:
     low = text.lower()
     if isinstance(exc, ValidationError):
         return AIError("ai_invalid", "The AI answer did not match the plan format. Try again.", 502)
-    if "accessdenied" in low or "not authorized" in low or "403" in low:
+    if _access_problem(exc) or "403" in low:
         return AIError("ai_access", "This server is not yet allowed to use the AI model (AWS access). "
                        "Ask the administrator to enable model access.", 503)
     if "throttl" in low or "429" in low or "rate" in low:
