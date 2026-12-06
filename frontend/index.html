@@ -33,17 +33,18 @@
         <!-- LEFT: Branding Panel (desktop only) -->
         <aside class="auth-brand-panel" aria-hidden="true">
             <div class="auth-logo-wrap">
-                <div class="auth-logo-box" style="background:linear-gradient(135deg,#0ea5e9,#0284c7);">DS</div>
-                <div class="auth-logo-name">DoctorSakhi<span>Your Trusted Health Companion</span></div>
+                <div class="auth-logo-box ds-auth-logo" data-ds-icon="heart-pulse" data-size="24"></div>
+                <div class="auth-logo-name">DoctorSakhi<span>Physiotherapy &amp; rehabilitation clinic suite</span></div>
             </div>
             <div class="auth-brand-body">
+                <div class="ds-auth-art" data-ds-art="welcome" aria-hidden="true"></div>
                 <h2 class="auth-brand-headline">Better clinic management.<br>More time for patient care.</h2>
                 <p class="auth-brand-sub">Manage your clinic, patients, appointments and treatment workflows — all in one secure, professional platform.</p>
                 <div class="auth-brand-features">
-                    <div class="auth-brand-feat"><div class="auth-feat-dot">🗓</div><span>Smart appointment scheduling with conflict detection</span></div>
-                    <div class="auth-brand-feat"><div class="auth-feat-dot">📋</div><span>Complete patient registration and assessment records</span></div>
-                    <div class="auth-brand-feat"><div class="auth-feat-dot">🤖</div><span>AI-assisted clinical documentation and treatment plans</span></div>
-                    <div class="auth-brand-feat"><div class="auth-feat-dot">🔒</div><span>Secure, HIPAA-aware data storage on AWS</span></div>
+                    <div class="auth-brand-feat"><div class="auth-feat-dot" data-ds-icon="calendar-days" data-size="16"></div><span>Smart appointment scheduling with conflict detection</span></div>
+                    <div class="auth-brand-feat"><div class="auth-feat-dot" data-ds-icon="clipboard-list" data-size="16"></div><span>Complete patient registration and assessment records</span></div>
+                    <div class="auth-brand-feat"><div class="auth-feat-dot" data-ds-icon="sparkles" data-size="16"></div><span>AI-assisted clinical documentation and treatment plans</span></div>
+                    <div class="auth-brand-feat"><div class="auth-feat-dot" data-ds-icon="shield-check" data-size="16"></div><span>Secure, HIPAA-aware data storage on AWS</span></div>
                 </div>
             </div>
             <div class="auth-brand-footer">© 2026 DoctorSakhi · Smart Healthcare Platform</div>
@@ -55,7 +56,7 @@
 
                 <!-- Mobile logo -->
                 <div class="auth-mobile-logo">
-                    <div class="auth-mobile-logo-box" style="background:linear-gradient(135deg,#0ea5e9,#0284c7);">DS</div>
+                    <div class="auth-mobile-logo-box ds-auth-logo" data-ds-icon="heart-pulse" data-size="20"></div>
                     <span class="auth-mobile-logo-name">DoctorSakhi</span>
                 </div>
 
@@ -561,15 +562,21 @@
 
             <!-- REGISTRATION -->
             <div id="register" class="section">
-                <div class="section-title">Patient registration</div>
-                <form id="patient-reg-form">
+                <div class="ds-page-head">
+                    <span class="ds-ph-ic" data-ds-icon="user-plus" data-size="22"></span>
+                    <div><h2>Register a new patient</h2><p>Add the patient's details and history, then choose their first session time.</p></div>
+                </div>
+                <div class="ds-steps" aria-hidden="true">
+                    <span class="on"><b>1</b>Patient details</span><i></i><span><b>2</b>Pick a session time</span><i></i><span><b>3</b>Assessment</span>
+                </div>
+                <form id="patient-reg-form" data-tour="reg-form">
                     <div class="grid2">
                         <!-- COLUMN 1: PERSONAL INFORMATION -->
                         <div class="card-white" style="padding: 24px;">
-                            <div style="font-size:14px; font-weight:600; color:var(--mb-navy); margin-bottom:16px;">Personal information</div>
+                            <div class="ds-form-head"><span class="ds-h-ic" data-ds-icon="user" data-size="18"></span><div><b>Personal information</b><small>Name and contact number are required</small></div></div>
                             
-                            <label>Full name</label>
-                            <input type="text" id="reg-name" placeholder="Patient full name" required>
+                            <label for="reg-name">Full name <span class="ds-req">*</span></label>
+                            <input type="text" id="reg-name" autocomplete="off" placeholder="Patient full name" required>
                             
                             <label>Date of birth</label>
                             <input type="date" id="reg-dob">
@@ -584,7 +591,7 @@
                                     </select>
                                 </div>
                                 <div>
-                                    <label>Contact number</label>
+                                    <label for="reg-phone">Contact number <span class="ds-req">*</span></label>
                                     <input type="tel" id="reg-phone" placeholder="+91 XXXXXXXXXX" required>
                                 </div>
                             </div>
@@ -598,7 +605,7 @@
 
                         <!-- COLUMN 2: MEDICAL HISTORY -->
                         <div class="card-white" style="padding: 24px;">
-                            <div style="font-size:14px; font-weight:600; color:var(--mb-navy); margin-bottom:16px;">Medical history</div>
+                            <div class="ds-form-head"><span class="ds-h-ic warn" data-ds-icon="heart-pulse" data-size="18"></span><div><b>Medical history</b><small>Optional, helps the assessment and AI plan</small></div></div>
                             
                             <label style="font-size:12px; margin-bottom:10px; display:block; color:var(--color-text-secondary);">Known conditions (check all that apply)</label>
                             <div class="conditions-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:15px;">
@@ -627,10 +634,11 @@
                         </div>
                     </div>
                     
-                    <!-- BOTTOM CENTER SUBMIT -->
-                    <div style="display: flex; justify-content: center; margin-top: 32px; padding-bottom: 20px;">
-                        <button type="submit" class="btn btn-primary" style="padding: 14px 60px; font-size: 15px; font-weight: 700; border-radius: 50px; box-shadow: 0 10px 20px rgba(46, 204, 113, 0.2), 0 4px 6px rgba(0,0,0,0.1); transform: translateY(0); transition: all 0.2s ease;">
-                            Schedule Appointment
+                    <!-- SUBMIT: saves the patient, then opens the scheduler (unchanged handler) -->
+                    <div class="ds-submit-bar">
+                        <div class="ds-submit-hint"><span data-ds-icon="calendar-clock" data-size="18"></span>Next you'll pick the first session time.</div>
+                        <button type="submit" class="btn btn-primary ds-submit-btn">
+                            Schedule Appointment <span data-ds-icon="chevron-right" data-size="18"></span>
                         </button>
                     </div>
                 </form>

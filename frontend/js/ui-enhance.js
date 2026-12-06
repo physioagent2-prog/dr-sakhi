@@ -15,6 +15,66 @@
     return dr ? 'Dr. ' + parts[parts.length > 1 ? parts.length - 1 : 0] : parts[0];
   }
 
+
+  /* ---------- Patient profile: recovery journey strip ----------
+     Built only from what the profile already loaded (appointments + saved assessments).
+     The plan step opens the existing Treatment Plan screen for the latest completed assessment. */
+  function journey(data) {
+    var body = document.querySelector('#view-panel .view-panel-body'); if (!body || !data || !data.patient) return;
+    var box = document.getElementById('ds-journey');
+    if (!box) { box = document.createElement('div'); box.id = 'ds-journey'; box.className = 'ds-journey'; body.insertBefore(box, body.firstChild); }
+    var p = data.patient, appts = (data.appointments || []).filter(function (a) { return a.status !== 'Cancelled'; });
+    var done = appts.filter(function (a) { return a.status === 'Completed'; }).length;
+    var as = [];
+    try { as = (typeof vpAssessments !== 'undefined' && vpAssessments) || []; } catch (e) { as = []; }  // eslint-disable-line no-undef
+    var loading = box.dataset.pid !== p.id || box.dataset.ready !== '1';
+    var completed = as.filter(function (a) { return a.status !== 'draft'; });
+    var drafts = as.length - completed.length;
+    var latest = completed.length ? completed.reduce(function (m, a) { return (a.session_number || 0) > (m.session_number || 0) ? a : m; }, completed[0]) : null;
+    var I = window.DS ? DS.icon : function () { return ''; }, E = window.DS ? DS.esc : String;
+    var steps = [
+      { ic: 'user-plus', t: 'Registered', s: p.created_at ? new Date(p.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '', on: true },
+      { ic: 'calendar-days', t: 'Sessions', s: appts.length ? appts.length + ' booked' + (done ? ' · ' + done + ' done' : '') : 'None yet', on: appts.length > 0 },
+      { ic: 'clipboard-check', t: 'Assessment', s: loading && !as.length ? '…' : completed.length ? completed.length + ' completed' + (drafts ? ' · ' + drafts + ' draft' : '') : drafts ? drafts + ' draft' : 'Not yet', on: completed.length > 0, warn: !completed.length && drafts > 0 },
+      { ic: 'sparkles', t: 'Treatment plan', s: latest ? 'Ready to plan' : 'After assessment', on: false, cta: !!latest }
+    ];
+    box.innerHTML = '<div class="ds-journey-h">' + I('route', 16) + 'Recovery journey</div><ol class="ds-journey-steps">' + steps.map(function (st, i) {
+      return '<li class="' + (st.on ? 'on' : '') + (st.warn ? ' warn' : '') + (st.cta ? ' cta' : '') + '"><span class="dot">' + I(st.on ? 'check' : st.ic, 15) + '</span><b>' + E(st.t) + '</b><small>' + E(st.s) + '</small></li>';
+    }).join('') + '</ol>' +
+      (latest ? '<button type="button" class="ds-btn ds-btn-soft ds-journey-cta" data-pid="' + E(p.id) + '" data-sn="' + (latest.session_number || 1) + '">' + I('sparkles', 16) + 'Open treatment plan (session ' + (latest.session_number || 1) + ')</button>' : '');
+    box.dataset.pid = p.id;
+    var cta = box.querySelector('.ds-journey-cta');
+    if (cta) cta.onclick = function () {
+      var pid = cta.dataset.pid, sn = parseInt(cta.dataset.sn, 10) || 1;
+      if (typeof closeViewPanel === 'function') closeViewPanel();  // eslint-disable-line no-undef
+      if (typeof openTreatmentPlanFromAssessment === 'function') openTreatmentPlanFromAssessment(pid, sn);  // eslint-disable-line no-undef
+    };
+  }
+  var lastProfile = null;
+  function hookPatientPanel() {
+    if (typeof window.renderPatientView === 'function' && !window.renderPatientView.__ds) {
+      var origView = window.renderPatientView;
+      window.renderPatientView = function (data) {
+        var r = origView.apply(this, arguments);
+        lastProfile = data;
+        var box = document.getElementById('ds-journey'); if (box) box.dataset.ready = '0';
+        journey(data);
+        return r;
+      };
+      window.renderPatientView.__ds = true;
+    }
+    if (typeof window.renderPatientAssessments === 'function' && !window.renderPatientAssessments.__ds) {
+      var origAs = window.renderPatientAssessments;
+      window.renderPatientAssessments = async function () {
+        var r = await origAs.apply(this, arguments);
+        var box = document.getElementById('ds-journey'); if (box) box.dataset.ready = '1';
+        if (lastProfile) journey(lastProfile);
+        return r;
+      };
+      window.renderPatientAssessments.__ds = true;
+    }
+  }
+
   /* ---------- Dashboard hero ---------- */
   function paintHero() {
     var d = new Date(), h = d.getHours();
@@ -93,7 +153,7 @@
   }
 
   ready(function () {
-    paintHero(); watchStats(); watchBoard();
+    paintHero(); watchStats(); watchBoard(); hookPatientPanel();
     // greet by name once the signed-in user is known
     var app = document.getElementById('app-section');
     if (app) new MutationObserver(paintHero).observe(app, { attributes: true, attributeFilter: ['style'] });
