@@ -97,7 +97,7 @@ class Doc:
             self.text(M, H - 56 - i * 11, ln, 8.5, False, (0.9, 0.96, 0.96))
         self.y = H - 104
         self.text(M, self.y, self.title, 15, True, BRAND)
-        self.y -= 10
+        self.y -= 22
 
     def heading(self, s: str):
         self.ensure(44)
@@ -189,8 +189,10 @@ class Doc:
         f2 = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
         kids = []
         for i, ops in enumerate(self.pages):
-            foot = [f"{GREY[0]} {GREY[1]} {GREY[2]} rg BT /F1 7.5 Tf {M} 26 Td ({_esc(_clean(footer)[:150])}) Tj ET",
-                    f"BT /F1 7.5 Tf {W - M - 50:.2f} 26 Td (Page {i + 1} of {n}) Tj ET",
+            flines = wrap(footer, 7.5, W - 2 * M - 70)[:2]
+            foot = [f"{GREY[0]} {GREY[1]} {GREY[2]} rg BT /F1 7.5 Tf {M} {26 - 9 * k} Td ({_esc(ln)}) Tj ET"
+                    for k, ln in enumerate(flines)]
+            foot += [f"{GREY[0]} {GREY[1]} {GREY[2]} rg BT /F1 7.5 Tf {W - M - 50:.2f} 26 Td (Page {i + 1} of {n}) Tj ET",
                     f"0.6 w 0.85 0.85 0.85 RG {M} 36 m {W - M} 36 l S"]
             stream = "\n".join(ops + foot).encode("cp1252", "replace")
             c = add(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")

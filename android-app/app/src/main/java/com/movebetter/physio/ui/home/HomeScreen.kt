@@ -74,9 +74,44 @@ private fun normalizeAccountKey(raw: String): String {
 
 // The clinic profile and first-time onboarding live in the web screens (frontend/js/clinic-profile.js).
 private class AndroidBridge(
+    private val appContext: android.content.Context,
     private val onLogoutCallback: () -> Unit,
     private val onWebUserSyncedCallback: (String) -> Unit
 ) {
+    /** Treatment plan PDFs: the WebView can't download blobs, so the page hands the file over as base64.
+     *  Saved to Downloads (Android 10+) or the app's Documents folder, then opened in the PDF viewer. */
+    @JavascriptInterface
+    fun savePdf(base64: String, fileName: String): String {
+        return try {
+            val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+            val safe = fileName.replace(Regex("[^A-Za-z0-9 ._-]"), "_").ifBlank { "treatment-plan.pdf" }
+            val uri: Uri
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safe)
+                    put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                }
+                uri = appContext.contentResolver.insert(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values
+                ) ?: return "error"
+                appContext.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            } else {
+                val dir = appContext.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS) ?: return "error"
+                val file = java.io.File(dir, safe)
+                file.writeBytes(bytes)
+                return "saved:" + file.absolutePath
+            }
+            val view = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/pdf")
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try { appContext.startActivity(view) } catch (_: Exception) { }
+            "saved:Downloads/$safe"
+        } catch (e: Exception) {
+            "error"
+        }
+    }
+
     @JavascriptInterface
     fun logout() {
         onLogoutCallback()
@@ -183,6 +218,7 @@ fun HomeScreen(
 
                         addJavascriptInterface(
                             AndroidBridge(
+                                appContext = ctx.applicationContext,
                                 onLogoutCallback = {
                                     post {
                                         nativeUid = ""
