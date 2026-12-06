@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     # Used only when the main model is refused for access reasons (e.g. account verification pending).
     AI_FALLBACK_MODEL: str = ""
     AI_FALLBACK_REGION: str = ""
+    # Last resort when Bedrock refuses every model: Groq's free plan (needs GROQ_API_KEY). Empty = off.
+    AI_GROQ_FALLBACK_MODEL: str = ""
+    AI_GROQ_TPM: int = 8000  # free-plan tokens per minute for that model (prompt + answer)
     # true = canned, deterministic answers (tests and local dev; no AWS calls, no cost)
     AI_MOCK: bool = False
     # Spend guard. Prices are USD per million tokens, set a little above the list price so the

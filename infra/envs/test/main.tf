@@ -63,6 +63,9 @@ module "app" {
   # answers instead (de-identified context only: age, no name/phone/DOB). Claude takes over by itself once allowed.
   ai_fallback_model  = "openai.gpt-oss-120b-1:0"
   ai_fallback_region = "us-west-2"
+  # If Bedrock refuses everything (account verification hold), Groq's free plan answers (no cost), using the
+  # same key as voice notes. Same de-identified context only.
+  ai_groq_fallback_model = "openai/gpt-oss-120b"
 }
 
 # Account-wide cost alert (the first two AWS budgets are free): emails at USD 1 (50%) and USD 2 (100%)

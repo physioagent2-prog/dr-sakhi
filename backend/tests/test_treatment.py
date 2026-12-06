@@ -358,7 +358,7 @@ def test_fallback_model_when_main_model_is_blocked(setup, monkeypatch):
     monkeypatch.setenv("AI_FALLBACK_MODEL", "openai.gpt-oss-120b-1:0")
     monkeypatch.setenv("AI_FALLBACK_REGION", "us-west-2")
     get_settings.cache_clear()
-    monkeypatch.setattr(llm, "_primary_blocked_until", 0.0)
+    monkeypatch.setattr(llm, "_blocked", {})
     seen = []
 
     def main(model, region, *a):
@@ -379,5 +379,50 @@ def test_fallback_model_when_main_model_is_blocked(setup, monkeypatch):
     llm.call("chat", "c1", "sys", "hi again", ChatAI, 500)
     assert seen == [("main", "au.anthropic.claude-haiku-5-5", "ap-southeast-2"),
                     ("fb", "openai.gpt-oss-120b-1:0", "us-west-2"), ("fb", "openai.gpt-oss-120b-1:0", "us-west-2")]
-    monkeypatch.setattr(llm, "_primary_blocked_until", 0.0)
+    get_settings.cache_clear()
+
+
+def test_groq_free_fallback_when_bedrock_refuses_everything(setup, monkeypatch):
+    """New AWS account on hold: every Bedrock model refused -> Groq free plan answers, at no recorded cost,
+    and its answer budget fits the free plan's per-minute token limit."""
+    import io
+    import json as _json
+
+    from app.treatment import llm
+    from app.treatment.models import ChatAI
+
+    monkeypatch.setenv("AI_MOCK", "false")
+    monkeypatch.setenv("AI_ENABLED", "true")
+    monkeypatch.setenv("AI_FALLBACK_MODEL", "openai.gpt-oss-120b-1:0")
+    monkeypatch.setenv("AI_FALLBACK_REGION", "us-west-2")
+    monkeypatch.setenv("AI_GROQ_FALLBACK_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    get_settings.cache_clear()
+    monkeypatch.setattr(llm, "_blocked", {})
+
+    def refused(*a):
+        raise RuntimeError("ValidationException: Operation not allowed")
+
+    monkeypatch.setattr(llm, "_invoke", refused)
+    monkeypatch.setattr(llm, "_invoke_converse", refused)
+    sent = []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=0):
+        sent.append(_json.loads(req.data))
+        out = {"choices": [{"finish_reason": "stop", "message": {"content": _json.dumps(
+            {"reply": "Groq answer", "proposal_summary": "", "changes": []})}}],
+            "usage": {"prompt_tokens": 900, "completion_tokens": 120}}
+        return Resp(_json.dumps(out).encode())
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    parsed, usage = llm.call("chat", "c9", "sys", "hello", ChatAI, 14000)
+    assert parsed.reply == "Groq answer" and usage["model"] == "groq:openai/gpt-oss-120b" and usage["usd"] == 0
+    assert sent[0]["max_completion_tokens"] < 8000 and sent[0]["reasoning_effort"] == "low"
     get_settings.cache_clear()

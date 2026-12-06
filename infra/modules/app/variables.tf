@@ -160,3 +160,9 @@ variable "ai_fallback_region" {
   type        = string
   default     = ""
 }
+
+variable "ai_groq_fallback_model" {
+  description = "Last-resort model on Groq's free plan (uses groq_api_key) when Bedrock refuses every model. Empty = off."
+  type        = string
+  default     = ""
+}

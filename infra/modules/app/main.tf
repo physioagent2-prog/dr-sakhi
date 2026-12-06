@@ -274,6 +274,7 @@ resource "aws_lambda_function" "api" {
       AI_MAX_OUTPUT_TOKENS            = tostring(var.ai_max_output_tokens)
       AI_FALLBACK_MODEL               = var.ai_fallback_model
       AI_FALLBACK_REGION              = var.ai_fallback_region
+      AI_GROQ_FALLBACK_MODEL          = var.ai_groq_fallback_model
       GROQ_API_KEY      = var.groq_api_key
       SERVE_WEB         = "true"
       AUTO_CREATE_TABLE = "false"

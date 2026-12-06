@@ -73,6 +73,8 @@ def usage_summary(clinic_id: str = "") -> dict:
         "output_tokens": int(item.get("output_tokens", 0)),
         "model": s.TREATMENT_AI_MODEL if not s.AI_MOCK else "mock",
         "fallback_model": s.AI_FALLBACK_MODEL if not s.AI_MOCK else "",
+        "free_fallback_model": ("groq:" + s.AI_GROQ_FALLBACK_MODEL)
+        if s.AI_GROQ_FALLBACK_MODEL and s.GROQ_API_KEY and not s.AI_MOCK else "",
     }
     if clinic_id:
         c = t.get_item(Key={"PK": f"RATE#aiusage#{_month()}", "SK": f"CLINIC#{clinic_id}"}).get("Item") or {}
@@ -107,7 +109,8 @@ def _take_daily(kind: str, clinic_id: str) -> None:
 
 
 def _record(clinic_id: str, usage: dict) -> float:
-    usd = cost(usage["input_tokens"], usage["output_tokens"])
+    free = str(usage.get("model", "")).startswith("groq:")  # Groq free plan: tokens counted, no charge
+    usd = 0.0 if free else cost(usage["input_tokens"], usage["output_tokens"])
     t = get_table()
     exp = int(time.time()) + 400 * 24 * 3600
     for sk in ("TOTAL", f"CLINIC#{clinic_id}"):
@@ -279,6 +282,56 @@ def _invoke_converse(model: str, region: str, kind: str, system: str, user: str,
         return parsed, usage, stop
 
 
+def _invoke_groq(model: str, region: str, kind: str, system: str, user: str, schema: Type[BaseModel],
+                 max_tokens: int):
+    """Groq's free plan (OpenAI-compatible), already used here for voice notes. Last resort when Bedrock refuses
+    every model. Free-plan requests are limited to about 8,000 tokens a minute (prompt + max_tokens), so the
+    answer budget is trimmed to fit."""
+    import urllib.error
+    import urllib.request
+
+    s = get_settings()
+    flat = _inline_refs(schema.model_json_schema())
+    sys_text = (system + "\n\nReturn ONLY one JSON object that matches this JSON schema exactly, with every required "
+                "field. Keep wording concise.\n" + json.dumps(flat, separators=(",", ":")))
+    est_in = (len(sys_text) + len(user)) // 3
+    budget = max(1500, min(max_tokens, s.AI_GROQ_TPM - est_in - 200))
+    body = {"model": model, "temperature": 0.3, "max_completion_tokens": budget,
+            "messages": [{"role": "system", "content": sys_text}, {"role": "user", "content": user}],
+            "response_format": {"type": "json_object"}}
+    if "gpt-oss" in model:
+        body["reasoning_effort"] = "low"
+    req = urllib.request.Request(f"{s.GROQ_BASE_URL.rstrip('/')}/chat/completions", method="POST",
+                                 data=json.dumps(body).encode(), headers={
+                                     "Authorization": f"Bearer {s.GROQ_API_KEY}", "Content-Type": "application/json",
+                                     "User-Agent": "drsakhi-api"})
+    try:
+        with urllib.request.urlopen(req, timeout=170) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")[:400]
+        if exc.code == 429 or exc.code == 413:
+            raise RuntimeError(f"rate limited by Groq ({exc.code}): {detail}") from None
+        if exc.code in (401, 403):
+            raise RuntimeError(f"access denied by Groq: {detail}") from None
+        raise RuntimeError(f"Groq error {exc.code}: {detail}") from None
+    u = data.get("usage") or {}
+    usage = _Usage(int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0)))
+    choice = (data.get("choices") or [{}])[0]
+    stop = {"length": "max_tokens", "content_filter": "refusal"}.get(choice.get("finish_reason"), "end_turn")
+    parsed = None
+    found = _extract_json((choice.get("message") or {}).get("content") or "")
+    if isinstance(found, dict) and len(found) == 1 and isinstance(next(iter(found.values())), dict) \
+            and next(iter(found)) not in schema.model_fields:
+        found = next(iter(found.values()))
+    try:
+        parsed = schema.model_validate(found) if found is not None else None
+    except ValidationError as exc:
+        logger.warning("groq answer failed validation: %s", str(exc)[:500])
+        stop = stop if stop == "max_tokens" else "invalid"
+    return parsed, usage, stop
+
+
 def _anthropic_model(model: str) -> bool:
     return "anthropic." in model
 
@@ -286,7 +339,7 @@ def _anthropic_model(model: str) -> bool:
 # The main model can be unusable for reasons the app cannot fix (a new AWS account still being verified, model
 # access not granted yet). Such refusals cost nothing; the fallback model is then used, and the main model is
 # tried again after a while so it takes over by itself once access arrives.
-_primary_blocked_until = 0.0
+_blocked: dict = {}
 _BLOCK_SECONDS = 600
 
 
@@ -298,28 +351,33 @@ def _access_problem(exc: Exception) -> bool:
 
 
 def _routes():
+    """Models to try, in order: main, Bedrock fallback, Groq (free plan) fallback."""
     s = get_settings()
-    main = (s.TREATMENT_AI_MODEL, s.BEDROCK_REGION or s.AWS_REGION)
-    fb = (s.AI_FALLBACK_MODEL, s.AI_FALLBACK_REGION or s.BEDROCK_REGION or s.AWS_REGION) if s.AI_FALLBACK_MODEL else None
-    return main, fb
+    out = [(s.TREATMENT_AI_MODEL, s.BEDROCK_REGION or s.AWS_REGION)]
+    if s.AI_FALLBACK_MODEL:
+        out.append((s.AI_FALLBACK_MODEL, s.AI_FALLBACK_REGION or s.BEDROCK_REGION or s.AWS_REGION))
+    if s.AI_GROQ_FALLBACK_MODEL and s.GROQ_API_KEY:
+        out.append(("groq:" + s.AI_GROQ_FALLBACK_MODEL, "groq"))
+    return out
 
 
 def _invoke_any(kind, system, user, schema, max_tokens):
-    """Returns (parsed, usage, stop, model)."""
-    global _primary_blocked_until
-    main, fb = _routes()
-    order = [main] + ([fb] if fb else [])
-    if fb and time.time() < _primary_blocked_until:
-        order = [fb]
-    for i, (model, region) in enumerate(order):
-        fn = _invoke if _anthropic_model(model) else _invoke_converse
+    """Returns (parsed, usage, stop, model). Routes refused for access reasons are skipped for a while."""
+    order = _routes()
+    now = time.time()
+    usable = [r for r in order[:-1] if _blocked.get(r, 0) <= now] + order[-1:]
+    for i, (model, region) in enumerate(usable):
+        if model.startswith("groq:"):
+            fn, model_id = _invoke_groq, model[5:]
+        else:
+            fn, model_id = (_invoke if _anthropic_model(model) else _invoke_converse), model
         try:
-            parsed, u, stop = fn(model, region, kind, system, user, schema, max_tokens)
+            parsed, u, stop = fn(model_id, region, kind, system, user, schema, max_tokens)
             return parsed, u, stop, model
         except Exception as exc:  # noqa: BLE001
-            if i + 1 < len(order) and _access_problem(exc):
-                logger.warning("ai model %s in %s not usable (%s); using fallback %s", model, region, exc, order[i + 1][0])
-                _primary_blocked_until = time.time() + _BLOCK_SECONDS
+            if i + 1 < len(usable) and _access_problem(exc):
+                logger.warning("ai model %s in %s not usable (%s); trying %s", model, region, exc, usable[i + 1][0])
+                _blocked[(model, region)] = time.time() + _BLOCK_SECONDS
                 continue
             raise
 
@@ -342,7 +400,7 @@ def call(kind: str, clinic_id: str, system: str, user: str, schema: Type[BaseMod
         try:
             parsed, u, stop, model = _invoke_any(kind, system, user, schema, max_tokens)
             if stop == "invalid":  # cheap models slip now and then: bill the miss, then one retry
-                _record(clinic_id, {"input_tokens": u.input_tokens, "output_tokens": u.output_tokens})
+                _record(clinic_id, {"input_tokens": u.input_tokens, "output_tokens": u.output_tokens, "model": model})
                 _check_budget(max_tokens, est_input)
                 parsed, u, stop, model = _invoke_any(kind, system, user, schema, max_tokens)
         except Exception as exc:  # noqa: BLE001 (any SDK, auth or network failure -> one clear message)
