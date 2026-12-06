@@ -190,6 +190,17 @@ class AppointmentUpdate(BaseModel):
     extra: Optional[dict] = None
 
 
+class AppointmentRestore(BaseModel):
+    """Optional body for restoring from the trash. Empty = back to its old date and time.
+    date + time = restore into a new slot (when the old one is taken or past).
+    unschedule = restore as a pending request with no date/time."""
+
+    date: Optional[Date] = None
+    time: Optional[str] = Field(default=None, pattern=TIME_PATTERN)
+    status: Literal["Pending", "Confirmed"] = "Confirmed"
+    unschedule: bool = False
+
+
 class Appointment(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str

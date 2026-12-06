@@ -261,8 +261,9 @@ const API = {
         return ((await this._fetch('/appointments/trash', 'GET')) || []).map(V1.apptIn);
     },
 
-    async restoreAppointment(apptId) {
-        return V1.apptIn(await this._fetch(`/appointments/${apptId}/restore`, 'POST'));
+    // body: none = old slot; { date, time } = new slot; { unschedule: true } = back to pending with no time.
+    async restoreAppointment(apptId, body = null) {
+        return V1.apptIn(await this._fetch(`/appointments/${apptId}/restore`, 'POST', body));
     },
 
     // AUDIO UPLOADS

@@ -129,3 +129,39 @@ def test_expired_trash_is_gone(client, auth, patient, monkeypatch):
     monkeypatch.setattr(repository.time, "time", lambda: later)
     assert client.get("/api/appointments/trash", headers=auth).json() == []
     assert client.get(f"/api/patients/{patient['id']}", headers=auth).status_code == 404
+
+
+def test_restore_when_old_slot_taken_asks_for_new_slot(client, auth, patient):
+    appt = book(client, auth, patient).json()
+    client.delete(f"/api/appointments/{appt['id']}", headers=auth)
+    other = client.post("/api/patients", headers=auth, json={"full_name": "Ravi Patel", "gender": "Male"}).json()
+    book(client, auth, other)  # takes 2030-01-01 10:00
+    r = client.post(f"/api/appointments/{appt['id']}/restore", headers=auth)
+    assert r.status_code == 409
+    assert r.json()["detail"]["code"] == "restore_slot_taken" and "Ravi Patel" in r.json()["detail"]["message"]
+    # the new slot is also taken -> plain 409
+    r = client.post(f"/api/appointments/{appt['id']}/restore", headers=auth, json={"date": "2030-01-01", "time": "10:00"})
+    assert r.status_code == 409
+    # a free slot works, and the patient is back
+    r = client.post(f"/api/appointments/{appt['id']}/restore", headers=auth, json={"date": "2030-01-02", "time": "11:30"})
+    assert r.status_code == 200
+    assert (r.json()["status"], r.json()["date"], r.json()["time"]) == ("Confirmed", "2030-01-02", "11:30")
+    assert r.json().get("expires_at") is None
+    assert patient["id"] in [p["id"] for p in client.get("/api/patients", headers=auth).json()]
+
+
+def test_restore_past_slot_and_restore_as_pending(client, auth, patient):
+    appt = book(client, auth, patient, date="2020-05-05", status="Pending").json()
+    client.delete(f"/api/appointments/{appt['id']}", headers=auth)
+    r = client.post(f"/api/appointments/{appt['id']}/restore", headers=auth)
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "restore_date_passed"
+    past = {"date": "2020-05-06", "time": "10:00"}
+    assert client.post(f"/api/appointments/{appt['id']}/restore", headers=auth, json=past).status_code == 400
+    r = client.post(f"/api/appointments/{appt['id']}/restore", headers=auth, json={"unschedule": True})
+    assert r.status_code == 200
+    assert (r.json()["status"], r.json()["date"], r.json()["time"]) == ("Pending", "", "")
+
+
+def test_restore_gone(client, auth, patient):
+    r = client.post("/api/appointments/nope/restore", headers=auth)
+    assert r.status_code == 404 and r.json()["detail"]["code"] == "restore_gone"

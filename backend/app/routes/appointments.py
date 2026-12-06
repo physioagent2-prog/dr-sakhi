@@ -1,9 +1,10 @@
+from datetime import date
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from .. import repository
-from ..schemas import Appointment, AppointmentIn, AppointmentUpdate
+from ..schemas import Appointment, AppointmentIn, AppointmentRestore, AppointmentUpdate
 from ..security import get_current_user
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
@@ -41,7 +42,7 @@ def list_appointments(
 
 @router.get("/trash", response_model=List[Appointment])
 def list_cancelled():
-    """Cancelled appointments; each is removed automatically one hour after cancelling."""
+    """Cancelled appointments; each is deleted for good 7 days after cancelling."""
     return repository.list_cancelled_appointments()
 
 
@@ -96,10 +97,61 @@ def cancel_appointment(appt_id: str):
     return _update(appt_id, {"status": "Cancelled"})
 
 
+def _restore_conflict(code: str, message: str, appt: dict) -> HTTPException:
+    """409 the app answers by asking for another date and time (or restoring as pending)."""
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        {"code": code, "message": message, "date": appt.get("date", ""), "time": appt.get("time", "")},
+    )
+
+
 @router.post("/{appt_id}/restore", response_model=Appointment)
-def restore_appointment(appt_id: str):
-    appt = _require(appt_id)
+def restore_appointment(appt_id: str, body: Optional[AppointmentRestore] = None):
+    """Takes an appointment out of the trash (and its patient, if the patient went with it).
+
+    With no body it goes back to its old date and time. If that time has passed or someone else
+    now has it, the answer is 409 with code restore_date_passed / restore_slot_taken, and the app
+    asks for a new slot (send date + time) or restores it as pending (send unschedule)."""
+    appt = repository.get_appointment(appt_id)
+    if appt is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            {"code": "restore_gone", "message": "This item was already deleted for good (it was in the trash for over 7 days)."},
+        )
     if appt["status"] != "Cancelled":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Appointment is not cancelled")
-    _check_slot(appt["date"], appt["time"], exclude_id=appt_id)
+    if repository.get_patient(appt["patient_id"]) is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            {"code": "restore_gone", "message": "This patient's profile was already deleted for good."},
+        )
+    body = body or AppointmentRestore()
+
+    if body.unschedule:
+        return _update(appt_id, {"status": "Pending", "date": "", "time": ""})
+
+    if body.date or body.time:
+        if not (body.date and body.time):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Pick both a date and a time")
+        new_date = body.date.isoformat()
+        if new_date < date.today().isoformat():
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Pick today or a later date")
+        _check_slot(new_date, body.time, exclude_id=appt_id)
+        return _update(appt_id, {"status": body.status, "date": new_date, "time": body.time})
+
+    # Back to the old slot, if it still works
+    if appt["date"] and appt["date"] < date.today().isoformat():
+        raise _restore_conflict(
+            "restore_date_passed",
+            f"The old time ({appt['date']} {appt['time']}) has already passed. Pick a new date and time.",
+            appt,
+        )
+    if appt["date"] and appt["time"]:
+        clash = repository.find_slot_conflict(appt["date"], appt["time"], exclude_id=appt_id)
+        if clash:
+            raise _restore_conflict(
+                "restore_slot_taken",
+                f"{appt['time']} on {appt['date']} is now booked for {clash['patient_name']}. Pick a new date and time.",
+                appt,
+            )
     return _update(appt_id, {"status": "Pending"})

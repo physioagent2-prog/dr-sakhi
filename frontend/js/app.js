@@ -1886,6 +1886,7 @@ function closeSchedulerModal() {
     pendingBookingApptId = null;
     reschedulingApptId = null;
     reschedulingPatientName = null;
+    restoringAppt = null;
     schedSelectedDate = null;
     schedSelectedTime = null;
     schedSelectedStatus = 'Confirmed';
@@ -2103,6 +2104,12 @@ async function handleSchedDone() {
     const sessionType = sessionNumber === 1 ? 'Initial Assessment' : `Session ${sessionNumber}`;
     
     try {
+        // === RESTORING FROM THE TRASH INTO A NEW SLOT ===
+        if (restoringAppt) {
+            await finishRestoreFromScheduler(btn);
+            return;
+        }
+
         // === CANCELLED STATUS ===
         if (schedSelectedStatus === 'Cancelled') {
             if (reschedulingApptId) {
@@ -2902,12 +2909,20 @@ function closeTrashDrawer(e) {
     document.getElementById('trash-overlay').classList.remove('open');
 }
 
+let lastTrashList = [];
+let restoringAppt = null;  // a trash item being restored into a new slot (its old one is taken or past)
+
 function renderTrashList(cancelled) {
+    lastTrashList = cancelled || [];
     const container = document.getElementById('trash-list-container');
     const fab = document.getElementById('trash-fab');
     const badge = document.getElementById('trash-badge');
     
     if (!container || !fab) return;
+
+    // The bin button belongs to the Dashboard only (also right after sign-in, before any tab is tapped)
+    const onDashboard = document.getElementById('dashboard')?.classList.contains('active');
+    fab.style.display = onDashboard ? 'flex' : 'none';
 
     // Update badge and check visibility
     badge.textContent = cancelled.length;
@@ -2960,12 +2975,70 @@ async function undoCancellation(apptId, btn = null) {
         showToast("Restored. The patient is back in Pending.", "success");
         await loadDashboard(); // Refresh all stats and lists
     } catch (err) {
-        showToast("Restoration failed: " + err.message, "warning");
         if (btn) {
             btn.innerHTML = '<span>Restore</span>';
             btn.disabled = false;
         }
+        if (err.status === 409 && String(err.code).startsWith('restore_')) {
+            // Old time is taken or already past: pick a new one (only free slots are offered)
+            openRestoreScheduler(apptId, err.message);
+        } else if (err.code === 'restore_gone') {
+            showToast(err.message, "warning");
+            await loadDashboard();
+        } else {
+            showToast("Restoration failed: " + err.message, "warning");
+        }
     }
+}
+
+// Opens the scheduler to restore a trash item into a new date and time, or as Pending (no time).
+async function openRestoreScheduler(apptId, reason) {
+    const item = lastTrashList.find(a => a.id === apptId);
+    if (!item) { await loadDashboard(); return; }
+    document.getElementById('trash-overlay').classList.remove('open');
+    restoringAppt = item;
+    reschedulingApptId = apptId;
+    reschedulingPatientName = item.patient_name || 'Patient';
+    pendingPatientData = null;
+    pendingBookingPatientId = null;
+    pendingBookingApptId = null;
+    schedSelectedDate = null;
+    schedSelectedTime = null;
+    const sessEl = document.getElementById('sched-session-number');
+    if (sessEl && item.session_number) sessEl.value = String(item.session_number);
+    await openSchedulerModal();
+    const hTitle = document.getElementById('sched-header-title');
+    const hSub = document.getElementById('sched-header-sub');
+    if (hTitle) hTitle.textContent = 'Restore: pick a new time';
+    if (hSub) hSub.textContent = (reason || 'The old time is not available.') + ' Or choose Pending to restore without a time.';
+    showToast(reason || 'The old time is not available. Pick a new one.', 'warning');
+}
+
+async function finishRestoreFromScheduler(btn) {
+    const id = restoringAppt.id;
+    const name = restoringAppt.patient_name || 'Patient';
+    if (schedSelectedStatus === 'Cancelled') {
+        closeSchedulerModal();
+        showToast('Left in the trash bin.', 'info');
+        return;
+    }
+    if (schedSelectedStatus === 'Pending') {
+        await API.restoreAppointment(id, { unschedule: true });
+        closeSchedulerModal();
+        await loadDashboard();
+        showToast(`${name} restored to Pending. Schedule a time any time.`, 'success');
+        return;
+    }
+    if (!schedSelectedDate || !schedSelectedTime) {
+        showToast('Pick a free date and time, or choose Pending.', 'warning');
+        btn.disabled = false;
+        btn.innerText = "Done";
+        return;
+    }
+    await API.restoreAppointment(id, { date: schedSelectedDate.split('T')[0], time: schedSelectedTime.substring(0, 5), status: 'Confirmed' });
+    closeSchedulerModal();
+    await loadDashboard();
+    showToast(`${name} restored and booked for ${schedSelectedDate} ${schedSelectedTime}.`, 'success');
 }
 
 /* =========================================
