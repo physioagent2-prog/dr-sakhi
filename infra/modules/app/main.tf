@@ -98,14 +98,44 @@ resource "aws_iam_role" "lambda" {
   assume_role_policy = data.aws_iam_policy_document.assume.json
 }
 
+locals {
+  table_resources = [aws_dynamodb_table.main.arn, "${aws_dynamodb_table.main.arn}/index/*"]
+  item_actions = [
+    "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem",
+    "dynamodb:Query", "dynamodb:ConditionCheckItem",
+  ]
+  # Identity data the API reads with its own role. Clinic data (CLINIC#...) is NOT in this list when
+  # tenant isolation is on: the API can only reach it through the per-clinic role below.
+  identity_key_prefixes = ["USER#*", "MEMBER#*", "INVITE#*", "SESSION#*", "USERSESSIONS#*", "RATE#*"]
+  clinic_data_role_arn  = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${local.name}-clinic-data"
+}
+
 data "aws_iam_policy_document" "lambda" {
   statement {
-    sid = "TableAccess"
-    actions = [
-      "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem",
-      "dynamodb:Query", "dynamodb:DescribeTable", "dynamodb:ConditionCheckItem",
-    ]
-    resources = [aws_dynamodb_table.main.arn, "${aws_dynamodb_table.main.arn}/index/*"]
+    sid       = "TableInfo"
+    actions   = ["dynamodb:DescribeTable"]
+    resources = local.table_resources
+  }
+  statement {
+    sid       = "IdentityItems"
+    actions   = local.item_actions
+    resources = local.table_resources
+    dynamic "condition" {
+      for_each = var.tenant_isolation ? [1] : []
+      content {
+        test     = "ForAllValues:StringLike"
+        variable = "dynamodb:LeadingKeys"
+        values   = local.identity_key_prefixes
+      }
+    }
+  }
+  dynamic "statement" {
+    for_each = var.tenant_isolation ? [1] : []
+    content {
+      sid       = "BecomeOneClinic"
+      actions   = ["sts:AssumeRole", "sts:TagSession"]
+      resources = [local.clinic_data_role_arn]
+    }
   }
   # Cognito sign-in. ARNs are spelled out (not resource references) because the user pool
   # uses this Lambda as its email trigger, and a reference would make a dependency loop.
@@ -132,6 +162,58 @@ data "aws_iam_policy_document" "lambda" {
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
     resources = ["${aws_cloudwatch_log_group.api.arn}:*"]
   }
+}
+
+# ---------------------------------------------------------------------------
+# Per-clinic data role. The API assumes it with the session tag clinic_id=<id>; DynamoDB then only
+# accepts items whose partition key is CLINIC#<id> or starts with CLINIC#<id># (row-level isolation).
+# STS and IAM are free.
+# ---------------------------------------------------------------------------
+data "aws_iam_policy_document" "clinic_trust" {
+  statement {
+    actions = ["sts:AssumeRole", "sts:TagSession"]
+    principals {
+      type        = "AWS"
+      identifiers = [aws_iam_role.lambda.arn]
+    }
+    condition {
+      test     = "StringLike"
+      variable = "aws:RequestTag/clinic_id"
+      values   = ["?*"]
+    }
+  }
+}
+
+resource "aws_iam_role" "clinic_data" {
+  count                = var.tenant_isolation ? 1 : 0
+  name                 = "${local.name}-clinic-data"
+  assume_role_policy   = data.aws_iam_policy_document.clinic_trust.json
+  max_session_duration = 3600
+}
+
+data "aws_iam_policy_document" "clinic_data" {
+  statement {
+    sid       = "OwnClinicItemsOnly"
+    actions   = local.item_actions
+    resources = local.table_resources
+    condition {
+      test     = "ForAllValues:StringLike"
+      variable = "dynamodb:LeadingKeys"
+      values   = ["CLINIC#$${aws:PrincipalTag/clinic_id}", "CLINIC#$${aws:PrincipalTag/clinic_id}#*"]
+    }
+    condition {
+      test     = "Null"
+      variable = "dynamodb:LeadingKeys"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "clinic_data" {
+  count  = var.tenant_isolation ? 1 : 0
+  name   = "${local.name}-clinic-data"
+  role   = aws_iam_role.clinic_data[0].id
+  policy = data.aws_iam_policy_document.clinic_data.json
 }
 
 resource "aws_iam_role_policy" "lambda" {
@@ -172,10 +254,14 @@ resource "aws_lambda_function" "api" {
       COGNITO_POOL_NAME      = local.name
       COGNITO_DOMAIN         = local.auth_domain_url
       GOOGLE_SIGN_IN_ENABLED = tostring(local.google_enabled)
+      # Clinic isolation in the database and session lengths (backend/app/tenancy.py, sessions.py)
+      TENANT_ROLE_ARN   = var.tenant_isolation ? local.clinic_data_role_arn : ""
+      SESSION_IDLE_DAYS = tostring(var.session_idle_days)
+      SESSION_MAX_DAYS  = tostring(var.session_max_days)
     }
   }
 
-  depends_on = [aws_iam_role_policy.lambda, aws_cloudwatch_log_group.api]
+  depends_on = [aws_iam_role_policy.lambda, aws_iam_role_policy.clinic_data, aws_cloudwatch_log_group.api]
 }
 
 resource "aws_lambda_function_url" "api" {
