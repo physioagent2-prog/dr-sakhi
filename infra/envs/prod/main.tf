@@ -64,6 +64,9 @@ module "app" {
   lambda_zip             = "${path.module}/../../build/lambda.zip"
   allow_signup           = true # doctors register their own clinic from the app, as on test
   deletion_protection    = true
+  # More room for many doctors at once: 5 units x (table + 2 indexes) = 15, plus test 6 = 21 of the free 25.
+  read_capacity          = 5
+  write_capacity         = 5
   point_in_time_recovery = var.point_in_time_recovery
   google_client_id       = var.google_client_id
   google_client_secret   = var.google_client_secret
