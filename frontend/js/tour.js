@@ -237,12 +237,15 @@
     var app = $('#app-section');
     return app && getComputedStyle(app).display !== 'none' && !$('#cp-root') && !$('.ac-bg') && !$('#view-overlay.open') && !$('#sched-overlay.open');
   }
+  function signedIn() { var app = $('#app-section'); return !!app && getComputedStyle(app).display !== 'none'; }
   async function maybeStart() {
     if (checking || api._suppress) return;
     checking = true;
     try {
       if (!(await load())) return;
-      for (var i = 0; i < 90 && !appReady(); i++) await new Promise(function (r) { setTimeout(r, 1000); });  // waits for clinic setup to close
+      // Wait for clinic setup (and any open dialog) to close, however long a new clinic takes to fill it in.
+      // Stops waiting only if the user signs out.
+      while (!appReady() && signedIn()) await new Promise(function (r) { setTimeout(r, 1000); });
       if (!appReady() || api._suppress) return;
       if (st.status === 'not_started' || !st.status) open(0);
       else if (st.status === 'in_progress') open(Math.min(st.step || 0, STEPS().length - 1));
