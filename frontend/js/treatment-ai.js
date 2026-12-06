@@ -95,17 +95,44 @@
     } catch (_) { /* usage is informational */ }
   }
 
+  // Name: every word typed must appear (any order, any case). Phone: digits only, so "+91 98765" finds "9876543210".
+  function matches(p, q) {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return true;
+    const name = (p.full_name || '').toLowerCase();
+    const digits = q.replace(/\D/g, '');
+    const phone = (p.phone || '').replace(/\D/g, '');
+    if (digits.length >= 3 && phone && (phone.includes(digits) || digits.includes(phone.slice(-10)))) return true;
+    return words.every(w => name.includes(w));
+  }
+
+  // The search box is drawn once and keeps focus and the phone keyboard; only the list below it redraws.
   function renderSide() {
     const side = $('#txp-side'); if (!side || !S.overview) return;
-    const f = S.filter.toLowerCase();
-    const rows = S.overview.patients.filter(p => !f || p.full_name.toLowerCase().includes(f) || (p.phone || '').includes(f));
-    side.innerHTML = `
-      <input id="txp-search" class="txp-input" placeholder="Search patient name or phone" value="${esc(S.filter)}" oninput="TreatmentAI.search(this.value)">
-      ${S.overview.ai_enabled ? '' : '<div class="txp-warn">AI is switched off on this server. You can still view and edit plans.</div>'}
-      <div class="txp-plist">${rows.map(p => `
+    if (!$('#txp-search', side)) {
+      side.innerHTML = `
+        <div class="txp-search-wrap" style="position:relative">
+          <input id="txp-search" class="txp-input" type="search" inputmode="search" autocomplete="off" enterkeyhint="search"
+            placeholder="Search patient by name or phone" aria-label="Search patient by name or phone" oninput="TreatmentAI.search(this.value)">
+        </div>
+        <div id="txp-search-count" class="txp-muted txp-small" style="margin:6px 2px 0"></div>
+        ${S.overview.ai_enabled ? '' : '<div class="txp-warn">AI is switched off on this server. You can still view and edit plans.</div>'}
+        <div class="txp-plist" id="txp-plist"></div>`;
+      $('#txp-search', side).value = S.filter;
+    }
+    renderList();
+  }
+
+  function renderList() {
+    const list = $('#txp-plist'); if (!list || !S.overview) return;
+    const q = S.filter.trim();
+    const rows = S.overview.patients.filter(p => matches(p, q));
+    const count = $('#txp-search-count');
+    if (count) count.textContent = q ? `${rows.length} of ${S.overview.patients.length} patients` : `${S.overview.patients.length} patients`;
+    list.innerHTML = rows.map(p => `
         <div class="txp-pt ${p.patient_id === S.patientId ? 'on' : ''}">
           <button class="txp-pt-name" onclick="TreatmentAI.openPatient('${p.patient_id}')">${esc(p.full_name)}
-            <span>${p.plans.length ? p.plans.length + ' plan' + (p.plans.length > 1 ? 's' : '') : 'No plan yet'}</span></button>
+            <span>${p.phone ? esc(p.phone) + ' · ' : ''}${p.plans.length ? p.plans.length + ' plan' + (p.plans.length > 1 ? 's' : '') : 'No plan yet'}</span></button>
           ${p.plans.map(pl => `
             <div class="txp-plan-row ${p.patient_id === S.patientId && pl.id === S.planId ? 'on' : ''}">
               <button class="txp-link" onclick="TreatmentAI.openPlan('${p.patient_id}','${pl.id}')">Assessment S${pl.assessment_session} plan · <i>${esc(pl.status === 'approved' ? 'Approved' : pl.status === 'empty' ? 'Not generated' : 'Draft')}</i></button>
@@ -113,9 +140,7 @@
                 <button class="txp-sess-chip ${s.status === 'completed' ? 'done' : ''} ${p.patient_id === S.patientId && pl.id === S.planId && s.number === S.sessionNo ? 'on' : ''}"
                   onclick="TreatmentAI.openPlan('${p.patient_id}','${pl.id}',${s.number})">Session ${pad(s.number)}${s.approved ? ' ✓' : ''}</button>`).join('')}</div>
             </div>`).join('')}
-        </div>`).join('') || '<div class="txp-muted">No patients found.</div>'}
-      </div>`;
-    const inp = $('#txp-search'); if (inp && document.activeElement !== inp && S.filter) { /* keep */ }
+        </div>`).join('') || `<div class="txp-muted">${q ? 'No patient matches “' + esc(q) + '”. Try part of the name or the last digits of the phone.' : 'No patients yet. Register a patient first.'}</div>`;
   }
 
   // ------------------------------------------------------------------ open patient / plan
@@ -895,7 +920,7 @@
     tabTo: t => { S.tab = t; rerenderTab(); }, review, addExercise, removeExercise, restore, openSession, newSession,
     generateSession, saveSession, approveSession, saveProgress, blankSession, addBlock, removeBlock, restoreSession,
     send, ask: q => send(q), decide, openDocument, saveDoc, pdf, closeDoc, closeModal,
-    search: v => { S.filter = v; renderSide(); const i = $('#txp-search'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } },
+    search: v => { S.filter = v; renderList(); },
     toggleSide: () => { S.sideOpen = !S.sideOpen; $('#txp-side').classList.toggle('open', S.sideOpen); },
     reload: () => { closeModal(); S.dirty.plan = S.dirty.session = false; if (S.planId) openPlan(S.patientId, S.planId, S.sessionNo); },
     _state: S,
