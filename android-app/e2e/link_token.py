@@ -1,4 +1,4 @@
-"""Prints a signed link token, as the verification email would carry: python token.py verify a@b.com 60"""
+"""Prints a signed link token, as the verification email would carry: python link_token.py verify a@b.com 60"""
 
 import sys
 from pathlib import Path

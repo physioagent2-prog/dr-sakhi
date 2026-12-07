@@ -12,7 +12,7 @@ const PW = 'Secret@123';
 fs.mkdirSync(OUT, { recursive: true });
 
 const sh = (c) => execSync(c, { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
-const tok = (purpose, email, min) => sh(`python android-app/e2e/token.py ${purpose} ${email} ${min}`);
+const tok = (purpose, email, min) => sh(`python android-app/e2e/link_token.py ${purpose} ${email} ${min}`);
 const uniq = (p) => p + Date.now() + '@example.com';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let device, pass = 0, fail = 0; const lines = [];

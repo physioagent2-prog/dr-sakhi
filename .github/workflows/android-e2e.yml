@@ -53,7 +53,7 @@ jobs:
         run: |
           pip install -r backend/requirements-dev.txt
           nohup python android-app/e2e/devserver.py > server.log 2>&1 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/api/health && break; sleep 1; done
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8000/api/health && exit 0; sleep 1; done; cat server.log; exit 1
 
       - name: Install Playwright (no browsers needed)
         run: npm install --no-save playwright@1.49.1
