@@ -813,7 +813,7 @@ function displayChatMessage(role, text) {
     msgDiv.className = `chat-msg ${role}`;
     msgDiv.innerHTML = `
         <div class="chat-bubble">
-            <div class="chat-sender">${role === 'ai' ? 'Move Better AI' : 'You'}</div>
+            <div class="chat-sender">${role === 'ai' ? 'Dr. Sakhi AI' : 'You'}</div>
             <div class="chat-text">${text.replace(/\n/g, '<br>')}</div>
         </div>
     `;
@@ -1558,7 +1558,7 @@ async function generateProfessionalPDF() {
         const addFooter = (pageNum, total) => {
             doc.setFontSize(8);
             doc.setTextColor(150);
-            doc.text('CONFIDENTIAL MEDICAL RECORD - Move Better Physiotherapy Clinic', 105, 285, { align: 'center' });
+            doc.text('CONFIDENTIAL MEDICAL RECORD - Dr. Sakhi', 105, 285, { align: 'center' });
             doc.text(`Page ${pageNum} of ${total}`, 195, 285, { align: 'right' });
         };
 
@@ -1582,7 +1582,7 @@ async function generateProfessionalPDF() {
         doc.setTextColor(255, 255, 255);
         doc.setFontSize(24);
         doc.setFont(undefined, 'bold');
-        doc.text('MOVE BETTER PHYSIOTHERAPY', 15, 25);
+        doc.text('DR. SAKHI', 15, 25);
         doc.setFontSize(10);
         doc.setFont(undefined, 'normal');
         doc.text('CLINICAL EVALUATION & PROGRESSION REPORT', 15, 34);
@@ -3578,7 +3578,7 @@ async function generateStreamingTreatmentPlan(patientId) {
     msgDiv.className = 'chat-msg ai';
     msgDiv.innerHTML = `
         <div class="chat-bubble chat-streaming-bubble">
-            <div class="chat-sender">Move Better AI · Writing...</div>
+            <div class="chat-sender">Dr. Sakhi AI · Writing...</div>
             <div id="${streamBubbleId}" class="chat-text"></div>
         </div>
     `;
@@ -3875,7 +3875,7 @@ async function sendClinicalChat() {
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     aiMsgDiv.innerHTML = `
         <div class="chat-bubble">
-            <div class="chat-sender">Move Better AI</div>
+            <div class="chat-sender">Dr. Sakhi AI</div>
             <div id="${streamId}" class="chat-text">...</div>
             <div class="chat-time">${time}</div>
         </div>
@@ -4096,7 +4096,7 @@ async function initiateCaseAnalysis() {
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     aiMsgDiv.innerHTML = `
         <div class="chat-bubble">
-            <div class="chat-sender">Move Better AI · Case Audit</div>
+            <div class="chat-sender">Dr. Sakhi AI · Case Audit</div>
             <div id="${streamId}" class="chat-text">...</div>
             <div class="chat-time">${time}</div>
         </div>
@@ -4268,7 +4268,7 @@ function displayClinicalChatMessage(role, text) {
     
     msgDiv.innerHTML = `
         <div class="chat-bubble">
-            <div class="chat-sender">${role === 'user' ? 'Dr. Kajal' : 'Move Better AI'}</div>
+            <div class="chat-sender">${role === 'user' ? 'Dr. Kajal' : 'Dr. Sakhi AI'}</div>
             <div class="chat-text">${formattedText}</div>
             <div class="chat-time">${time}</div>
         </div>
