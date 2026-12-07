@@ -26,12 +26,26 @@ async function check(name, fn) {
   }
 }
 async function shot(name) { await sleep(700); await device.screenshot({ path: `${OUT}/${name}.png` }); }
+let lastPid = -1;
 async function page() {
-  const wv = await device.webView({ pkg: PKG }, { timeout: 60000 });
-  return wv.page();
+  // After the app restarts, wait for its new WebView (a new process), not the closed one.
+  for (let i = 0; i < 60; i++) {
+    const wv = device.webViews().find((w) => w.pkg() === PKG && w.pid() !== lastPid && !w._closed);
+    if (wv) { const pg = await wv.page(); return pg; }
+    await sleep(1000);
+  }
+  throw new Error('the app\'s WebView did not appear');
+}
+async function samePage() {
+  const wv = device.webViews().find((w) => w.pkg() === PKG); if (!wv) return page(); return wv.page();
 }
 async function launch() { await device.shell(`am start -W -n ${PKG}/.MainActivity`); return page(); }
-async function restart() { await device.shell(`am force-stop ${PKG}`); await sleep(1500); return launch(); }
+async function restart() {
+  const cur = device.webViews().find((w) => w.pkg() === PKG); lastPid = cur ? cur.pid() : -1;
+  // Like swiping the app away: Android stops it first (onStop), then the process is killed.
+  await device.shell('input keyevent KEYCODE_HOME'); await sleep(1500);
+  await device.shell(`am force-stop ${PKG}`); await sleep(1500); return launch();
+}
 async function resumed() { return (await device.shell('dumpsys activity activities')).toString().split('\n').filter((l) => /ResumedActivity/.test(l)).join(' '); }
 async function loginPage(p) { await p.waitForSelector('#view-login.active', { timeout: 45000 }); }
 async function appShown(p) { await p.waitForSelector('#app-section', { state: 'visible', timeout: 45000 }); }
@@ -113,7 +127,7 @@ async function openAuthReturn(params) {
   // B. Returning user
   await check('B1 returning: closing and reopening the app stays signed in', async () => { p = await restart(); await appShown(p); await shot('6-reopened-signed-in'); });
   await check('B2 returning: sign out shows the sign-in page, and stays signed out after reopening', async () => {
-    await p.evaluate(() => window.AuthModule.doLogout()); p = await page(); await loginPage(p);
+    await p.evaluate(() => window.AuthModule.doLogout()); p = await samePage(); await loginPage(p);
     p = await restart(); await loginPage(p);
   });
   await check('B3 returning: wrong password shows an error and does not sign in', async () => {
@@ -123,6 +137,7 @@ async function openAuthReturn(params) {
   });
   await check('B4 returning: right password signs in', async () => { await login(p, emailA); await appShown(p); });
   await check('B5 returning: app sign-in after an app update keeps working', async () => {
+    const cur = device.webViews().find((w) => w.pkg() === PKG); lastPid = cur ? cur.pid() : -1;
     sh('adb install -r new.apk'); p = await launch(); await appShown(p);
   });
 
@@ -137,7 +152,7 @@ async function openAuthReturn(params) {
   const emailD = uniq('expired');
   await check('C2 expired link: "Send a new link" waits, then continues by itself once the new link is tapped', async () => {
     await post('/api/auth/signup', { email: emailD, password: PW, full_name: 'Neha Rao', phone: '9876511111', clinic_name: 'X' });
-    await p.evaluate(() => window.AuthModule.doLogout()); p = await page(); await loginPage(p);
+    await p.evaluate(() => window.AuthModule.doLogout()); p = await samePage(); await loginPage(p);
     await p.goto(`http://10.0.2.2:8000/app/?mode=verify_failed&email=${encodeURIComponent(emailD)}&p=${tok('pending', emailD, 60)}`);
     await p.waitForSelector('#view-link-expired.active', { timeout: 30000 }); await shot('8-link-expired');
     await p.click('#link-expired-btn'); await p.waitForSelector('#view-verify-email.active', { timeout: 30000 }); await shot('9-new-link-sent');
@@ -146,7 +161,7 @@ async function openAuthReturn(params) {
 
   // D. Continue with Google (the parts that run on the phone; Google's own page needs a real account)
   await check('D1 Google: the button leaves the app for the browser (Google blocks sign-in inside apps)', async () => {
-    await p.evaluate(() => window.AuthModule.doLogout()); p = await page(); await loginPage(p);
+    await p.evaluate(() => window.AuthModule.doLogout()); p = await samePage(); await loginPage(p);
     await p.click('#google-login-btn'); await sleep(5000);
     const top = await resumed();
     if (top.includes(PKG)) {
@@ -160,12 +175,12 @@ async function openAuthReturn(params) {
     const r = await post('/api/auth/login', { email: emailA, password: PW }, { 'X-Client': 'android' });
     if (!r.body || !r.body.refresh_token) throw new Error('no token from server');
     await openAuthReturn({ token: r.body.access_token, refresh_token: r.body.refresh_token });
-    p = await page(); await appShown(p); await shot('11-back-from-google-signed-in');
+    p = await samePage(); await appShown(p); await shot('11-back-from-google-signed-in');
   });
   await check('D3 Google: still signed in after closing and reopening the app', async () => { p = await restart(); await appShown(p); });
   await check('D4 Google: cancelled or failed shows the reason on the sign-in page', async () => {
-    await p.evaluate(() => window.AuthModule.doLogout()); p = await page(); await loginPage(p);
-    await openAuthReturn({ error: 'Google sign-in was cancelled.' }); p = await page(); await loginPage(p); await sleep(1000);
+    await p.evaluate(() => window.AuthModule.doLogout()); p = await samePage(); await loginPage(p);
+    await openAuthReturn({ error: 'Google sign-in was cancelled.' }); p = await samePage(); await loginPage(p); await sleep(1000);
     const t = await p.textContent('#login-alert'); if (!/cancelled/.test(t)) throw new Error('alert: ' + t); await shot('12-google-cancelled');
   });
 

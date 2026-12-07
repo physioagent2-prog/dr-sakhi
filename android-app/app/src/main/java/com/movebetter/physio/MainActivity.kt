@@ -45,6 +45,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // The page keeps the sign-in in a cookie that is replaced on every refresh. Write it to disk whenever the
+    // app leaves the screen, so swiping the app away never leaves an outdated sign-in behind ("session expired").
+    override fun onPause() {
+        super.onPause()
+        android.webkit.CookieManager.getInstance().flush()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        android.webkit.CookieManager.getInstance().flush()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleAuthRedirect(intent)

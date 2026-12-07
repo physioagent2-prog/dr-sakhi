@@ -185,6 +185,15 @@ fun ClinicScreen(
         }
     }
 
+    // Also save cookies every few seconds while the app is open (a sign-in refresh replaces the cookie), so even a
+    // sudden kill (low memory, phone restart) keeps the current sign-in.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(3_000)
+            android.webkit.CookieManager.getInstance().flush()
+        }
+    }
+
     BackHandler(enabled = canGoBack) { webViewRef?.goBack() }
 
     Box(Modifier.fillMaxSize().background(Page).windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -269,6 +278,7 @@ fun ClinicScreen(
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
                             canGoBack = view?.canGoBack() == true
+                            android.webkit.CookieManager.getInstance().flush()
                             if (loadError == null) {
                                 isLoading = false
                                 firstLoadDone = true
