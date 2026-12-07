@@ -17,9 +17,19 @@ const uniq = (p) => p + Date.now() + '@example.com';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let device, pass = 0, fail = 0; const lines = [];
 
-async function check(name, fn) {
-  try { await fn(); pass++; lines.push('PASS ' + name); console.log('PASS ' + name); }
+// The emulator's Google Play services crash now and then; Android then also closes apps connected to them.
+// When the app's page closes under a check like that, say so, open the app again and run that check once more.
+let relaunch = null;
+async function check(name, fn, retried = false) {
+  try { await fn(); pass++; const n = retried ? name + ' (passed on a second try, see note above)' : name; lines.push('PASS ' + n); console.log('PASS ' + n); }
   catch (e) {
+    if (!retried && relaunch && /has been closed/.test(String(e && e.message))) {
+      let why = '';
+      try { why = sh('adb logcat -d -v time | grep -E "WIN DEATH.*movebetter|crashed service com.google.android.gms|unstableProviderDied|lowmemorykiller.*Kill" | tail -4'); } catch (_) {}
+      const note = 'NOTE ' + name + ' :: the app was closed by Android while the check ran; reopening and trying again. Android log: ' + why.replace(/\s+/g, ' ').slice(0, 600);
+      lines.push(note); console.log(note);
+      await relaunch(); return check(name, fn, true);
+    }
     fail++; const msg = String(e && e.message || e).split('\n')[0]; lines.push('FAIL ' + name + ' :: ' + msg); console.log('FAIL ' + name + ' :: ' + msg);
     try { sh(`adb exec-out screencap -p > ${OUT}/FAIL-${name.slice(0, 3).trim()}.png`); } catch (_) {}
     try { console.log(sh('adb shell dumpsys activity activities | grep -E "ResumedActivity" | head -3')); } catch (e) { console.log('adb gone: ' + e.message.split('\n')[0]); }
@@ -84,6 +94,7 @@ async function openAuthReturn(params) {
     for (let i = 1; i <= part; i++) { try { execSync(`adb pull /sdcard/apk-test-${i}.mp4 ${OUT}/video-part-${i}.mp4`); } catch (_) {} }
   };
   let p;
+  relaunch = async () => { const cur = device.webViews().find((w) => w.pkg() === PKG); lastPid = cur ? cur.pid() : -1; await device.shell(`am force-stop ${PKG}`); await sleep(1500); p = await launch(); };
 
   // U. Installing the new APK over the old one (the version with the blue native login)
   if (fs.existsSync('old.apk')) {
