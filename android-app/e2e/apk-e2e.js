@@ -21,7 +21,8 @@ async function check(name, fn) {
   try { await fn(); pass++; lines.push('PASS ' + name); console.log('PASS ' + name); }
   catch (e) {
     fail++; const msg = String(e && e.message || e).split('\n')[0]; lines.push('FAIL ' + name + ' :: ' + msg); console.log('FAIL ' + name + ' :: ' + msg);
-    try { await device.screenshot({ path: `${OUT}/FAIL-${name.slice(0, 3).trim()}.png` }); } catch (_) {}
+    try { sh(`adb exec-out screencap -p > ${OUT}/FAIL-${name.slice(0, 3).trim()}.png`); } catch (_) {}
+    try { console.log(sh('adb shell dumpsys activity activities | grep -E "ResumedActivity" | head -3')); } catch (e) { console.log('adb gone: ' + e.message.split('\n')[0]); }
   }
 }
 async function shot(name) { await sleep(700); await device.screenshot({ path: `${OUT}/${name}.png` }); }
@@ -35,7 +36,9 @@ async function resumed() { return (await device.shell('dumpsys activity activiti
 async function loginPage(p) { await p.waitForSelector('#view-login.active', { timeout: 45000 }); }
 async function appShown(p) { await p.waitForSelector('#app-section', { state: 'visible', timeout: 45000 }); }
 async function login(p, email, pw = PW) {
-  await p.fill('#login-email', email); await p.fill('#login-password', pw); await sleep(300); await p.click('#login-btn');
+  await p.fill('#login-email', email); await p.fill('#login-password', pw); await sleep(300);
+  // Submit the form directly: the on-screen keyboard and toasts can cover the button on a small emulator.
+  await p.evaluate(() => { document.activeElement && document.activeElement.blur(); document.getElementById('login-btn').click(); });
 }
 async function post(path, data, headers = {}) {
   const r = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(data) });

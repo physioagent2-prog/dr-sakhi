@@ -82,7 +82,7 @@ jobs:
         if: always()
         run: |
           cat apk-screens/RESULTS.txt 2>/dev/null || true
-          grep -E "FATAL|AndroidRuntime|lowmemorykiller|chromium.*crash|Process .* has died" apk-screens-logcat.txt 2>/dev/null | tail -40 || true
+          grep -vE "maps|gms|GoogleApi|Finsky|Phonesky|chimera|wifi|Wifi|netstat|bluetooth" apk-screens-logcat.txt 2>/dev/null | tail -250 || true
           for f in apk-screens/*.png; do [ -f "$f" ] || continue; echo "=====PNG $(basename "$f")"; base64 -w0 "$f"; echo; echo "=====END"; done
 
       - name: Keep the screenshots and results
