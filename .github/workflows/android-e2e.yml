@@ -82,7 +82,8 @@ jobs:
         if: always()
         run: |
           cat apk-screens/RESULTS.txt 2>/dev/null || true
-          grep -E "chromium|cr_|movebetter|physio|WebView|ActivityManager|lowmemorykiller|FATAL|DEBUG  :|Watchdog|kernel" apk-screens-logcat.txt 2>/dev/null | grep -vE "maps|gms" | tail -150 || true
+          echo "----- app process, crash and kill lines (whole run)"
+          grep -E "AndroidRuntime|FATAL|has died|Killing|lowmemorykiller|am_kill|am_crash|Force stopping|ActivityTaskManager.*(START|Displayed)|movebetter|physio|DEBUG  :|chromium.*(crash|Renderer)" apk-screens-logcat.txt 2>/dev/null | grep -vE "maps|gms" | head -400 || true
           echo "----- emulator / host memory"; free -m; dmesg 2>/dev/null | tail -20 || true; ls -la /tmp/android-runner 2>/dev/null || true
           for f in apk-screens/[0-9F]*.png; do [ -f "$f" ] || continue; echo "=====PNG $(basename "$f")"; base64 -w0 "$f"; echo; echo "=====END"; done
 
