@@ -66,13 +66,24 @@ jobs:
       - name: Run the APK test in an emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 33
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          ram-size: 4096M
+          heap-size: 576M
+          disk-size: 6000M
+          cores: 4
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: OUT=apk-screens node android-app/e2e/apk-e2e.js
+          script: (adb logcat -v time > apk-screens-logcat.txt 2>&1 &) ; OUT=apk-screens node android-app/e2e/apk-e2e.js
+
+      - name: Show results, crash lines and screenshots in the log
+        if: always()
+        run: |
+          cat apk-screens/RESULTS.txt 2>/dev/null || true
+          grep -E "FATAL|AndroidRuntime|lowmemorykiller|chromium.*crash|Process .* has died" apk-screens-logcat.txt 2>/dev/null | tail -40 || true
+          for f in apk-screens/*.png; do [ -f "$f" ] || continue; echo "=====PNG $(basename "$f")"; base64 -w0 "$f"; echo; echo "=====END"; done
 
       - name: Keep the screenshots and results
         if: always()
@@ -81,4 +92,5 @@ jobs:
           name: apk-e2e-screens
           path: |
             apk-screens/
+            apk-screens-logcat.txt
             server.log
