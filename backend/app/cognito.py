@@ -117,6 +117,15 @@ def confirm_sign_up(email: str, code: str) -> None:
     _call("confirm_sign_up", ClientId=client_id(), Username=email, ConfirmationCode=code)
 
 
+def admin_confirm(email: str) -> None:
+    """Confirm the sign-up and mark the email verified (the emailed link proved the address).
+
+    Unlike confirm_sign_up this needs no one-time code, so an older link still works after "Resend"."""
+    _call("admin_confirm_sign_up", UserPoolId=pool_id(), Username=email)
+    _call("admin_update_user_attributes", UserPoolId=pool_id(), Username=email,
+          UserAttributes=[{"Name": "email_verified", "Value": "true"}])
+
+
 def forgot_password(email: str) -> None:
     _call("forgot_password", ClientId=client_id(), Username=email)
 
@@ -211,8 +220,11 @@ def _email_html(title: str, intro: str, link: str, button: str) -> str:
         f'<p><a href="{link}" style="display:inline-block;background:#1B3A5C;color:#fff;padding:12px 22px;'
         f'border-radius:8px;text-decoration:none">{button}</a></p>'
         '<p style="font-size:12px;color:#5b6b78">If the button does not work, copy this link into your browser:<br>'
-        f"{link}</p><p>DoctorSakhi · Move Better Physiotherapy</p></div>"
+        f"{link}</p><p>Dr. Sakhi · your physiotherapy companion</p></div>"
     )
+
+
+VERIFY_LINK_DAYS = 7
 
 
 def custom_message(event: dict) -> dict:
@@ -225,12 +237,17 @@ def custom_message(event: dict) -> dict:
     base = public_url()
     resp = event.setdefault("response", {})
     if source in ("CustomMessage_SignUp", "CustomMessage_ResendCode"):
-        link = f"{base}api/auth/verify-email?email={q_email}&code={code}"
-        resp["emailSubject"] = "Verify your DoctorSakhi email"
+        from .security import create_purpose_token
+
+        # A signed 7-day token: the link keeps working after "Resend" (which replaces Cognito's code) and
+        # after Cognito's own 24-hour code expiry. The code stays in the link as a fallback.
+        t = create_purpose_token("verify", email, minutes=VERIFY_LINK_DAYS * 24 * 60)
+        link = f"{base}api/auth/verify-email?email={q_email}&t={t}&code={code}"
+        resp["emailSubject"] = "Verify your Dr. Sakhi email"
         resp["emailMessage"] = _email_html(
             "Verify your email",
-            "Click the button to verify your email and finish creating your DoctorSakhi account. "
-            "If you didn't sign up, ignore this email.",
+            "Click the button to verify your email and finish creating your Dr. Sakhi account. "
+            f"The link works for {VERIFY_LINK_DAYS} days. If you didn't sign up, ignore this email.",
             link, "Verify email",
         )
     elif source == "CustomMessage_ForgotPassword":
@@ -240,7 +257,7 @@ def custom_message(event: dict) -> dict:
         # before asking for a new password. Cognito's own reset code also expires after 1 hour.
         t = create_purpose_token("reset", email, minutes=60)
         link = f"{base}app/?mode=reset&t={t}&code={code}"
-        resp["emailSubject"] = "Reset your DoctorSakhi password"
+        resp["emailSubject"] = "Reset your Dr. Sakhi password"
         resp["emailMessage"] = _email_html(
             "Reset your password",
             "Someone asked to reset the password for this email. Click the button to choose a new password. "

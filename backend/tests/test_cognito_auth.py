@@ -72,7 +72,7 @@ def test_verify_link_then_login(cclient):
     _signup(cclient)
     r = cclient.get("/api/auth/verify-email?email=new@example.com&code=123456", follow_redirects=False)
     assert r.status_code == 303
-    assert r.headers["location"] == "/app/?mode=verified"
+    assert r.headers["location"] == "/app/?mode=verified&email=new%40example.com"
 
     r = cclient.post("/api/auth/login", json={"email": "New@Example.com", "password": PASSWORD})
     assert r.status_code == 200, r.text
@@ -142,7 +142,12 @@ def test_custom_message_has_links(cclient):
 
     out = handler(event, None)
     msg = out["response"]["emailMessage"]
-    assert "https://api.example.com/api/auth/verify-email?email=a%2Bb%40example.com&code={####}" in msg
+    m = re.search(r"https://api\.example\.com/api/auth/verify-email\?email=a%2Bb%40example\.com&t=([\w.-]+)&code=\{####\}", msg)
+    assert m, msg
+    from app.security import read_purpose_token
+
+    assert read_purpose_token(m.group(1), "verify") == "a+b@example.com"
+    assert "Dr. Sakhi" in msg and "DoctorSakhi" not in msg
 
     event["triggerSource"] = "CustomMessage_ForgotPassword"
     msg = handler(event, None)["response"]["emailMessage"]
@@ -272,3 +277,69 @@ def test_google_android_return_page(cclient):
     assert r.status_code == 200
     assert 'href="movebetter://auth?error=' in r.text
     assert "Open Dr. Sakhi" in r.text
+
+
+def _verify_token(email, minutes=60):
+    from app.security import create_purpose_token
+
+    return create_purpose_token("verify", email, minutes=minutes)
+
+
+def test_signed_link_works_even_when_the_code_was_replaced(cclient, monkeypatch):
+    """Resend replaces Cognito's code; an older email's link must still verify."""
+    _signup(cclient)
+
+    def stale(*a):
+        raise cognito.CognitoError("CodeMismatchException", "Invalid code")
+
+    monkeypatch.setattr(cognito, "confirm_sign_up", stale)
+    r = cclient.get(f"/api/auth/verify-email?email=new%40example.com&t={_verify_token('new@example.com')}&code=1",
+                    follow_redirects=False)
+    assert r.headers["location"] == "/app/?mode=verified&email=new%40example.com"
+    assert cognito.email_verified("new@example.com")
+    user = cclient.idp.admin_get_user(UserPoolId=cclient.pool, Username="new@example.com")
+    attrs = {a["Name"]: a["Value"] for a in user["UserAttributes"]}
+    assert attrs.get("email_verified") == "true"
+    assert cclient.post("/api/auth/login", json={"email": "new@example.com", "password": PASSWORD}).status_code == 200
+
+
+def test_link_clicked_twice_or_prefetched_counts_as_verified(cclient, monkeypatch):
+    _signup(cclient)
+    cclient.get("/api/auth/verify-email?email=new@example.com&code=1")
+
+    def used(*a):
+        raise cognito.CognitoError("ExpiredCodeException", "used")
+
+    monkeypatch.setattr(cognito, "confirm_sign_up", used)
+    r = cclient.get("/api/auth/verify-email?email=new@example.com&code=1", follow_redirects=False)
+    assert r.headers["location"].startswith("/app/?mode=verified")
+
+
+def test_bad_link_offers_a_new_one(cclient, monkeypatch):
+    _signup(cclient)
+
+    def bad(*a):
+        raise cognito.CognitoError("CodeMismatchException", "Invalid code")
+
+    def denied(*a):
+        raise cognito.CognitoError("AccessDeniedException", "no permission")
+
+    monkeypatch.setattr(cognito, "confirm_sign_up", bad)
+    r = cclient.get("/api/auth/verify-email?email=new@example.com&code=9", follow_redirects=False)
+    assert r.headers["location"] == "/app/?mode=verify_failed&email=new%40example.com"
+
+    # a genuine (signed) link that still fails gets a pending token, so the page can wait for the new link
+    monkeypatch.setattr(cognito, "admin_confirm", denied)
+    r = cclient.get(f"/api/auth/verify-email?t={_verify_token('new@example.com')}&code=9", follow_redirects=False)
+    loc = r.headers["location"]
+    assert loc.startswith("/app/?mode=verify_failed&email=new%40example.com&p=")
+    from urllib.parse import parse_qs, urlparse
+
+    pending = parse_qs(urlparse(loc).query)["p"][0]
+    assert cclient.post("/api/auth/verification-status", json={"pending_token": pending}).json() == {"verified": False}
+
+    # an expired signed link falls back to the code
+    r = cclient.get(f"/api/auth/verify-email?email=new@example.com&t={_verify_token('new@example.com', -1)}&code=9",
+                    follow_redirects=False)
+    assert r.headers["location"] == "/app/?mode=verify_failed&email=new%40example.com"
+    assert cclient.get("/api/auth/verify-email", follow_redirects=False).headers["location"] == "/app/?mode=verify_failed"
