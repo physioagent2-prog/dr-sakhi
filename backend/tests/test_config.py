@@ -33,3 +33,13 @@ def test_security_headers(client):
     assert r.headers["Referrer-Policy"] == "no-referrer"
     assert r.headers["X-Frame-Options"] == "DENY"
     assert client.post("/api/auth/login", json={"email": "a@example.com", "password": "x"}).headers["Cache-Control"] == "no-store"
+
+
+def test_app_pages_are_never_served_stale(client):
+    """After an update, phones must not keep an old login screen from their cache."""
+    for path in ("/app/", "/app/js/auth.js", "/app/css/auth.css"):
+        r = client.get(path)
+        assert r.status_code == 200, path
+        assert r.headers["cache-control"] == "no-cache", path
+        assert r.headers.get("etag"), path  # cheap 304 when nothing changed
+    assert client.get("/api/health").headers.get("cache-control") != "no-cache"
