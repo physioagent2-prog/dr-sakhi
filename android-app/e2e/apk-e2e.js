@@ -82,7 +82,17 @@ async function openAuthReturn(params) {
     const r = await verifyLink(emailA); if (!/mode=verified/.test(r.headers.get('location') || '')) throw new Error('link: ' + r.headers.get('location'));
     await loginPage(p); if (await p.inputValue('#login-email') !== emailA) throw new Error('email not filled in'); await shot('4-verified-sign-in');
   });
-  await check('A3 first-time: sign in opens clinic setup', async () => { await login(p, emailA); await appShown(p); await shot('5-signed-in'); });
+  await check('A3 first-time: sign in opens clinic setup', async () => {
+    await login(p, emailA);
+    for (let i = 0; i < 15; i++) {   // say what the phone shows while signing in
+      await sleep(2000);
+      const st = await p.evaluate(() => ({ app: getComputedStyle(document.getElementById('app-section')).display,
+        view: (document.querySelector('.auth-view.active') || {}).id, alert: (document.getElementById('login-alert') || {}).textContent })).catch((e) => 'eval failed: ' + e.message);
+      console.log('   after sign-in +' + (i + 1) * 2 + 's', JSON.stringify(st), sh('adb shell dumpsys meminfo | grep -E "Free RAM|Used RAM" | head -2').replace(/\s+/g, ' '));
+      if (st && st.app && st.app !== 'none') break;
+    }
+    await appShown(p); await shot('5-signed-in');
+  });
 
   // B. Returning user
   await check('B1 returning: closing and reopening the app stays signed in', async () => { p = await restart(); await appShown(p); await shot('6-reopened-signed-in'); });
