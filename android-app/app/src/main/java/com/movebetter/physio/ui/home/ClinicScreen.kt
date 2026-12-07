@@ -37,6 +37,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -149,6 +150,8 @@ fun ClinicScreen(
     var firstLoadDone by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
+    // Bumped when Android stops the page's renderer (low memory): a fresh WebView is made instead of the app closing.
+    var webViewGeneration by remember { mutableStateOf(0) }
     var filePathCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
 
     val fileChooserLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
@@ -197,7 +200,7 @@ fun ClinicScreen(
     BackHandler(enabled = canGoBack) { webViewRef?.goBack() }
 
     Box(Modifier.fillMaxSize().background(Page).windowInsetsPadding(WindowInsets.safeDrawing)) {
-        AndroidView(
+        key(webViewGeneration) { AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 WebView(ctx).apply {
@@ -275,6 +278,18 @@ fun ClinicScreen(
                             canGoBack = view?.canGoBack() == true
                         }
 
+                        override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                            // Without this, Android closes the whole app when the page's renderer stops.
+                            android.util.Log.w("DrSakhi", "page renderer gone (crash=${detail?.didCrash()}); reopening the page")
+                            if (webViewRef === view) webViewRef = null
+                            (view?.parent as? android.view.ViewGroup)?.removeView(view)
+                            view?.destroy()
+                            isLoading = true
+                            loadError = null
+                            webViewGeneration++
+                            return true
+                        }
+
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
                             canGoBack = view?.canGoBack() == true
@@ -290,7 +305,7 @@ fun ClinicScreen(
                     loadUrl(pageRequest)
                 }
             }
-        )
+        ) }
 
         // Opening the app: the logo on the same background as the pages, never an old or different screen.
         if (isLoading && loadError == null && !firstLoadDone) {
