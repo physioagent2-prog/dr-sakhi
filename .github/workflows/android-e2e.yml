@@ -75,7 +75,7 @@ jobs:
           disk-size: 6000M
           cores: 4
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-snapshot
           script: (adb logcat -v time > apk-screens-logcat.txt 2>&1 &) ; OUT=apk-screens node android-app/e2e/apk-e2e.js
 
       - name: Show results, crash lines and screenshots in the log
