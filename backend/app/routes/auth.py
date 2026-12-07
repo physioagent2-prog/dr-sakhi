@@ -293,15 +293,52 @@ def verification_status(body: PendingToken, request: Request):
 
 
 @router.get("/verify-email", include_in_schema=False)
-def verify_email(email: str = Query(...), code: str = Query(...)):
-    """Opened from the link in the verification email. Shows the sign-in screen with the result."""
-    params = {"mode": "verified"}
-    try:
-        cognito.confirm_sign_up(email.lower(), code)
-    except cognito.CognitoError as exc:
-        if exc.code != "NotAuthorizedException":  # NotAuthorized = already confirmed, which is fine
-            # The page strips these from the address bar at once; the email lets "Send a new link" work.
-            params = {"mode": "verify_failed", "email": email.lower()}
+def verify_email(email: str = Query(""), code: str = Query(""), t: str = Query("")):
+    """Opened from the link in the verification email. Shows the sign-in screen with the result.
+
+    Newer links carry a signed token (t) and work for 7 days, even after "Resend" sent a newer email.
+    Older links only have Cognito's one-time code. Either way, an account that is already verified
+    (link clicked twice, or opened first by a mail app's link checker) counts as success."""
+    signed = ""
+    if t:
+        try:
+            signed = read_purpose_token(t, "verify")
+        except (TokenExpired, ValueError):
+            signed = ""
+    address = (signed or email).strip().lower()
+    if not address:
+        return RedirectResponse("/app/?mode=verify_failed", status_code=status.HTTP_303_SEE_OTHER)
+    ok = False
+    if signed:
+        try:
+            cognito.admin_confirm(address)
+            ok = True
+        except cognito.CognitoError as exc:
+            # NotAuthorized = already confirmed. Anything else (e.g. no permission yet): try the code below.
+            ok = exc.code == "NotAuthorizedException"
+            if not ok:
+                logger.warning("verify link: admin confirm failed: %s", exc.code)
+    if not ok and code:
+        try:
+            cognito.confirm_sign_up(address, code)
+            ok = True
+        except cognito.CognitoError as exc:
+            ok = exc.code == "NotAuthorizedException"  # already confirmed
+            if not ok:
+                logger.info("verify link: code rejected: %s", exc.code)
+    if not ok:
+        try:
+            ok = cognito.email_verified(address)
+        except cognito.CognitoError:
+            ok = False
+    if ok:
+        params = {"mode": "verified", "email": address}
+    else:
+        # The page strips these from the address bar at once; the email lets "Send a new link" work, and the
+        # pending token (only for a genuine emailed link) lets the page move on by itself once verified.
+        params = {"mode": "verify_failed", "email": address}
+        if signed:
+            params["p"] = create_purpose_token("pending", address, minutes=24 * 60)
     return RedirectResponse("/app/?" + urllib.parse.urlencode(params), status_code=status.HTTP_303_SEE_OTHER)
 
 

@@ -5,7 +5,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0B7A70">
-    <title>DoctorSakhi — Clinical & Physiotherapy Companion</title>
+    <!-- Same look in every browser: stops Chrome's automatic dark mode from recolouring the pages. -->
+    <meta name="color-scheme" content="only light">
+    <title>Dr. Sakhi — Your physiotherapy companion</title>
     <link rel="stylesheet" href="css/style.css?v=10">
     <link rel="stylesheet" href="css/scheduler-fix.css?v=10">
     <link rel="stylesheet" href="css/auth.css?v=1">
@@ -33,8 +35,8 @@
         <!-- LEFT: Branding Panel (desktop only) -->
         <aside class="auth-brand-panel" aria-hidden="true">
             <div class="auth-logo-wrap">
-                <div class="auth-logo-box ds-auth-logo" data-ds-icon="heart-pulse" data-size="24"></div>
-                <div class="auth-logo-name">DoctorSakhi<span>Physiotherapy &amp; rehabilitation clinic suite</span></div>
+                <div class="auth-logo-box ds-auth-logo ds-sakhi-tile"><svg class="ds-logo-mark ds-sakhi-mark" viewBox="22 22 64 64" aria-hidden="true"><g transform="translate(-1.5 2)" fill="none" stroke-linecap="round"><path d="M31.5,58 A23,23 0 0 0 70.5,73" stroke="#AEE4DB" stroke-width="5"/><circle cx="66.5" cy="31.5" r="5.5" fill="#fff" stroke="none"/><path d="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5" stroke="#fff" stroke-width="7"/></g></svg></div>
+                <div class="auth-logo-name">Dr. Sakhi<span>Physiotherapy &amp; rehabilitation clinic suite</span></div>
             </div>
             <div class="auth-brand-body">
                 <div class="ds-auth-art" data-ds-art="welcome" aria-hidden="true"></div>
@@ -47,7 +49,7 @@
                     <div class="auth-brand-feat"><div class="auth-feat-dot" data-ds-icon="shield-check" data-size="16"></div><span>Secure, HIPAA-aware data storage on AWS</span></div>
                 </div>
             </div>
-            <div class="auth-brand-footer">© 2026 DoctorSakhi · Smart Healthcare Platform</div>
+            <div class="auth-brand-footer">© 2026 Dr. Sakhi · Smart Healthcare Platform</div>
         </aside>
 
         <!-- RIGHT: Form Panel -->
@@ -56,8 +58,8 @@
 
                 <!-- Mobile logo -->
                 <div class="auth-mobile-logo">
-                    <div class="auth-mobile-logo-box ds-auth-logo" data-ds-icon="heart-pulse" data-size="20"></div>
-                    <span class="auth-mobile-logo-name">DoctorSakhi</span>
+                    <div class="auth-mobile-logo-box ds-auth-logo ds-sakhi-tile"><svg class="ds-logo-mark ds-sakhi-mark" viewBox="22 22 64 64" aria-hidden="true"><g transform="translate(-1.5 2)" fill="none" stroke-linecap="round"><path d="M31.5,58 A23,23 0 0 0 70.5,73" stroke="#AEE4DB" stroke-width="5"/><circle cx="66.5" cy="31.5" r="5.5" fill="#fff" stroke="none"/><path d="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5" stroke="#fff" stroke-width="7"/></g></svg></div>
+                    <span class="auth-mobile-logo-name">Dr. Sakhi</span>
                 </div>
 
                 <!-- ======== VIEW: LOGIN ======== -->
@@ -125,7 +127,7 @@
                 <!-- ======== VIEW: SIGNUP ======== -->
                 <div id="view-signup" class="auth-view">
                     <h1 class="auth-heading">Create your account</h1>
-                    <p class="auth-subtext">Get started with DoctorSakhi to manage your clinic and patient workflows.</p>
+                    <p class="auth-subtext">Get started with Dr. Sakhi to manage your clinic and patient workflows.</p>
                     <div id="signup-alert" class="auth-alert" role="alert"></div>
                     <form id="signup-form" class="auth-form" novalidate autocomplete="off">
 
@@ -166,7 +168,7 @@
                         <div class="auth-field">
                             <label class="auth-label" for="signup-clinic">Clinic name<span class="auth-req">*</span></label>
                             <input id="signup-clinic" class="auth-input" type="text" name="clinic_name"
-                                   placeholder="Move Better Physiotherapy Clinic" required>
+                                   placeholder="Your clinic name" required>
                             <span id="signup-clinic-msg" class="auth-field-msg"></span>
                         </div>
 
@@ -434,9 +436,9 @@
     <!-- MAIN APPLICATION SECTION -->
     <div id="app-section" class="app" style="display: none;">
         <div class="header">
-            <div class="logo-box" style="background:linear-gradient(135deg,#0ea5e9,#0284c7);">DS</div>
+            <div class="logo-box ds-sakhi-tile"><svg class="ds-logo-mark ds-sakhi-mark" viewBox="22 22 64 64" aria-hidden="true"><g transform="translate(-1.5 2)" fill="none" stroke-linecap="round"><path d="M31.5,58 A23,23 0 0 0 70.5,73" stroke="#AEE4DB" stroke-width="5"/><circle cx="66.5" cy="31.5" r="5.5" fill="#fff" stroke="none"/><path d="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5" stroke="#fff" stroke-width="7"/></g></svg></div>
             <div class="header-info">
-                <h1>DoctorSakhi</h1>
+                <h1>Dr. Sakhi</h1>
                 <p>Dr. Kajal J. Patel · Shop 204, Brahma Business Park, Pune</p>
             </div>
             <div id="user-profile" style="margin-left: auto; text-align: right;">
@@ -1331,17 +1333,17 @@
     <!-- Auth module must load before app.js -->
     <div id="auth-toast" class="auth-toast" role="status" aria-live="polite"></div>
     <script src="js/errorMessages.js?v=2"></script>
-    <script src="js/auth.js?v=9"></script>
+    <script src="js/auth.js?v=10"></script>
     <script src="js/api.js?v=1004"></script>
-    <script src="js/app.js?v=1002"></script>
+    <script src="js/app.js?v=1003"></script>
     <script src="js/ui-kit.js?v=1"></script>
     <script src="js/ui-enhance.js?v=1"></script>
     <script src="js/scheduler-fix.js?v=999"></script>
-    <script src="js/android.js?v=1005"></script>
-    <script src="js/clinic-profile.js?v=2"></script>
+    <script src="js/android.js?v=1007"></script>
+    <script src="js/clinic-profile.js?v=4"></script>
     <script src="js/account.js?v=1"></script>
     <script src="js/treatment-ai.js?v=3"></script>
-    <script src="js/tour.js?v=2"></script>
+    <script src="js/tour.js?v=3"></script>
 
     <!-- TRASH BIN FAB -->
     <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 7 days">
@@ -1389,7 +1391,7 @@
         </div>
     </div>
     <!-- Design system: loaded last so it layers over the older styles -->
-    <link rel="stylesheet" href="css/premium.css?v=1">
+    <link rel="stylesheet" href="css/premium.css?v=3">
     <link rel="stylesheet" href="css/webview-fix.css?v=1">
     <script>
       /* Real window height for layouts (see css/webview-fix.css). */

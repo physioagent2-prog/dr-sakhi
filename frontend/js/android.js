@@ -23,8 +23,7 @@
     { id: 'admin',          label: 'Admin',          ic: 'shield-check', sub: 'Staff and access' }
   ];
   function I(name, size) { return window.DS ? window.DS.icon(name, size || 22) : ''; }
-  var LOGO = '<svg class="ds-logo-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<path d="M12 21s-7-4.4-7-10.2A4.3 4.3 0 0 1 12 8a4.3 4.3 0 0 1 7 2.8C19 16.6 12 21 12 21z"/><path d="M8 12.5h2.2l1-2 1.6 4 1-2H16"/></svg>';
+  var LOGO = '<svg class="ds-logo-mark ds-sakhi-mark" viewBox="22 22 64 64" aria-hidden="true"><g transform="translate(-1.5 2)" fill="none" stroke-linecap="round"><path d="M31.5,58 A23,23 0 0 0 70.5,73" stroke="#AEE4DB" stroke-width="5"/><circle cx="66.5" cy="31.5" r="5.5" fill="#fff" stroke="none"/><path d="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5" stroke="#fff" stroke-width="7"/></g></svg>';
   var TITLES = { dashboard: 'Dashboard', register: 'Patient Registration', assessment: 'Assessment',
     'session-design': 'Session Design', 'treatment-plan': 'Treatment Plan', exercise: 'Exercises',
     appointments: 'Appointments', progress: 'Progress', admin: 'Administration' };
@@ -50,7 +49,7 @@
 
     var nav = document.createElement('nav'); nav.id = 'a-nav';
     nav.setAttribute('aria-label', 'Main');
-    nav.innerHTML = '<div class="ds-nav-brand"><span class="logo">' + LOGO + '</span><span><b>DoctorSakhi</b><small id="ds-nav-clinic">Physio &amp; rehab</small></span></div>' +
+    nav.innerHTML = '<div class="ds-nav-brand"><span class="logo">' + LOGO + '</span><span><b>Dr. Sakhi</b><small id="ds-nav-clinic">Physio &amp; rehab</small></span></div>' +
       PRIMARY.map(function (n) {
         return '<button data-go="' + n.id + '" data-tour="nav-' + n.id + '"><span class="ic">' + I(n.ic) + '</span>' + n.label + '</button>';
       }).join('') +
@@ -63,7 +62,7 @@
     var sheet = document.createElement('div'); sheet.id = 'a-sheet';
     document.body.appendChild(bg); document.body.appendChild(sheet);
 
-    function clinicLabel() { return (window.ClinicProfile && window.ClinicProfile.clinicName()) || 'DoctorSakhi'; }
+    function clinicLabel() { return (window.ClinicProfile && window.ClinicProfile.clinicName()) || 'Dr. Sakhi'; }
     function userName() { var e = $('#current-user-name'); return (e && e.textContent.trim()) || 'Clinic user'; }
     function initials() { return userName().replace(/^Dr\.?\s*/i, '').split(/\s+/).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase() || 'MB'; }
     function adminVisible() { var a = $('#admin-nav-tab'); return !!a && getComputedStyle(a).display !== 'none'; }
@@ -112,7 +111,7 @@
         var on = b.dataset.more ? !inPrimary : b.dataset.go === cur;
         b.classList.toggle('on', on);
       });
-      title.textContent = TITLES[cur] || 'DoctorSakhi';
+      title.textContent = TITLES[cur] || 'Dr. Sakhi';
       av.textContent = initials();
       var nc = $('#ds-nav-clinic'); if (nc) nc.textContent = clinicLabel();
       document.body.setAttribute('data-screen', cur);

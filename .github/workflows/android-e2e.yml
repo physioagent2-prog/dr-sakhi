@@ -1,0 +1,101 @@
+name: Android APK end-to-end
+
+# Installs the real APK in an Android emulator and walks through sign-up, verification links, returning
+# sign-in, an update over the previous app version and the Google return, against a local fake server
+# (no live servers, no cost: GitHub's free Actions minutes). Screenshots are kept as a workflow artifact.
+on:
+  pull_request:
+    paths: [android-app/**, frontend/**, backend/app/**, .github/workflows/android-e2e.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: android-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build the new APK (talks to the test server on the host)
+        working-directory: android-app
+        env:
+          DRSAKHI_API_URL: http://10.0.2.2:8000
+          VERSION_CODE: "3"
+          VERSION_NAME: 2.2.0-test
+        run: ./gradlew --no-daemon assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk ../new.apk
+
+      - name: Build the previous app version (to test updating over it)
+        env:
+          DRSAKHI_API_URL: http://10.0.2.2:8000
+          VERSION_CODE: "2"
+          VERSION_NAME: 2.1.1-test
+        run: |
+          git worktree add ../old ${{ github.event.pull_request.base.sha || 'HEAD~1' }}
+          cd ../old/android-app && ./gradlew --no-daemon assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/old.apk"
+
+      - name: Start the local server
+        run: |
+          pip install -r backend/requirements-dev.txt
+          nohup python android-app/e2e/devserver.py > server.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8000/api/health && exit 0; sleep 1; done; cat server.log; exit 1
+
+      - name: Install Playwright (no browsers needed)
+        run: npm install --no-save playwright@1.49.1
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Run the APK test in an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          heap-size: 576M
+          disk-size: 6000M
+          cores: 4
+          disable-animations: true
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-snapshot
+          script: (adb logcat -v time > apk-screens-logcat.txt 2>&1 &) ; OUT=apk-screens node android-app/e2e/apk-e2e.js
+
+      - name: Show results, crash lines and screenshots in the log
+        if: always()
+        run: |
+          cat apk-screens/RESULTS.txt 2>/dev/null || true
+          echo "----- app process, crash and kill lines (whole run)"
+          grep -E " F/|Fatal signal|libc|tombstone|backtrace|AndroidRuntime|FATAL|has died|WIN DEATH|Killing|lowmemorykiller|am_kill|am_crash|Force stopping|ActivityTaskManager.*(START|Displayed)|movebetter|physio|DEBUG  :|chromium.*(crash|Renderer)" apk-screens-logcat.txt 2>/dev/null | grep -vE "maps|gms" | head -600 || true
+          echo "----- full log just before the app's window died"
+          grep -nE "WIN DEATH.*movebetter|DrSakhi" apk-screens-logcat.txt | head -20 || true
+          for n in $(grep -nE "WIN DEATH.*movebetter" apk-screens-logcat.txt | cut -d: -f1 | head -3); do echo "== before line $n"; sed -n "$((n-70)),$((n+3))p" apk-screens-logcat.txt | grep -vE "AppsFilter|NetworkFactory" | cut -c1-240; done
+          echo "----- emulator / host memory"; free -m; dmesg 2>/dev/null | tail -20 || true; ls -la /tmp/android-runner 2>/dev/null || true
+          for f in apk-screens/[0-9F]*.png; do [ -f "$f" ] || continue; echo "=====PNG $(basename "$f")"; base64 -w0 "$f"; echo; echo "=====END"; done
+
+      - name: Keep the screenshots and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-e2e-screens
+          path: |
+            apk-screens/
+            apk-screens-logcat.txt
+            server.log

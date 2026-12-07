@@ -1,5 +1,5 @@
 /**
- * auth.js — DoctorSakhi / Move Better Physiotherapy Clinic
+ * auth.js — Dr. Sakhi
  * Sign-in against the Dr. Sakhi v1 backend, which uses Amazon Cognito for email verification links,
  * password reset emails and Google sign-in, and gives this app its own JWT.
  * The screens are unchanged; only the calls behind them moved off Firebase.
@@ -824,14 +824,18 @@ function initForgotPasswordForm() {
 /* ---------- Link problems (expired or invalid links from emails) ---------- */
 
 var linkProblemEmail = '';
+var linkProblemPending = '';
 
-function showLinkProblem(kind, email) {
+function showLinkProblem(kind, email, pendingToken) {
     linkProblemEmail = email || '';
+    linkProblemPending = pendingToken || '';
     var title = $('link-expired-title'), text = $('link-expired-text'), btn = $('link-expired-btn');
     var lbl = btn ? btn.querySelector('.auth-btn-label') : null;
     if (kind === 'verify') {
         if (title) title.textContent = M.CODES.verify_link_invalid;
-        if (text) text.textContent = 'Verification links work for a limited time. Get a new one and click it soon.';
+        if (text) text.textContent = linkProblemEmail
+            ? 'Tap below and we will email a fresh link to ' + linkProblemEmail + '. Open the newest email and tap Verify.'
+            : 'Verification links work for 7 days. Sign in and tap "Resend link" to get a new one.';
         if (lbl) lbl.textContent = 'Send a new link';
         if (btn) btn.dataset.target = 'verify';
     } else {
@@ -841,6 +845,28 @@ function showLinkProblem(kind, email) {
         if (btn) btn.dataset.target = 'forgot';
     }
     showView('view-link-expired');
+}
+
+var verifiedEmail = '';
+
+function escapeHtml(t) {
+    return String(t).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+}
+
+/** After "Send a new link" when the page can't watch for the click: same waiting page, with a sign-in button. */
+function showResentWait(email) {
+    stopPolling();
+    pendingVerificationCreds = null;
+    clearAlert('verify-email-alert');
+    setVerifyState('waiting', email);
+    var text = $('verify-wait-text');
+    if (text) {
+        text.innerHTML = 'We sent a new verify link to<br><strong style="color:#0f172a;"></strong>.<br>Open the newest email, tap Verify, then come back and sign in.';
+        if (text.querySelector('strong')) text.querySelector('strong').textContent = email || '';
+    }
+    var manual = $('verify-email-submit-btn');
+    if (manual) manual.style.display = '';
+    showView('view-verify-email');
 }
 
 /* ---------- Reset password (from the emailed link) ---------- */
@@ -937,15 +963,21 @@ function readAuthRedirect() {
     var mode = q.get('mode');
     var forceAuth = mode === 'reset' || mode === 'verified' || mode === 'verify_failed';
     var after = function() {
-        if (h.get('sso_error')) setAlert('login-alert', 'error', M.GENERIC);
+        if (h.get('sso_error')) {
+            // Google sign-in did not finish: say why (the text comes from our server; shown as plain text).
+            var why = h.get('sso_error');
+            setAlert('login-alert', 'error', why && why.length < 200 ? escapeHtml(why) : M.GENERIC);
+        }
         if (mode === 'verified') {
             if ($('verified-title')) $('verified-title').textContent = "You're all set!";
-            if ($('verified-text')) $('verified-text').textContent = 'Your email is verified. You can return to the app.';
+            if ($('verified-text')) $('verified-text').textContent = 'Your email is verified. Sign in to continue (in the Dr. Sakhi app too).';
             var b = $('verified-continue-btn');
             if (b) { b.style.display = ''; b.dataset.target = 'login'; }
+            verifiedEmail = q.get('email') || '';
+            try { sessionStorage.removeItem(PENDING_KEY); } catch (e) {}
             showView('view-email-verified');
         } else if (mode === 'verify_failed') {
-            showLinkProblem('verify', q.get('email') || '');
+            showLinkProblem('verify', q.get('email') || '', q.get('p') || '');
         } else if (mode === 'reset') {
             if (q.get('t') && q.get('code')) openResetLink(q.get('t'), q.get('code'));
             else showLinkProblem('reset');
@@ -967,7 +999,13 @@ function initAuth() {
     wire('goto-login-from-phone',  toLogin);
     wire('goto-login-from-expired', toLogin);
     wire('logout-btn',             function() { doLogout(); });
-    wire('verified-continue-btn',  function() { toLogin(); });
+    wire('verified-continue-btn',  function() {
+        if (!verifiedEmail) { toLogin(); return; }
+        goToLoginWithEmail(verifiedEmail);
+        setFieldOk('login-email', 'login-email-msg');
+        if ($('login-email-msg')) $('login-email-msg').textContent = M.SUCCESS.verified;
+        if ($('login-password')) $('login-password').focus();
+    });
     wire('link-expired-btn', async function() {
         var btn = $('link-expired-btn');
         if (btn && btn.dataset.target === 'verify') {
@@ -976,7 +1014,10 @@ function initAuth() {
                 try {
                     await API.resendVerification(linkProblemEmail);
                     authToast(M.SUCCESS.resend);
-                    goToLoginWithEmail(linkProblemEmail);
+                    // Wait here for the new link: with a pending token the page moves on by itself once it is
+                    // clicked; without one, "I've Verified — Sign In" takes them to sign in.
+                    if (linkProblemPending) startVerificationWait(linkProblemEmail, linkProblemPending, null);
+                    else showResentWait(linkProblemEmail);
                 } catch (err) {
                     goToLoginWithEmail(linkProblemEmail);
                     setAlert('login-alert', 'error', M.forError(err, 'signup'));
@@ -1007,7 +1048,7 @@ function initAuth() {
     // Fallback after long waits: try signing in with the details typed at sign up.
     wire('verify-email-submit-btn', async function() {
         clearAlert('verify-email-alert');
-        if (!pendingVerificationCreds) { toLogin(); return; }
+        if (!pendingVerificationCreds) { goToLoginWithEmail($('verify-email-field') ? $('verify-email-field').value : ''); return; }
         setButtonLoading('verify-email-submit-btn', true, 'Checking…');
         try {
             var res = await API.login(pendingVerificationCreds.email, pendingVerificationCreds.password);

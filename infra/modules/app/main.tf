@@ -149,6 +149,8 @@ data "aws_iam_policy_document" "lambda" {
     actions = [
       "cognito-idp:ListUserPoolClients", "cognito-idp:AdminCreateUser", "cognito-idp:AdminSetUserPassword",
       "cognito-idp:AdminGetUser",
+      # Verification links: confirm the sign-up without Cognito's one-time code (see routes/auth.py verify_email)
+      "cognito-idp:AdminConfirmSignUp", "cognito-idp:AdminUpdateUserAttributes",
     ]
     resources = ["arn:aws:cognito-idp:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:userpool/*"]
   }

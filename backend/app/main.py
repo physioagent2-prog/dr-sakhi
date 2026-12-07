@@ -4,12 +4,13 @@ Run locally:   uvicorn app.main:app --reload --port 8000   (from the backend/ fo
 AWS Lambda:    app.lambda_handler.handler
 """
 
+import hashlib
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import db
@@ -74,8 +75,13 @@ def create_app() -> FastAPI:
         h.setdefault("Permissions-Policy", "camera=(), geolocation=(), microphone=(self)")
         if s.APP_ENV != "local":
             h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-        if request.url.path.startswith("/api/auth"):
+        path = request.url.path
+        if path.startswith("/api/auth"):
             h["Cache-Control"] = "no-store"
+        elif not path.startswith("/api/") and (path in ("/", "/app", "/app/") or path.endswith((".html", ".js", ".css"))):
+            # Pages, scripts and styles: always ask the server first (a cheap 304 when nothing changed), so a
+            # phone never keeps showing an old login screen from its cache after an update.
+            h["Cache-Control"] = "no-cache"
         return response
 
     app.include_router(auth.router, prefix="/api/auth", tags=["Auth"])
@@ -107,8 +113,14 @@ def create_app() -> FastAPI:
         # The Lambda function URL can drop the trailing slash of /app/, so answer both spellings here.
         @app.get("/app", include_in_schema=False)
         @app.get("/app/", include_in_schema=False)
-        def mobile_index():
-            return FileResponse(mobile_dir / "index.html")
+        def mobile_index(request: Request):
+            path = mobile_dir / "index.html"
+            st = path.stat()
+            etag = '"' + hashlib.md5(f"{st.st_mtime}-{st.st_size}".encode()).hexdigest() + '"'  # noqa: S324
+            # Answer "nothing changed" cheaply (the page is marked no-cache, so phones ask every time).
+            if request.headers.get("if-none-match") == etag:
+                return Response(status_code=304, headers={"ETag": etag})
+            return FileResponse(path, headers={"ETag": etag})
 
         app.mount("/app", StaticFiles(directory=mobile_dir, html=True), name="mobile-app")
 
@@ -120,6 +132,9 @@ def create_app() -> FastAPI:
 
         @app.get("/{path:path}", include_in_schema=False)
         def spa(path: str):
+            # One sign-in for everyone: the website's front door is the same app the Android app shows.
+            if path in ("", "login", "signup") and (mobile_dir / "index.html").exists():
+                return RedirectResponse("/app/", status_code=307)
             file = (web_dist / path).resolve()
             if path and file.is_file() and web_dist.resolve() in file.parents:
                 return FileResponse(file)

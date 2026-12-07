@@ -60,7 +60,7 @@
     var parts = (user().full_name || '').trim().split(/\s+/).filter(Boolean);
     var name = !parts.length ? '' : /^dr\.?$/i.test(parts[0]) ? 'Dr. ' + (parts[parts.length - 1] || '') : parts[0];
     var all = [
-      { id: 'welcome', center: true, art: 'welcome', title: 'Welcome to DoctorSakhi' + (name ? ', ' + name : ''),
+      { id: 'welcome', center: true, art: 'welcome', title: 'Welcome to Dr. Sakhi' + (name ? ', ' + name : ''),
         body: 'A two-minute tour of how your clinic runs here: from registering a patient to an approved treatment plan PDF. You can skip it now and restart it any time from Help & guides.',
         list: [['house', 'Dashboard'], ['user-plus', 'Patients'], ['clipboard-list', 'Assessments'], ['sparkles', 'AI treatment plans'], ['calendar-days', 'Sessions'], ['bot', 'AI chat'], ['file-down', 'PDF reports'], ['building-2', 'Clinic profile']] },
       { id: 'dash', screen: 'dashboard', target: '[data-tour=dash-hero]', icon: 'house', title: 'Dashboard: your clinic today',
@@ -335,7 +335,7 @@
     var flow = [['user-plus', 'Register'], ['calendar-days', 'Schedule'], ['clipboard-list', 'Assess'], ['sparkles', 'AI plan'], ['circle-check', 'Approve'], ['activity', 'Sessions'], ['file-down', 'PDF']]
       .filter(function (x, i) { return clinical() || i < 2; });
     return '<div class="ds-help-panel" role="dialog" aria-modal="true" aria-labelledby="ds-help-t">' +
-      '<div class="ds-help-head"><div><h2 id="ds-help-t">Help &amp; guides</h2><p>Short guides for every part of DoctorSakhi</p></div>' +
+      '<div class="ds-help-head"><div><h2 id="ds-help-t">Help &amp; guides</h2><p>Short guides for every part of Dr. Sakhi</p></div>' +
       '<button type="button" class="ds-help-x" data-h="close" aria-label="Close help">' + I('x', 20) + '</button></div>' +
       '<div class="ds-help-body">' +
       '<label class="ds-help-search">' + I('search', 18) + '<input type="search" id="ds-help-q" placeholder="Search guides and questions" aria-label="Search help"></label>' +

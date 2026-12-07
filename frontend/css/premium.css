@@ -937,3 +937,10 @@ body.ds-touring #trash-fab { visibility: hidden; }
 .ds-q p { margin: 0; padding: 0 16px 14px; font-size: 13.5px; line-height: 1.55; color: var(--ds-ink-2); }
 .ds-help-none { text-align: center; color: var(--ds-ink-3); font-size: 13px; margin: 16px 0; }
 .ds-help-foot { text-align: center; color: var(--ds-ink-3); font-size: 12px; margin: 20px 0 0; }
+
+/* Dr. Sakhi mark: the same S-figure and green tile as the Android app icon. */
+.ds-sakhi-tile, .auth-brand-panel .ds-sakhi-tile, #a-nav .ds-nav-brand .logo { background: linear-gradient(135deg, #0B5F58, #17A595) !important; border: 0 !important; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.ds-sakhi-tile .ds-sakhi-mark, #a-nav .ds-nav-brand .logo .ds-sakhi-mark { width: 82%; height: 82%; }
+
+/* Same light look everywhere: Chrome's automatic dark mode must not recolour the pages. */
+:root { color-scheme: only light; }
