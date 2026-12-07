@@ -43,3 +43,9 @@ def test_app_pages_are_never_served_stale(client):
         assert r.headers["cache-control"] == "no-cache", path
         assert r.headers.get("etag"), path  # cheap 304 when nothing changed
     assert client.get("/api/health").headers.get("cache-control") != "no-cache"
+
+
+def test_app_page_answers_not_modified(client):
+    first = client.get("/app/")
+    again = client.get("/app/", headers={"If-None-Match": first.headers["etag"]})
+    assert again.status_code == 304

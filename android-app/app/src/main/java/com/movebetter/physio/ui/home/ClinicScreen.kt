@@ -55,9 +55,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.movebetter.physio.R
 import com.movebetter.physio.ui.theme.Ink
-import com.movebetter.physio.ui.theme.MidBlue
+import com.movebetter.physio.ui.theme.Green
 import com.movebetter.physio.ui.theme.Muted
-import com.movebetter.physio.ui.theme.Navy
+import com.movebetter.physio.ui.theme.DeepGreen
 import com.movebetter.physio.ui.theme.Page
 import com.movebetter.physio.ui.theme.Teal
 import com.movebetter.physio.ui.theme.White
@@ -119,11 +119,11 @@ private class AndroidBridge(
 }
 
 
-/** The Dr. Sakhi mark (same artwork as the launcher icon) on its navy-to-blue tile. */
+/** The Dr. Sakhi mark (same artwork as the launcher icon) on its green tile. */
 @Composable
 private fun LogoMark() {
     Box(
-        Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(Navy, MidBlue))),
+        Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(DeepGreen, Green))),
         contentAlignment = Alignment.Center
     ) {
         Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = "Dr. Sakhi",

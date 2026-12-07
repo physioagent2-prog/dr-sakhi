@@ -4,10 +4,11 @@ Run locally:   uvicorn app.main:app --reload --port 8000   (from the backend/ fo
 AWS Lambda:    app.lambda_handler.handler
 """
 
+import hashlib
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -112,8 +113,14 @@ def create_app() -> FastAPI:
         # The Lambda function URL can drop the trailing slash of /app/, so answer both spellings here.
         @app.get("/app", include_in_schema=False)
         @app.get("/app/", include_in_schema=False)
-        def mobile_index():
-            return FileResponse(mobile_dir / "index.html")
+        def mobile_index(request: Request):
+            path = mobile_dir / "index.html"
+            st = path.stat()
+            etag = '"' + hashlib.md5(f"{st.st_mtime}-{st.st_size}".encode()).hexdigest() + '"'  # noqa: S324
+            # Answer "nothing changed" cheaply (the page is marked no-cache, so phones ask every time).
+            if request.headers.get("if-none-match") == etag:
+                return Response(status_code=304, headers={"ETag": etag})
+            return FileResponse(path, headers={"ETag": etag})
 
         app.mount("/app", StaticFiles(directory=mobile_dir, html=True), name="mobile-app")
 

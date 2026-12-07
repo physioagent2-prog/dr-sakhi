@@ -13,12 +13,15 @@ object WebSession {
     private const val COOKIE = "drsakhi_rt"
     private const val MAX_AGE_SECONDS = 30 * 24 * 60 * 60
 
+    // Secure everywhere real; only a local test server (http) needs the cookie without it.
+    private val secure: String get() = if (ApiConfig.SERVER_URL.startsWith("https://")) "; Secure" else ""
+
     private fun cookies(): CookieManager = CookieManager.getInstance().apply { setAcceptCookie(true) }
 
     /** Hand a fresh refresh token to the WebView. */
     fun handOff(refreshToken: String) {
         if (refreshToken.isBlank()) return
-        val value = "$COOKIE=$refreshToken; Path=/api/auth; Max-Age=$MAX_AGE_SECONDS; Secure; HttpOnly; SameSite=Strict"
+        val value = "$COOKIE=$refreshToken; Path=/api/auth; Max-Age=$MAX_AGE_SECONDS$secure; HttpOnly; SameSite=Strict"
         cookies().setCookie(ApiConfig.SERVER_URL, value)
         cookies().flush()
     }
@@ -35,7 +38,7 @@ object WebSession {
     fun hasSession(): Boolean = refreshToken() != null
 
     fun clear() {
-        cookies().setCookie(ApiConfig.SERVER_URL, "$COOKIE=; Path=/api/auth; Max-Age=0; Secure; HttpOnly; SameSite=Strict")
+        cookies().setCookie(ApiConfig.SERVER_URL, "$COOKIE=; Path=/api/auth; Max-Age=0$secure; HttpOnly; SameSite=Strict")
         cookies().flush()
     }
 }

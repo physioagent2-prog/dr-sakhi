@@ -380,7 +380,7 @@
     var focused = document.activeElement && r.contains(document.activeElement) ? document.activeElement.getAttribute('data-search') : null;
     var pct = Math.round((S.step - 1) / STEPS.length * 100 + 100 / STEPS.length);
     r.innerHTML =
-      '<div class="cp-top"><div class="cp-top-row"><div class="cp-logo ds-sakhi-tile"><svg class="ds-logo-mark ds-sakhi-mark" viewBox="22 22 64 64" aria-hidden="true"><g transform="translate(-1.5 2)" fill="none" stroke-linecap="round"><path d="M31.5,58 A23,23 0 0 0 70.5,73" stroke="#3AAECC" stroke-width="5"/><circle cx="66.5" cy="31.5" r="5.5" fill="#fff" stroke="none"/><path d="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5" stroke="#fff" stroke-width="7"/></g></svg></div><div class="cp-top-title"><small>' +
+      '<div class="cp-top"><div class="cp-top-row"><div class="cp-logo ds-sakhi-tile"><svg class="ds-logo-mark ds-sakhi-mark" viewBox="22 22 64 64" aria-hidden="true"><g transform="translate(-1.5 2)" fill="none" stroke-linecap="round"><path d="M31.5,58 A23,23 0 0 0 70.5,73" stroke="#AEE4DB" stroke-width="5"/><circle cx="66.5" cy="31.5" r="5.5" fill="#fff" stroke="none"/><path d="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5" stroke="#fff" stroke-width="7"/></g></svg></div><div class="cp-top-title"><small>' +
         (edit ? 'Edit clinic profile' : 'Set up your clinic') + '</small><b>' + esc(st.h) + '</b></div>' +
         (edit ? '<button type="button" class="cp-top-btn" data-act="cancel">Cancel</button>' : '<button type="button" class="cp-top-btn" data-act="logout">Sign out</button>') +
       '</div><div class="cp-progress"><div class="cp-progress-meta"><span>Step ' + S.step + ' of ' + STEPS.length + '</span><span>' + pct + '%</span></div>' +
@@ -640,7 +640,7 @@
     var pillList = function (arr) { return arr.length ? '<div class="cp-chips">' + arr.map(function (s) { return '<span class="cp-chip on" style="cursor:default">' + esc(s) + '</span>'; }).join('') + '</div>' : '<p class="cp-empty">Nothing added yet.</p>'; };
 
     r.innerHTML =
-      '<div class="cp-top"><div class="cp-top-row"><div class="cp-logo ds-sakhi-tile"><svg class="ds-logo-mark ds-sakhi-mark" viewBox="22 22 64 64" aria-hidden="true"><g transform="translate(-1.5 2)" fill="none" stroke-linecap="round"><path d="M31.5,58 A23,23 0 0 0 70.5,73" stroke="#3AAECC" stroke-width="5"/><circle cx="66.5" cy="31.5" r="5.5" fill="#fff" stroke="none"/><path d="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5" stroke="#fff" stroke-width="7"/></g></svg></div><div class="cp-top-title"><small>Clinic profile</small><b>' + esc(c.name || 'Your clinic') + '</b></div>' +
+      '<div class="cp-top"><div class="cp-top-row"><div class="cp-logo ds-sakhi-tile"><svg class="ds-logo-mark ds-sakhi-mark" viewBox="22 22 64 64" aria-hidden="true"><g transform="translate(-1.5 2)" fill="none" stroke-linecap="round"><path d="M31.5,58 A23,23 0 0 0 70.5,73" stroke="#AEE4DB" stroke-width="5"/><circle cx="66.5" cy="31.5" r="5.5" fill="#fff" stroke="none"/><path d="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5" stroke="#fff" stroke-width="7"/></g></svg></div><div class="cp-top-title"><small>Clinic profile</small><b>' + esc(c.name || 'Your clinic') + '</b></div>' +
         '<button type="button" class="cp-top-btn" data-act="close">✕ Close</button></div></div>' +
       '<div class="cp-body"><div class="cp-wrap">' +
         '<div class="cp-hero"><div class="av">' + esc(initials) + '</div><div class="info"><h2>' + esc(c.name) + '</h2><p>' + esc([c.type, c.city, c.state].filter(Boolean).join(' · ')) + '</p>' +
@@ -674,7 +674,7 @@
 
   async function openProfile() {
     var r = ensureRoot();
-    r.innerHTML = '<div class="cp-top"><div class="cp-top-row"><div class="cp-logo ds-sakhi-tile"><svg class="ds-logo-mark ds-sakhi-mark" viewBox="22 22 64 64" aria-hidden="true"><g transform="translate(-1.5 2)" fill="none" stroke-linecap="round"><path d="M31.5,58 A23,23 0 0 0 70.5,73" stroke="#3AAECC" stroke-width="5"/><circle cx="66.5" cy="31.5" r="5.5" fill="#fff" stroke="none"/><path d="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5" stroke="#fff" stroke-width="7"/></g></svg></div><div class="cp-top-title"><small>Clinic profile</small><b>Loading…</b></div>' +
+    r.innerHTML = '<div class="cp-top"><div class="cp-top-row"><div class="cp-logo ds-sakhi-tile"><svg class="ds-logo-mark ds-sakhi-mark" viewBox="22 22 64 64" aria-hidden="true"><g transform="translate(-1.5 2)" fill="none" stroke-linecap="round"><path d="M31.5,58 A23,23 0 0 0 70.5,73" stroke="#AEE4DB" stroke-width="5"/><circle cx="66.5" cy="31.5" r="5.5" fill="#fff" stroke="none"/><path d="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5" stroke="#fff" stroke-width="7"/></g></svg></div><div class="cp-top-title"><small>Clinic profile</small><b>Loading…</b></div>' +
       '<button type="button" class="cp-top-btn" data-act="close">✕ Close</button></div></div><div class="cp-loading"><div class="cp-spin"></div>Loading your clinic profile…</div>';
     try {
       var p = await api('GET', '/profile');

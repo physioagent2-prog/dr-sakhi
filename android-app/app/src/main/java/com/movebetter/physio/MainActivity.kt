@@ -24,6 +24,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Test builds only: lets the automated APK test drive the pages (never on in the release APK).
+        if (BuildConfig.DEBUG) android.webkit.WebView.setWebContentsDebuggingEnabled(true)
         enableEdgeToEdge()
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
@@ -50,7 +52,15 @@ class MainActivity : ComponentActivity() {
 
     /** Google blocks sign-in inside WebViews, so it runs in the browser and comes back as movebetter://auth. */
     private fun startGoogleSignIn() {
-        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(ApiConfig.GOOGLE_START_URL)))
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(ApiConfig.GOOGLE_START_URL)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            pageRequest.value = AuthReturn.clinicUrl(
+                ApiConfig.CLINIC_APP_URL, null,
+                "No web browser found on this phone. Install or enable Chrome, then try Google sign-in again.",
+                System.currentTimeMillis()
+            )
+        }
     }
 
     private fun handleAuthRedirect(intent: Intent?) {

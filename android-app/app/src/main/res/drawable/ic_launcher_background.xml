@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dr. Sakhi icon background: navy to blue, the app's brand colours. -->
+<!-- Dr. Sakhi icon background: deep green to teal, the app's brand colours. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
@@ -8,7 +8,7 @@
         <aapt:attr name="android:fillColor">
             <gradient android:type="linear"
                 android:startX="0" android:startY="0" android:endX="108" android:endY="108"
-                android:startColor="#1B3A5C" android:endColor="#2A7FA8" />
+                android:startColor="#0B5F58" android:endColor="#17A595" />
         </aapt:attr>
     </path>
 </vector>
