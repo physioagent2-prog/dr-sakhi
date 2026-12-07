@@ -53,6 +53,22 @@ async function openAuthReturn(params) {
 (async () => {
   [device] = await _android.devices();
   if (!device) throw new Error('no emulator');
+  // Video of the whole test (3-minute pieces, the most screenrecord allows), kept with the screenshots.
+  const { spawn } = require('child_process');
+  let part = 0; let recording = true; let rec = null;
+  const record = () => {
+    if (!recording) return;
+    part++;
+    rec = spawn('adb', ['shell', 'screenrecord', '--time-limit', '180', '--bit-rate', '2000000', '--size', '540x1200', `/sdcard/apk-test-${part}.mp4`]);
+    rec.on('exit', () => setTimeout(record, 200));
+  };
+  record();
+  process.on('exit', () => { recording = false; });
+  global.stopRecording = async () => {
+    recording = false; try { execSync('adb shell pkill -INT screenrecord'); } catch (_) {}
+    await sleep(3000);
+    for (let i = 1; i <= part; i++) { try { execSync(`adb pull /sdcard/apk-test-${i}.mp4 ${OUT}/video-part-${i}.mp4`); } catch (_) {} }
+  };
   let p;
 
   // U. Installing the new APK over the old one (the version with the blue native login)
@@ -159,6 +175,7 @@ async function openAuthReturn(params) {
     if (!/11, 95, 88|23, 165, 149/.test(bg)) throw new Error(bg);
   });
 
+  await global.stopRecording();
   await device.close();
   const summary = `${pass} passed, ${fail} failed`;
   fs.writeFileSync(`${OUT}/RESULTS.txt`, lines.join('\n') + '\n\n' + summary + '\n');
