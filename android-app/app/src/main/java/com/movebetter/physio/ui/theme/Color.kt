@@ -1,10 +1,11 @@
 package com.movebetter.physio.ui.theme
 import androidx.compose.ui.graphics.Color
+// The same colours as the clinic screens (frontend/css/premium.css) and the app icon.
 val Navy = Color(0xFF1B3A5C)
-val Cyan = Color(0xFF3AAECC)
 val MidBlue = Color(0xFF2A7FA8)
-val Pale = Color(0xFFE8F6FA)
-val Ink = Color(0xFF18324B)
-val Muted = Color(0xFF6B7F90)
+val Cyan = Color(0xFF3AAECC)
+val Teal = Color(0xFF0B7A70)
+val Ink = Color(0xFF14212E)
+val Muted = Color(0xFF5B6B78)
 val White = Color(0xFFFFFFFF)
-val SurfaceSoft = Color(0xFFF6FAFC)
+val Page = Color(0xFFF4F8F7)

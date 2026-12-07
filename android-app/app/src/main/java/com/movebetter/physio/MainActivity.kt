@@ -2,41 +2,45 @@ package com.movebetter.physio
 
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
-import androidx.activity.viewModels
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
-import com.movebetter.physio.data.repository.AuthGateway
-import com.movebetter.physio.di.ServiceLocator
-import com.movebetter.physio.ui.home.HomeScreen
-import com.movebetter.physio.ui.login.AuthViewModel
-import com.movebetter.physio.ui.login.LoginScreen
+import com.movebetter.physio.data.network.ApiConfig
+import com.movebetter.physio.data.network.AuthReturn
+import com.movebetter.physio.data.storage.WebSession
+import com.movebetter.physio.ui.home.ClinicScreen
 import com.movebetter.physio.ui.theme.MoveBetterTheme
-import com.movebetter.physio.ui.theme.Navy
-import com.movebetter.physio.ui.theme.SurfaceSoft
 
+/**
+ * The app is one screen: the clinic pages in a WebView, the same pages as the website, so the app and the
+ * web share one sign-in, sign-up, email verification and Google sign-in. There is no separate native login.
+ */
 class MainActivity : ComponentActivity() {
-    private val authViewModel: AuthViewModel by viewModels {
-        AuthVmFactory(ServiceLocator.repository(applicationContext))
+
+    /** The address the WebView should load next. Changing it reloads the page. */
+    private val pageRequest = mutableStateOf(ApiConfig.CLINIC_APP_URL)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
+        val freshInstall = AppUpdate.firstRunOfThisVersion(this)
+        handleAuthRedirect(intent)
+        setContent {
+            MoveBetterTheme {
+                ClinicScreen(
+                    pageRequest = pageRequest.value,
+                    clearOldCache = freshInstall,
+                    onStartGoogleSignIn = ::startGoogleSignIn,
+                    onSignedOut = { reloadClinic() }
+                )
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -44,98 +48,42 @@ class MainActivity : ComponentActivity() {
         handleAuthRedirect(intent)
     }
 
-    /** Google sign-in finishes in the browser, which sends the user back here as movebetter://auth. */
+    /** Google blocks sign-in inside WebViews, so it runs in the browser and comes back as movebetter://auth. */
+    private fun startGoogleSignIn() {
+        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(ApiConfig.GOOGLE_START_URL)))
+    }
+
     private fun handleAuthRedirect(intent: Intent?) {
         val uri = intent?.data ?: return
         if (uri.scheme != "movebetter" || uri.host != "auth") return
-        authViewModel.finishGoogleSignIn(
-            uri.getQueryParameter("token"), uri.getQueryParameter("error"), uri.getQueryParameter("refresh_token")
+        val token = uri.getQueryParameter("token")
+        val refresh = uri.getQueryParameter("refresh_token")
+        if (!token.isNullOrBlank() && !refresh.isNullOrBlank()) WebSession.handOff(refresh)
+        pageRequest.value = AuthReturn.clinicUrl(
+            ApiConfig.CLINIC_APP_URL,
+            token?.takeIf { !refresh.isNullOrBlank() },
+            uri.getQueryParameter("error"),
+            System.currentTimeMillis()
         )
         intent.data = null
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = true
-
-        handleAuthRedirect(intent)
-        setContent {
-            MoveBetterTheme {
-                val vm = authViewModel
-                val state by vm.state.collectAsState()
-                val nav = rememberNavController()
-                val context = LocalContext.current
-
-                // Success messages (account created, link sent, welcome back) show as a toast.
-                LaunchedEffect(state.toast) {
-                    state.toast?.let {
-                        Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-                        vm.toastShown()
-                    }
-                }
-
-                LaunchedEffect(state.loading, state.authenticated) {
-                    if (!state.loading) {
-                        val destination = if (state.authenticated) "home" else "login"
-                        nav.navigate(destination) {
-                            popUpTo(nav.graph.id) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    }
-                }
-
-                Surface(Modifier.fillMaxSize(), color = SurfaceSoft) {
-                    if (state.loading) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .background(SurfaceSoft),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(color = Navy, strokeWidth = 3.dp)
-                        }
-                    } else {
-                        NavHost(
-                            navController = nav,
-                            startDestination = if (state.authenticated) "home" else "login",
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            composable("login") {
-                                LoginScreen(
-                                    state = state,
-                                    onSignIn = { email, password -> vm.signInWithEmail(email, password) },
-                                    onSignUp = { name, phone, clinic, email, pass, confirm ->
-                                        vm.signUpWithEmail(name, phone, clinic, email, pass, confirm)
-                                    },
-                                    onGoogleSignInClick = { activity -> vm.signInWithGoogle(activity) },
-                                    onGoogleSignInError = { err -> vm.setError(err) },
-                                    onResendVerification = { email -> vm.resendVerification(email) },
-                                    onForgotPassword = { email -> vm.sendPasswordReset(email) },
-                                    onPhoneReset = vm::phoneResetTapped,
-                                    onShowScreen = vm::showScreen,
-                                    onEmailEdited = vm::emailEdited,
-                                    onClear = { vm.clearMessages() }
-                                )
-                            }
-                            composable("home") {
-                                HomeScreen(
-                                    fullName = state.fullName,
-                                    phoneNumber = state.email,
-                                    onLogout = vm::logout
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    private fun reloadClinic() {
+        WebSession.clear()
+        pageRequest.value = "${ApiConfig.CLINIC_APP_URL}?signedout=${System.currentTimeMillis()}"
     }
 }
 
-private class AuthVmFactory(private val repository: AuthGateway) : ViewModelProvider.Factory {
-    @Suppress("UNCHECKED_CAST")
-    override fun <T : ViewModel> create(modelClass: Class<T>): T =
-        AuthViewModel(repository) as T
+/** Remembers which app version ran last, so the first start after an update can drop old cached pages. */
+object AppUpdate {
+    fun firstRunOfThisVersion(context: android.content.Context): Boolean {
+        val prefs = context.getSharedPreferences("app_update", android.content.Context.MODE_PRIVATE)
+        val current = BuildConfig.VERSION_CODE
+        val last = prefs.getInt("last_version_code", -1)
+        if (last == current) return false
+        prefs.edit().putInt("last_version_code", current).apply()
+        // Older versions let a server address be typed in and kept it forever; always use the built-in one now.
+        context.getSharedPreferences("clinic_server_prefs", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+        return true
+    }
 }

@@ -1,1 +1,10 @@
-<resources><style name="Theme.MoveBetter" parent="android:style/Theme.Material.Light.NoActionBar"><item name="android:fontFamily">sans</item><item name="android:statusBarColor">#1B3A5C</item><item name="android:navigationBarColor">#FFFFFF</item><item name="android:windowLightStatusBar">false</item></style></resources>
+<resources>
+    <!-- Opens on the same light background as the clinic pages, so there is no blue flash before they load. -->
+    <style name="Theme.MoveBetter" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:statusBarColor">@color/page</item>
+        <item name="android:navigationBarColor">@color/page</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
