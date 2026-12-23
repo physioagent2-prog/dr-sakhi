@@ -12,6 +12,8 @@ Clinic data keys::
     CLINIC#<c>                    PROFILE                        clinic profile
     CLINIC#<c>#PATIENT#<p>        PROFILE                        patient       GSI1 CLINIC#<c>#PATIENT / name#id
     CLINIC#<c>#PATIENT#<p>        ASSESSMENT#0001, VOICENOTE#..  clinical records of the patient
+    CLINIC#<c>#PATIENT#<p>        SCAN#0001#<time>#<id>          scanned sheet: text of each page
+    CLINIC#<c>#PATIENT#<p>        SCANPAGE#<scan id>#01          the original picture of one page
     CLINIC#<c>#APPT#<a>           APPT                           appointment   GSI1 CLINIC#<c>#APPT / date#time#id
                                                                                GSI2 CLINIC#<c>#PATIENT#<p> / APPT#...
     CLINIC#<c>#SLOT#<date>#<time> SLOT                           holds a booked time (no double booking)
@@ -26,6 +28,7 @@ from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
 from boto3.dynamodb.conditions import Attr, Key
+from boto3.dynamodb.types import Binary
 from botocore.exceptions import ClientError
 
 from . import tenancy
@@ -646,6 +649,58 @@ class ClinicRepo:
         prefix = f"VOICENOTE#{session_number:04d}#" if session_number is not None else "VOICENOTE#"
         items = self.t.query_partition("PK", self._patient_pk(patient_id), Key("SK").begins_with(prefix))
         return [_clean(i) for i in items]
+
+    # ----- scanned assessment sheets (the text of each page, plus one item per original picture) -----
+    def create_scan(self, patient_id: str, session_number: int, pages: List[dict], user_id: str) -> dict:
+        created = now_iso()
+        scan = {"id": new_id(), "patient_id": patient_id, "clinic_id": self.clinic_id, "session_number": session_number,
+                "pages": pages, "created_at": created, "created_by": user_id}
+        sk = f"SCAN#{session_number:04d}#{created}#{scan['id']}"
+        self._put({"PK": self._patient_pk(patient_id), "SK": sk, "type": "scan", **scan})
+        self.keep_patient(patient_id)
+        return {**scan, "saved_pages": []}
+
+    def _find_scan(self, patient_id: str, scan_id: str) -> Optional[dict]:
+        if not tenancy.valid_id(scan_id):
+            return None
+        items = self.t.query_partition("PK", self._patient_pk(patient_id), Key("SK").begins_with("SCAN#"))
+        return next((i for i in items if i["id"] == scan_id), None)
+
+    def get_scan(self, patient_id: str, scan_id: str) -> Optional[dict]:
+        return _clean(self._find_scan(patient_id, scan_id))
+
+    def list_scans(self, patient_id: str, session_number: Optional[int] = None) -> List[dict]:
+        prefix = f"SCAN#{session_number:04d}#" if session_number is not None else "SCAN#"
+        items = self.t.query_partition("PK", self._patient_pk(patient_id), Key("SK").begins_with(prefix))
+        scans = [_clean(i) for i in items]
+        for scan in scans:
+            scan["saved_pages"] = sorted(int(n) for n in scan.pop("saved", None) or [])
+        return scans
+
+    def save_scan_page(self, patient_id: str, scan_id: str, number: int, image: bytes, content_type: str) -> bool:
+        scan = self._find_scan(patient_id, scan_id)
+        if scan is None:
+            return False
+        self.t.put_item(Item={"PK": self._patient_pk(patient_id), "SK": f"SCANPAGE#{scan_id}#{number:02d}",
+                              "type": "scan_page", "content_type": content_type, "image": Binary(image)})
+        self.t.update_item(Key={"PK": scan["PK"], "SK": scan["SK"]}, UpdateExpression="ADD saved :n",
+                           ConditionExpression="attribute_exists(PK)", ExpressionAttributeValues={":n": {number}})
+        return True
+
+    def get_scan_page(self, patient_id: str, scan_id: str, number: int) -> Optional[dict]:
+        if not tenancy.valid_id(scan_id):
+            return None
+        item = self._get(self._patient_pk(patient_id), f"SCANPAGE#{scan_id}#{number:02d}")
+        return None if item is None else {"image": bytes(item["image"]), "content_type": item["content_type"]}
+
+    def delete_scan(self, patient_id: str, scan_id: str) -> bool:
+        scan = self._find_scan(patient_id, scan_id)
+        if scan is None:
+            return False
+        for number in range(1, len(scan["pages"]) + 1):
+            self.t.delete_item(Key={"PK": scan["PK"], "SK": f"SCANPAGE#{scan_id}#{number:02d}"})
+        self.t.delete_item(Key={"PK": scan["PK"], "SK": scan["SK"]})
+        return True
 
     # ----- clinic profile -----
     def get_clinic_profile(self, my_role: str = "owner") -> Optional[dict]:

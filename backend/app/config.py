@@ -111,6 +111,12 @@ class Settings(BaseSettings):
     # Recordings per signed-in user per hour (keeps a shared free Groq key from being used up)
     VOICE_HOURLY_LIMIT: int = 60
 
+    # Scanned assessment sheets: the original pages are kept in DynamoDB (free tier, 400 KB per item at most).
+    SCAN_MAX_PAGES: int = 10
+    SCAN_MAX_PAGE_KB: int = 300
+    # Page pictures per signed-in user per hour. A page uses about 180 write units, so this protects the free capacity.
+    SCAN_HOURLY_PAGES: int = 60
+
     # Serve the built web app (web/dist) from the API on the same port
     SERVE_WEB: bool = True
 

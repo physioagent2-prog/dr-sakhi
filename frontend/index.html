@@ -650,7 +650,7 @@
             <div id="assessment" class="section">
                 <div class="assessment-header-banner ds-page-head">
                     <span class="ds-ph-ic" data-ds-icon="clipboard-list" data-size="22"></span>
-                    <div><h2>Physiotherapy assessment</h2><p>Pick the patient and session, then fill the form or dictate voice notes. Save as draft anytime.</p></div>
+                    <div><h2>Physiotherapy assessment</h2><p>Pick the patient and session, then scan your paper sheet. You can also fill the form or dictate. Save as draft anytime.</p></div>
                     <span class="ds-as-art" data-ds-art="knee" aria-hidden="true"></span>
                 </div>
 
@@ -676,7 +676,13 @@
                         <!-- STEP 2: METHODOLOGY SELECT (Hidden Initially) -->
                         <div id="as-step-2-container" class="form-group" style="margin-bottom: 0; display: none;">
                             <label class="as-step-indicator"><span>2</span> How do you want to record it?</label>
-                            <div style="display: flex; gap: 15px; margin-top: 10px;">
+                            <!-- Scanning the paper sheet is the main way; the form and voice stay one tap away. -->
+                            <button type="button" id="mode-btn-scan" class="scan-primary" onclick="AssessmentScan.open()">
+                                <span class="scan-primary-ic" data-ds-icon="scan-text" data-size="26"></span>
+                                <span class="scan-primary-t"><b>Scan paper assessment</b><small>Photograph the sheet, or upload a PDF or photo. It is read into the form for you to check.</small></span>
+                                <span class="scan-primary-go" data-ds-icon="chevron-right" data-size="20"></span>
+                            </button>
+                            <div class="scan-other" style="display: flex; gap: 15px; margin-top: 10px;">
                                 <div id="mode-btn-manual" class="mode-option-v2" role="button" tabindex="0" onclick="selectAssessmentMode('manual')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
                                     <span id="dot-manual" class="status-dot"></span>
                                     <span class="ds-mode-ic" data-ds-icon="pencil" data-size="20"></span>
@@ -691,6 +697,8 @@
                             <!-- Saved assessment for this session (draft or completed) and the patient's other sessions -->
                             <div id="as-existing-banner" class="as-existing-banner" style="display:none;"></div>
                             <div id="as-session-chips" class="as-session-chips"></div>
+                            <!-- Original pages scanned for this session (js/assessment-scan.js) -->
+                            <div id="as-scan-panel" class="scan-panel" style="display:none;"></div>
                         </div>
                         <style>
                             .as-existing-banner{margin-top:14px;padding:10px 14px;border-radius:10px;font-size:13px;line-height:1.45;color:#2d3748;border:1px solid #e2e8f0;background:#f7fafc}
@@ -755,6 +763,7 @@
                         <div class="form-group">
                             <label>Pain intensity (0–10) — <span id="pain-val-display" style="color:var(--color-primary); font-weight:700;">5/10</span></label>
                             <input type="range" id="as-pain-slider" min="0" max="10" value="5" class="modern-slider" oninput="document.getElementById('pain-val-display').textContent = this.value + '/10'">
+                            <div id="as-pain-check" class="scan-pain-check" style="display:none;"></div>
                         </div>
 
                         <div class="form-group">
@@ -1334,16 +1343,18 @@
     <div id="auth-toast" class="auth-toast" role="status" aria-live="polite"></div>
     <script src="js/errorMessages.js?v=2"></script>
     <script src="js/auth.js?v=10"></script>
-    <script src="js/api.js?v=1004"></script>
-    <script src="js/app.js?v=1003"></script>
-    <script src="js/ui-kit.js?v=1"></script>
+    <script src="js/api.js?v=1005"></script>
+    <script src="js/app.js?v=1004"></script>
+    <script src="js/ui-kit.js?v=2"></script>
     <script src="js/ui-enhance.js?v=1"></script>
     <script src="js/scheduler-fix.js?v=999"></script>
     <script src="js/android.js?v=1007"></script>
     <script src="js/clinic-profile.js?v=4"></script>
     <script src="js/account.js?v=1"></script>
     <script src="js/treatment-ai.js?v=3"></script>
-    <script src="js/tour.js?v=3"></script>
+    <script src="js/scan-parse.js?v=1"></script>
+    <script src="js/assessment-scan.js?v=1"></script>
+    <script src="js/tour.js?v=4"></script>
 
     <!-- TRASH BIN FAB -->
     <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 7 days">
@@ -1392,6 +1403,7 @@
     </div>
     <!-- Design system: loaded last so it layers over the older styles -->
     <link rel="stylesheet" href="css/premium.css?v=3">
+    <link rel="stylesheet" href="css/scan.css?v=1">
     <link rel="stylesheet" href="css/webview-fix.css?v=1">
     <script>
       /* Real window height for layouts (see css/webview-fix.css). */

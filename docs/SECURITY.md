@@ -15,7 +15,7 @@ changes out safely. Everything here uses free AWS features (IAM, STS, DynamoDB, 
 
 Every user works in exactly one clinic at a time. Roles:
 
-| Role | Patients and appointments | Clinical notes (assessments, plans, voice) | Clinic profile, team, audit log |
+| Role | Patients and appointments | Clinical notes (assessments, plans, voice, scanned pages) | Clinic profile, team, audit log |
 |---|---|---|---|
 | owner | yes | yes | yes (only the owner can make admins) |
 | admin | yes | yes | yes |
@@ -32,7 +32,7 @@ the colleague joins the clinic the next time they sign in or sign up with that e
    URL, query or body is ignored. A forged or edited token fails its signature check, and even a validly
    signed token is resolved through the session record, so it can't name another clinic.
 2. **Every clinic record's key starts with `CLINIC#<clinic_id>`**: patients, clinical records,
-   voice notes, appointments, time-slot locks and the audit log. The repository builds keys only from the
+   voice notes, scanned pages, appointments, time-slot locks and the audit log. The repository builds keys only from the
    session's clinic id, so another clinic's patient id is simply *not found* (404). IDs in URLs must match
    `[A-Za-z0-9_-]{1,64}`.
 3. **Database-level row isolation (DynamoDB's equivalent of PostgreSQL RLS).** Clinic data is read and

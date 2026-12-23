@@ -237,6 +237,8 @@ def flags(ctx: dict, resources: dict) -> dict:
     unverified = []
     if a and a.get("entry_mode") == "voice":
         unverified.append("Assessment was filled from a voice recording: check the transcribed values")
+    if a and a.get("entry_mode") == "scan":
+        unverified.append("Assessment was filled from a scanned sheet: check the values against the page")
     return {"red_flags": red, "missing": missing, "conflicts": conflicts, "unverified": unverified,
             "high_pain": bool(a) and int(a.get("pain_score") or 0) >= 8}
 

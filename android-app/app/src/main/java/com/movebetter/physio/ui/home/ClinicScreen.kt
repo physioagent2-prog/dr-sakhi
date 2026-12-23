@@ -109,6 +109,11 @@ private class AndroidBridge(
         }
     }
 
+    /** Tells the page this app version can open the camera for "Scan paper" (older versions refuse it). */
+    @JavascriptInterface
+    fun hasCamera(): Boolean =
+        appContext.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+
     @JavascriptInterface
     fun logout() {
         onLogoutCallback()
@@ -119,6 +124,12 @@ private class AndroidBridge(
     fun syncWebUser(@Suppress("UNUSED_PARAMETER") uid: String) = Unit
 }
 
+
+/** The one thing a page asks for, microphone or camera. Null for anything else, or for both at once (never used). */
+private fun mediaResource(request: PermissionRequest): String? =
+    request.resources.singleOrNull()?.takeIf {
+        it == PermissionRequest.RESOURCE_AUDIO_CAPTURE || it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
+    }
 
 /** The Dr. Sakhi mark (same artwork as the launcher icon) on its green tile. */
 @Composable
@@ -159,14 +170,15 @@ fun ClinicScreen(
         filePathCallback = null
     }
 
-    // The page's microphone request waits here until Android's own microphone permission is answered,
-    // so the first voice recording works instead of failing silently.
-    var pendingMicRequest by remember { mutableStateOf<PermissionRequest?>(null) }
-    val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        pendingMicRequest?.let { req ->
-            if (granted) req.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else req.deny()
+    // The page's microphone (voice notes) or camera (scan paper) request waits here until Android's own permission
+    // is answered, so the first recording or scan works instead of failing silently.
+    var pendingMediaRequest by remember { mutableStateOf<PermissionRequest?>(null) }
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        pendingMediaRequest?.let { req ->
+            val resource = mediaResource(req)
+            if (granted && resource != null) req.grant(arrayOf(resource)) else req.deny()
         }
-        pendingMicRequest = null
+        pendingMediaRequest = null
     }
 
     // A new page request (Google sign-in finished, signed out): load it in the existing WebView.
@@ -225,19 +237,21 @@ fun ClinicScreen(
                     webChromeClient = object : WebChromeClient() {
                         override fun onPermissionRequest(request: PermissionRequest?) {
                             if (request == null) return
-                            if (!request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                            // Only our own server's pages may use the microphone or camera, one of them per request.
+                            val resource = mediaResource(request)
+                            val ours = Uri.parse(com.movebetter.physio.data.network.ApiConfig.SERVER_URL)
+                            if (resource == null || request.origin?.host != ours.host) {
                                 request.deny()
                                 return
                             }
-                            val hasMic = ContextCompat.checkSelfPermission(
-                                context, android.Manifest.permission.RECORD_AUDIO
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (hasMic) {
-                                request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                            val permission = if (resource == PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                                android.Manifest.permission.CAMERA else android.Manifest.permission.RECORD_AUDIO
+                            if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
+                                request.grant(arrayOf(resource))
                             } else {
-                                pendingMicRequest?.deny()
-                                pendingMicRequest = request
-                                micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                                pendingMediaRequest?.deny()
+                                pendingMediaRequest = request
+                                mediaPermissionLauncher.launch(permission)
                             }
                         }
 

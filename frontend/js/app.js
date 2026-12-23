@@ -428,7 +428,10 @@ function clearAssessmentForm() {
     document.querySelectorAll('.custom-functional-item').forEach(el => el.remove());
     document.querySelectorAll('.rom-custom-row').forEach(row => row.remove());
     document.querySelectorAll('.rom-active, .rom-passive').forEach(el => el.value = '');
-    document.querySelectorAll('.rom-pain').forEach(el => el.selectedIndex = 0);
+    document.querySelectorAll('.rom-pain').forEach(el => {
+        Array.from(el.options).filter(o => o.value === 'Not noted').forEach(o => o.remove());
+        el.selectedIndex = 0;
+    });
     const notes = document.getElementById('pt-notes');
     if (notes) notes.value = '';
     const statusEl = document.getElementById('pt-audio-status');
@@ -490,6 +493,8 @@ function fillAssessmentForm(a) {
             tr.querySelector('.rom-active').value = r.active || '';
             tr.querySelector('.rom-passive').value = r.passive || '';
             const sel = tr.querySelector('.rom-pain');
+            // A scanned sheet may not say anything about pain: keep that, instead of showing "No"
+            if (r.pain === 'Not noted') sel.add(new Option('Not noted'));
             if (r.pain) sel.value = r.pain;
         });
     }
@@ -506,7 +511,7 @@ function renderAssessmentBanner(sessionNumber) {
     } else {
         const draft = assessmentStatus(a) === 'draft';
         const when = a.updated_at ? new Date(a.updated_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
-        const how = a.entry_mode === 'voice' ? 'via audio script' : 'manually';
+        const how = { voice: 'via audio script', scan: 'from a scanned sheet' }[a.entry_mode] || 'manually';
         banner.className = 'as-existing-banner ' + (draft ? 'draft' : 'done');
         banner.innerHTML = draft
             ? `<b>Session ${sessionNumber}: draft saved ${escapeHtml(when)}</b> (${how}). It is loaded below, so continue where you left off.`
@@ -555,6 +560,7 @@ async function loadAssessmentForSession() {
     loadedAssessment = patientAssessments.find(a => a.session_number === sessionNumber) || null;
     fillAssessmentForm(loadedAssessment);
     renderAssessmentBanner(sessionNumber);
+    if (window.AssessmentScan) AssessmentScan.onSession(patientId, sessionNumber, loadedAssessment);
 }
 
 function openAssessmentSession(sessionNumber) {
@@ -1229,7 +1235,7 @@ async function uploadAudioTranscript() {
  * EXCLUSIVITY MODE LOGIC (Restructured for Explicit Toggle)
  */
 
-let currentAssessmentMode = null; // null, 'manual', or 'audio'
+let currentAssessmentMode = null; // null, 'scan' (form filled by js/assessment-scan.js), 'manual', or 'audio'
 
 function selectAssessmentMode(mode) {
     const manualBtn = document.getElementById('mode-btn-manual');
@@ -1242,6 +1248,7 @@ function selectAssessmentMode(mode) {
     audioBtn.classList.remove('active');
     dotManual.classList.remove('green');
     dotAudio.classList.remove('green');
+    document.getElementById('mode-btn-scan').classList.toggle('active', mode === 'scan');
 
     // Set Active
     if (mode === 'manual') {
@@ -1273,7 +1280,7 @@ function applyAssessmentModeUI() {
     if (!currentAssessmentMode) {
         // GLOBAL LOCK (Initial Stage 1 Complete)
         masterArea.classList.add('is-locked');
-    } else if (currentAssessmentMode === 'manual') {
+    } else if (currentAssessmentMode === 'manual' || currentAssessmentMode === 'scan') {
         // MANUAL MODE: Path Isolation
         const ptPanel = document.getElementById('pt-panel');
         if (ptPanel && ptPanel.classList.contains('open')) closePTPanel();
@@ -1441,6 +1448,64 @@ function formatClinicalMeasure(val, unit = '°') {
     return `${sVal}${unit}`;
 }
 
+// What the form shows right now, in the shape it is saved in.
+function collectAssessmentForm() {
+    // Helper to get checked values + "Other" text
+    const getValues = (name, otherCheckId, otherValId) => {
+        let vals = Array.from(document.querySelectorAll(`input[name="${name}"]:checked`))
+                        .map(cb => cb.value)
+                        .filter(v => v !== 'Other');
+        const otherCheck = document.getElementById(otherCheckId);
+        if (otherCheck && otherCheck.checked) {
+            const otherText = document.getElementById(otherValId).value.trim();
+            if (otherText) vals.push(`Other: ${otherText}`);
+        }
+        return vals;
+    };
+
+    // Onset is Radio
+    let onset = document.querySelector('input[name="as-onset"]:checked')?.value || '';
+    if (onset === 'Other') {
+        const otherText = document.getElementById('as-onset-other-val').value.trim();
+        if (otherText) onset = `Other: ${otherText}`;
+    }
+
+    // Collect ROM
+    const romData = [];
+    document.querySelectorAll('#as-rom-tbody tr').forEach(tr => {
+        let name = '';
+        if (tr.classList.contains('rom-fixed-row')) {
+            name = tr.getAttribute('data-joint');
+        } else {
+            name = tr.querySelector('.rom-joint-name').value.trim() || 'Custom';
+        }
+
+        romData.push({
+            joint: name,
+            active: tr.querySelector('.rom-active').value,
+            passive: tr.querySelector('.rom-passive').value,
+            pain: tr.querySelector('.rom-pain').value
+        });
+    });
+
+    // Custom Functional
+    const customFunctional = Array.from(document.querySelectorAll('.as-custom-functional-val'))
+                                  .map(input => input.value.trim())
+                                  .filter(v => v);
+
+    return {
+        chief_complaint: document.getElementById('as-complaint').value,
+        onset: onset,
+        pain_intensity: document.getElementById('as-pain-slider').value,
+        pain_types: getValues('as-pain-type', 'as-pain-other-check', 'as-pain-other-val'),
+        associated_symptoms: getValues('as-symptoms', 'as-symptoms-other-check', 'as-symptoms-other-val'),
+        posture_observation: getValues('as-posture', 'as-posture-other-check', 'as-posture-other-val'),
+        rom: romData,
+        special_tests: document.getElementById('as-special-tests').value,
+        functional_limitations: [...getValues('as-functional', 'as-func-other-check', 'as-func-other-val'), ...customFunctional]
+    };
+}
+
 async function saveAssessment(status = 'completed') {
     const patientId = document.getElementById('assessment-patient-id').value;
     const sessionNumber = parseInt(document.getElementById('assessment-session-select').value || 1);
@@ -1453,67 +1518,14 @@ async function saveAssessment(status = 'completed') {
         document.getElementById('as-complaint').focus();
         return;
     }
+    if (window.AssessmentScan && !AssessmentScan.readyToSave(status)) return;
 
     try {
         // 1. Fetch Fresh Patient Profile for the Unified Snapshot
         const profile = await API.getPatientProfile(patientId);
         const registrationData = profile.patient;
 
-        // Helper to get checked values + "Other" text
-        const getValues = (name, otherCheckId, otherValId) => {
-            let vals = Array.from(document.querySelectorAll(`input[name="${name}"]:checked`))
-                            .map(cb => cb.value)
-                            .filter(v => v !== 'Other');
-            const otherCheck = document.getElementById(otherCheckId);
-            if (otherCheck && otherCheck.checked) {
-                const otherText = document.getElementById(otherValId).value.trim();
-                if (otherText) vals.push(`Other: ${otherText}`);
-            }
-            return vals;
-        };
-
-        // Onset is Radio
-        let onset = document.querySelector('input[name="as-onset"]:checked')?.value || '';
-        if (onset === 'Other') {
-            const otherText = document.getElementById('as-onset-other-val').value.trim();
-            if (otherText) onset = `Other: ${otherText}`;
-        }
-
-        // Collect ROM
-        const romData = [];
-        document.querySelectorAll('#as-rom-tbody tr').forEach(tr => {
-            let name = '';
-            if (tr.classList.contains('rom-fixed-row')) {
-                name = tr.getAttribute('data-joint');
-            } else {
-                name = tr.querySelector('.rom-joint-name').value.trim() || 'Custom';
-            }
-
-            romData.push({
-                joint: name,
-                active: tr.querySelector('.rom-active').value,
-                passive: tr.querySelector('.rom-passive').value,
-                pain: tr.querySelector('.rom-pain').value
-            });
-        });
-
-        // Custom Functional
-        const customFunctional = Array.from(document.querySelectorAll('.as-custom-functional-val'))
-                                      .map(input => input.value.trim())
-                                      .filter(v => v);
-
-        // EVALUATION BLOCK
-        const evaluationData = {
-            chief_complaint: document.getElementById('as-complaint').value,
-            onset: onset,
-            pain_intensity: document.getElementById('as-pain-slider').value,
-            pain_types: getValues('as-pain-type', 'as-pain-other-check', 'as-pain-other-val'),
-            associated_symptoms: getValues('as-symptoms', 'as-symptoms-other-check', 'as-symptoms-other-val'),
-            posture_observation: getValues('as-posture', 'as-posture-other-check', 'as-posture-other-val'),
-            rom: romData,
-            special_tests: document.getElementById('as-special-tests').value,
-            functional_limitations: [...getValues('as-functional', 'as-func-other-check', 'as-func-other-val'), ...customFunctional]
-        };
+        const evaluationData = collectAssessmentForm();
 
         // Keep voice notes already saved for this session
         const existing = await API.getAssessment(patientId, sessionNumber).catch(() => null);
@@ -1526,6 +1538,8 @@ async function saveAssessment(status = 'completed') {
             entry_mode: 'manual',
             date: new Date().toISOString()
         };
+        // Filled from a scanned sheet: adds its other notes and what the doctor still has to check
+        if (window.AssessmentScan) AssessmentScan.beforeSave(data);
 
         await API.createAssessment(data);
         showToast(status === 'draft'
@@ -2552,7 +2566,7 @@ async function renderPatientAssessments(patientId) {
     if (patientId !== currentViewPatientId) return;
     vpAssessments = rows;
     if (!rows.length) {
-        box.innerHTML = '<div style="font-size:12px;color:var(--color-text-secondary);padding:10px;text-align:center;">No assessment yet. Tap "Add assessment" to fill one manually or via audio.</div>';
+        box.innerHTML = '<div style="font-size:12px;color:var(--color-text-secondary);padding:10px;text-align:center;">No assessment yet. Tap "Add assessment" to scan a sheet, fill the form or use voice.</div>';
         return;
     }
     box.innerHTML = rows.slice().reverse().map(a => vpAssessmentCard(a)).join('');
@@ -2561,7 +2575,7 @@ async function renderPatientAssessments(patientId) {
 function vpAssessmentCard(a, open = false) {
     const draft = assessmentStatus(a) === 'draft';
     const when = a.updated_at ? new Date(a.updated_at).toLocaleDateString() : '';
-    const how = a.entry_mode === 'voice' ? '🎙️ Audio' : '✏️ Manual';
+    const how = { voice: '🎙️ Audio', scan: '📄 Scanned' }[a.entry_mode] || '✏️ Manual';
     const complaint = a.chief_complaint || a.complaint || (draft ? 'Not finished yet' : '--');
     const pain = a.pain_intensity ?? a.pain_score;
     const field = (label, value) => `<div class="vp-as-row"><div class="vp-field-lbl">${label}</div><div class="vp-field-val">${value ? escapeHtml(value) : '--'}</div></div>`;
@@ -2590,10 +2604,11 @@ function vpAssessmentCard(a, open = false) {
                 <div class="vp-as-row"><div class="vp-field-lbl">Range of motion</div><div class="vp-field-val">${romHtml}</div></div>
                 ${field('Special tests', a.special_tests)}
                 ${field('Functional limitations', asList(a.functional_limitations).join(', '))}
-                ${a.transcript ? `<div class="vp-as-row"><div class="vp-field-lbl">Voice notes</div><div class="vp-field-val vp-as-notes">${escapeHtml(a.transcript)}</div></div>` : ''}
+                ${a.transcript ? `<div class="vp-as-row"><div class="vp-field-lbl">${a.entry_mode === 'scan' ? 'Other notes' : 'Voice notes'}</div><div class="vp-field-val vp-as-notes">${escapeHtml(a.transcript)}</div></div>` : ''}
                 <div class="vp-as-actions">
                     <button class="a-btn" onclick="editVpAssessment(${a.session_number})">✏️ Edit here</button>
-                    <button class="a-btn" onclick="addAssessmentFor('${a.patient_id}', ${a.session_number})">Open full form / voice</button>
+                    <button class="a-btn" onclick="addAssessmentFor('${a.patient_id}', ${a.session_number})">Open full form</button>
+                    ${a.entry_mode === 'scan' ? `<button class="a-btn" onclick="AssessmentScan.viewSaved('${a.patient_id}', ${a.session_number})">📄 Scanned pages</button>` : ''}
                     ${draft ? '' : `<button class="a-btn txp-gen-btn" onclick="openTreatmentPlanFromAssessment('${a.patient_id}', ${a.session_number})">✨ Generate Treatment Plan</button>`}
                 </div>
             </div>
@@ -2622,7 +2637,7 @@ function editVpAssessment(sessionNumber) {
             <td><input class="reg-input vp-ed-joint" value="${v(r.joint)}" placeholder="Joint"></td>
             <td><input class="reg-input vp-ed-active" value="${v(r.active)}" placeholder="°"></td>
             <td><input class="reg-input vp-ed-passive" value="${v(r.passive)}" placeholder="°"></td>
-            <td><select class="reg-input vp-ed-pain">${['No', 'Mild', 'Mod', 'Severe'].map(o => `<option ${o === (r.pain || 'No') ? 'selected' : ''}>${o}</option>`).join('')}</select></td>
+            <td><select class="reg-input vp-ed-pain">${['No', 'Mild', 'Mod', 'Severe'].concat(r.pain === 'Not noted' ? ['Not noted'] : []).map(o => `<option ${o === (r.pain || 'No') ? 'selected' : ''}>${o}</option>`).join('')}</select></td>
             <td><button type="button" class="rom-delete-btn" onclick="this.closest('tr').remove()">×</button></td></tr>`;
     const input = (id, label, value, ph = '') =>
         `<label class="vp-ed-lbl">${label}<input id="${id}" class="reg-input" value="${v(value)}" placeholder="${ph}"></label>`;
@@ -2696,8 +2711,9 @@ async function saveVpAssessment(sessionNumber) {
         special_tests: val('vp-ed-tests'),
         functional_limitations: split('vp-ed-functional'),
         transcript: document.getElementById('vp-ed-notes').value.trim(),
+        needs_check: pain === '' ? a.needs_check : undefined,
         status,
-        entry_mode: a.entry_mode === 'voice' ? 'voice' : 'manual',
+        entry_mode: a.entry_mode || 'manual',
     });
     const btn = document.getElementById('vp-ed-save');
     if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
