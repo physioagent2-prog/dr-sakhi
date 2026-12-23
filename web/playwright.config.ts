@@ -31,6 +31,15 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     },
     {
+      // The billing tests change clinic settings and sign in often, so they have a backend of their own.
+      // Emails are on, but the in-memory SES has never verified this sender: sending must fail visibly, never pretend.
+      command: `${python} -m uvicorn app.main:app --port 8001`,
+      cwd: "../backend",
+      url: "http://127.0.0.1:8001/api/health",
+      env: { APP_ENV: "local", USE_IN_MEMORY_DB: "true", SEED_DEMO_DATA: "true", SERVE_WEB: "false", SES_FROM_EMAIL: "billing@sender.example" },
+      reuseExistingServer: !process.env.CI,
+    },
+    {
       command: "npm run dev -- --host 127.0.0.1",
       url: "http://127.0.0.1:5173",
       reuseExistingServer: !process.env.CI,

@@ -453,6 +453,7 @@
             <button class="nav-btn" onclick="show('register',this)">Registration</button>
             <button class="nav-btn" onclick="show('assessment',this)">Assessment</button>
             <button class="nav-btn" onclick="show('treatment-plan',this)">Treatment Plan</button>
+            <button class="nav-btn" onclick="show('billing',this)">Billing</button>
             <button id="admin-nav-tab" class="nav-btn" onclick="show('admin',this)">🛡
                 Admin</button>
         </div>
@@ -597,6 +598,9 @@
                                     <input type="tel" id="reg-phone" placeholder="+91 XXXXXXXXXX" required>
                                 </div>
                             </div>
+                            
+                            <label for="reg-email">Email</label>
+                            <input type="email" id="reg-email" autocomplete="off" autocapitalize="none" maxlength="200" pattern="[^@\s]+@[^@\s]+\.[^@\s]+" title="An address like name@example.com" placeholder="For invoices and receipts (optional)">
                             
                             <label>Address</label>
                             <input type="text" id="reg-address" placeholder="Full address">
@@ -1023,6 +1027,9 @@
             <!-- AI TREATMENT PLANNING (js/treatment-ai.js builds this tab) -->
             <div id="treatment-plan" class="section"></div>
 
+            <!-- BILLING (js/billing.js) -->
+            <div id="billing" class="section"></div>
+
 
             <!-- ADMIN -->
             <div id="admin" class="section">
@@ -1165,6 +1172,11 @@
                             <input type="tel" id="vp-edit-phone" class="reg-input" style="display:none; width:100%">
                         </div>
                         <div class="vp-field">
+                            <div class="vp-field-lbl">Email</div>
+                            <div class="vp-field-val" id="vp-email" style="overflow-wrap:anywhere">--</div>
+                            <input type="email" id="vp-edit-email" class="reg-input" autocapitalize="none" style="display:none; width:100%">
+                        </div>
+                        <div class="vp-field">
                             <div class="vp-field-lbl">Occupation</div>
                             <div class="vp-field-val" id="vp-occ">--</div>
                             <input type="text" id="vp-edit-occ" class="reg-input" style="display:none; width:100%">
@@ -1180,6 +1192,14 @@
                 <div id="vp-edit-actions" style="display:none; padding:0 20px 20px 20px; gap:8px; justify-content: flex-end;">
                     <button class="skip-btn" onclick="togglePatientEdit(false)" style="margin:0">Cancel</button>
                     <button class="done-btn" onclick="savePatientProfile()" style="margin:0">Save Changes</button>
+                </div>
+
+                <div class="vp-section">
+                    <div class="vp-section-title">Billing</div>
+                    <div class="bil-links">
+                        <button type="button" class="ds-btn ds-btn-soft" onclick="const id = currentViewPatientId; closeViewPanel(); Billing.forPatient(id, 'invoice')">Create invoice</button>
+                        <button type="button" class="ds-btn" onclick="const id = currentViewPatientId; closeViewPanel(); Billing.forPatient(id, 'patient')">Invoices and balance</button>
+                    </div>
                 </div>
 
                 <div class="vp-section">
@@ -1344,17 +1364,18 @@
     <script src="js/errorMessages.js?v=2"></script>
     <script src="js/auth.js?v=10"></script>
     <script src="js/api.js?v=1005"></script>
-    <script src="js/app.js?v=1004"></script>
-    <script src="js/ui-kit.js?v=2"></script>
+    <script src="js/app.js?v=1005"></script>
+    <script src="js/ui-kit.js?v=3"></script>
     <script src="js/ui-enhance.js?v=1"></script>
     <script src="js/scheduler-fix.js?v=999"></script>
-    <script src="js/android.js?v=1007"></script>
+    <script src="js/android.js?v=1008"></script>
     <script src="js/clinic-profile.js?v=4"></script>
     <script src="js/account.js?v=1"></script>
-    <script src="js/treatment-ai.js?v=3"></script>
+    <script src="js/treatment-ai.js?v=4"></script>
     <script src="js/scan-parse.js?v=1"></script>
     <script src="js/assessment-scan.js?v=2"></script>
-    <script src="js/tour.js?v=4"></script>
+    <script src="js/billing.js?v=1"></script>
+    <script src="js/tour.js?v=5"></script>
 
     <!-- TRASH BIN FAB -->
     <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 7 days">
@@ -1404,6 +1425,7 @@
     <!-- Design system: loaded last so it layers over the older styles -->
     <link rel="stylesheet" href="css/premium.css?v=4">
     <link rel="stylesheet" href="css/scan.css?v=2">
+    <link rel="stylesheet" href="css/billing.css?v=1">
     <link rel="stylesheet" href="css/webview-fix.css?v=1">
     <script>
       /* Real window height for layouts (see css/webview-fix.css). */

@@ -12,12 +12,13 @@
     if(meta && meta.content.indexOf('viewport-fit')<0) meta.content+=', viewport-fit=cover';
     window.__androidUI='v3 loaded';
   })();
-  // Bottom bar (phone) / sidebar (desktop). Order and destinations unchanged: Home, Register, Assess, Plan, More.
+  // Bottom bar (phone) / sidebar (desktop). Home, Register, Assess, Plan, Billing, More.
   var PRIMARY = [
     { id: 'dashboard',      label: 'Home',     ic: 'house' },
     { id: 'register',       label: 'Register', ic: 'user-plus' },
     { id: 'assessment',     label: 'Assess',   ic: 'clipboard-list' },
-    { id: 'treatment-plan', label: 'Plan',     ic: 'notebook-pen' }
+    { id: 'treatment-plan', label: 'Plan',     ic: 'notebook-pen' },
+    { id: 'billing',        label: 'Billing',  ic: 'receipt-indian-rupee' }
   ];
   var MORE = [
     { id: 'admin',          label: 'Admin',          ic: 'shield-check', sub: 'Staff and access' }
@@ -26,7 +27,7 @@
   var LOGO = '<svg class="ds-logo-mark ds-sakhi-mark" viewBox="22 22 64 64" aria-hidden="true"><g transform="translate(-1.5 2)" fill="none" stroke-linecap="round"><path d="M31.5,58 A23,23 0 0 0 70.5,73" stroke="#AEE4DB" stroke-width="5"/><circle cx="66.5" cy="31.5" r="5.5" fill="#fff" stroke="none"/><path d="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5" stroke="#fff" stroke-width="7"/></g></svg>';
   var TITLES = { dashboard: 'Dashboard', register: 'Patient Registration', assessment: 'Assessment',
     'session-design': 'Session Design', 'treatment-plan': 'Treatment Plan', exercise: 'Exercises',
-    appointments: 'Appointments', progress: 'Progress', admin: 'Administration' };
+    appointments: 'Appointments', progress: 'Progress', billing: 'Billing', admin: 'Administration' };
 
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }

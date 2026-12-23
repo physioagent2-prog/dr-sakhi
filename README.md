@@ -137,6 +137,9 @@ jsDelivr with pinned versions and integrity hashes; the first scan downloads abo
 The original pages are saved in the same DynamoDB table (at most 300 KB a page, 10 pages a scan). The camera needs
 https or `localhost`.
 
+**Billing and invoice emails** (Billing tab): invoices, payments and PDFs need no settings. Emails go through Amazon SES,
+a small charge per email, off until `SES_FROM_EMAIL` is set: [docs/BILLING.md](docs/BILLING.md).
+
 ## Project layout
 
 ```

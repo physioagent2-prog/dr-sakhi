@@ -3,3 +3,6 @@ budget_email = "you@example.com"
 # monthly_budget_usd     = 1
 # point_in_time_recovery = true   # paid, about USD 0.20 per GB per month
 # groq_api_key = "gsk_..."   # free key from https://console.groq.com/keys, turns on voice assessments
+# ses_from_email      = "billing@example.com"   # turns on invoice emails, see docs/BILLING.md
+# ses_domain          = "example.com"           # verify the whole domain (recommended if you own one)
+# ses_create_identity = false                   # if the test environment already created this sender

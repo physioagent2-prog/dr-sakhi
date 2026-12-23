@@ -289,6 +289,12 @@ resource "aws_lambda_function" "api" {
       TENANT_ROLE_ARN   = var.tenant_isolation ? local.clinic_data_role_arn : ""
       SESSION_IDLE_DAYS = tostring(var.session_idle_days)
       SESSION_MAX_DAYS  = tostring(var.session_max_days)
+      # Invoice emails (ses.tf). SES_REGION is this region.
+      SES_FROM_EMAIL         = var.ses_from_email
+      SES_CONFIGURATION_SET  = var.ses_from_email == "" ? "" : "${local.name}-invoices"
+      SES_CLINIC_SENDERS     = jsonencode(var.ses_clinic_senders)
+      EMAIL_DAILY_PER_CLINIC = tostring(var.email_daily_per_clinic)
+      EMAIL_DAILY_LIMIT      = tostring(var.email_daily_limit)
     }
   }
 

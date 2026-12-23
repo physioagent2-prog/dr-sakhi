@@ -24,9 +24,12 @@ browser / Android WebView ──https──> Lambda function URL ──> Lambda 
 | CloudWatch Logs | 5 GB a month | 14-day retention |
 | AWS Budgets | first 2 budgets free | 1 |
 | Encryption at rest | AWS-owned key, free | on |
+| SNS (email delivery reports) | generous monthly allowance | only with invoice emails |
 
 **Paid options, off by default:** point-in-time recovery for prod (`point_in_time_recovery = true`,
-about USD 0.20 per GB per month, so cents for a clinic) and the Bedrock AI assistant (per request).
+about USD 0.20 per GB per month, so cents for a clinic) the Bedrock AI assistant (per request),
+and invoice emails with Amazon SES (`ses_from_email`, about USD 0.10 to 0.16 per 1,000 emails; setup in
+[docs/BILLING.md](../docs/BILLING.md)).
 
 Notes: the free tier is shared across the whole AWS account in a region, so other tables in
 `ap-southeast-2` count against the same 25 units. If traffic ever exceeds the capacity, DynamoDB
@@ -35,7 +38,7 @@ slows requests down instead of charging more, which caps the cost.
 ## Deploy (from your computer)
 
 You need Terraform 1.6+, Python 3.11+, Node 20+, and AWS credentials for an IAM user that can
-manage DynamoDB, Lambda, IAM roles, CloudWatch Logs and Budgets (`aws configure`).
+manage DynamoDB, Lambda, IAM roles, CloudWatch Logs and Budgets, plus SES and SNS for invoice emails (`aws configure`).
 
 ```powershell
 # 1. Build the web app and the Lambda zip (repo root)

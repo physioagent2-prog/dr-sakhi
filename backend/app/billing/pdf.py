@@ -1,0 +1,422 @@
+"""Invoice, receipt and credit note PDFs (fpdf2, free). Fonts are embedded, so the rupee sign and Hindi or Gujarati
+names print correctly on any device. Input is what service.document() returns."""
+
+import io
+import re
+from datetime import date
+from pathlib import Path
+from typing import List, Optional, Sequence, Tuple
+
+from fpdf import FPDF
+from PIL import Image
+
+from . import gst
+from .calc import amount_in_words, percent, rupees
+from .service import PAYMENT_METHODS, REVERSAL_REASONS
+
+FONTS = Path(__file__).parent / "fonts"
+BRAND, INK, GREY, LINE, TINT = (11, 122, 112), (14, 42, 51), (92, 113, 122), (217, 228, 229), (239, 250, 248)
+OK, WARN, BAD = (19, 128, 61), (166, 90, 0), (190, 50, 40)
+STATUS = {"paid": ("PAID", OK), "partially_paid": ("PARTIALLY PAID", WARN), "unpaid": ("UNPAID", BAD),
+          "cancelled": ("CANCELLED", BAD)}
+MARGIN, WIDTH = 14.0, 182.0
+SCRIPTS = (("NotoSansDevanagari", re.compile("[\u0900-\u097f]")), ("NotoSansGujarati", re.compile("[\u0a80-\u0aff]")))
+
+
+def day(value: Optional[str]) -> str:
+    return date.fromisoformat(value[:10]).strftime("%d %b %Y") if value else "-"
+
+
+def money(paise: int) -> str:
+    return rupees(paise, "")
+
+
+class _Page(FPDF):
+    def __init__(self, title: str, footer: str, stamp: str, text: str):
+        super().__init__(format="A4", unit="mm")
+        self._footer, self._stamp = footer, stamp
+        self.set_title(title)
+        self.set_creator("Dr. Sakhi")
+        self.set_margins(MARGIN, 14, MARGIN)
+        self.set_auto_page_break(True, 17)
+        self.add_font("Inter", "", FONTS / "Inter-Regular.ttf")
+        self.add_font("Inter", "B", FONTS / "Inter-Bold.ttf")
+        extra = [name for name, chars in SCRIPTS if chars.search(text)]
+        for name in extra:
+            self.add_font(name, "", FONTS / f"{name}-Regular.ttf")
+            self.add_font(name, "B", FONTS / f"{name}-Bold.ttf")
+        if extra:
+            self.set_fallback_fonts(extra)
+            self.set_text_shaping(True)  # joins Hindi and Gujarati letters properly
+        self.alias_nb_pages()
+        self.add_page()
+
+    def header(self):
+        if self._stamp:
+            self.style(58, True, (238, 226, 224))
+            with self.rotation(38, 105, 150):
+                self.set_xy(0, 138)
+                self.cell(210, 24, self._stamp, align="C")
+            self.set_xy(MARGIN, 14)
+
+    def footer(self):
+        self.set_y(-15)
+        self.set_draw_color(*LINE)
+        self.line(MARGIN, self.get_y(), MARGIN + WIDTH, self.get_y())
+        self.style(7, False, GREY)
+        self.set_y(-13)
+        self.cell(WIDTH - 25, 5, self._footer)
+        self.cell(25, 5, f"Page {self.page_no()} of {{nb}}", align="R")
+
+    # -- helpers
+    def style(self, size: float, bold: bool = False, color: Sequence[int] = INK) -> None:
+        self.set_font("Inter", "B" if bold else "", size)
+        self.set_text_color(*color)
+
+    def lines(self, width: float, text: str, height: float) -> List[str]:
+        return self.multi_cell(width, height, text, dry_run=True, output="LINES", align="L") if text else []
+
+    def room(self, height: float) -> bool:
+        """Starts a new page when `height` doesn't fit. True if it did."""
+        if self.get_y() + height > self.h - 17:
+            self.add_page()
+            return True
+        return False
+
+    def block(self, x: float, width: float, rows: Sequence[Tuple[str, float, bool, Sequence[int]]]) -> float:
+        """Stacked text lines (text, size, bold, colour); returns the y below them."""
+        y = self.get_y()
+        for text, size, bold, color in rows:
+            if not text:
+                continue
+            self.style(size, bold, color)
+            self.set_xy(x, y)
+            self.multi_cell(width, size * 0.5, text, align="L", new_x="LEFT", new_y="NEXT")
+            y = self.get_y() + 0.5
+        return y
+
+    def label(self, text: str) -> None:
+        self.room(16)
+        self.style(7.5, True, BRAND)
+        self.cell(WIDTH, 5, text.upper(), new_x="LMARGIN", new_y="NEXT")
+
+    def paragraph(self, text: str, size: float = 8, color: Sequence[int] = INK) -> None:
+        self.style(size, False, color)
+        self.multi_cell(WIDTH, size * 0.52, text, align="L", new_x="LMARGIN", new_y="NEXT")
+
+    def table(self, head: Sequence[str], widths: Sequence[float], rows: Sequence[Sequence[str]], left: Sequence[int],
+              size: float = 7.8) -> None:
+        """Rows never split across pages, and the heading repeats. A second line after \\n is printed small and grey."""
+        def heading() -> None:
+            self.set_fill_color(*BRAND)
+            self.style(7.2, True, (255, 255, 255))
+            for i, (text, w) in enumerate(zip(head, widths, strict=True)):
+                self.cell(w, 7, text, align="L" if i in left else "R", fill=True)
+            self.ln(7)
+
+        step = 3.9
+        self.room(24)
+        heading()
+        for n, row in enumerate(rows):
+            cells = []
+            for i, text in enumerate(row):
+                main, _, small = text.partition("\n")
+                self.style(size)
+                big = self.lines(widths[i] - 1.5, main, step)
+                self.style(size - 1.3)
+                cells.append((big, self.lines(widths[i] - 1.5, small, step)))
+            height = max(len(a) + len(b) for a, b in cells) * step + 2.6
+            if self.room(height):
+                heading()
+            top = self.get_y()
+            if n % 2:
+                self.set_fill_color(248, 251, 251)
+                self.rect(MARGIN, top, sum(widths), height, "F")
+            x = MARGIN
+            for i, (big, small) in enumerate(cells):
+                y = top + 1.3
+                for text, minor in [(t, False) for t in big] + [(t, True) for t in small]:
+                    self.style(size - 1.3 if minor else size, False, GREY if minor else INK)
+                    self.set_xy(x, y)
+                    self.cell(widths[i], step, text, align="L" if i in left else "R")
+                    y += step
+                x += widths[i]
+            self.set_draw_color(*LINE)
+            self.line(MARGIN, top + height, MARGIN + sum(widths), top + height)
+            self.set_xy(MARGIN, top + height)
+
+    def pill(self, text: str, color: Sequence[int], right: float, y: float) -> None:
+        self.style(8, True, (255, 255, 255))
+        w = self.get_string_width(text) + 7
+        self.set_fill_color(*color)
+        self.rect(right - w, y, w, 6, "F", round_corners=True, corner_radius=3)
+        self.set_xy(right - w, y)
+        self.cell(w, 6, text, align="C")
+
+
+def _all_text(value) -> str:
+    if isinstance(value, dict):
+        return " ".join(_all_text(v) for v in value.values())
+    if isinstance(value, list):
+        return " ".join(_all_text(v) for v in value)
+    return value if isinstance(value, str) else ""
+
+
+def _state(code: str) -> str:
+    return f"{gst.STATES[code]} ({code})" if code in gst.STATES else ""
+
+
+def _masthead(pdf: _Page, seller: dict, logo: Optional[bytes], title: str, number: str,
+              status: Optional[tuple] = None) -> None:
+    x, top = MARGIN, pdf.get_y()
+    if logo:
+        with Image.open(io.BytesIO(logo)) as picture:
+            scale = min(26 / picture.width, 20 / picture.height)
+            w, h = picture.width * scale, picture.height * scale
+        pdf.image(io.BytesIO(logo), x=x, y=top, w=w, h=h)
+        x += w + 4
+    place = ", ".join(v for v in (seller["address"], seller["city"], seller["state"]) if v)
+    bottom = pdf.block(x, MARGIN + 116 - x, [
+        (seller["name"], 14, True, BRAND),
+        (seller["legal_name"] if seller["legal_name"] != seller["name"] else "", 8, False, GREY),
+        (f"{place} {seller['pincode']}".strip(), 8, False, GREY),
+        (" | ".join(v for v in (seller["phone"], seller["email"], seller["website"]) if v), 8, False, GREY),
+        (f"GSTIN: {seller['gstin']}" if seller["gstin"] else "", 8, True, INK),
+        (f"Reg. no.: {seller['registration_number']}" if seller["registration_number"] else "", 8, False, GREY)])
+    pdf.set_xy(MARGIN + 118, top)
+    pdf.style(13, True, INK)
+    pdf.multi_cell(64, 6, title.upper(), align="R", new_x="LEFT", new_y="NEXT")
+    pdf.style(10, True, BRAND)
+    pdf.cell(64, 6, number, align="R", new_x="LEFT", new_y="NEXT")
+    if status:
+        pdf.pill(*status, MARGIN + WIDTH, pdf.get_y() + 1)
+        pdf.ln(6)
+    y = max(bottom, pdf.get_y(), top + (20 if logo else 0)) + 3
+    pdf.set_draw_color(*BRAND)
+    pdf.set_line_width(0.6)
+    pdf.line(MARGIN, y, MARGIN + WIDTH, y)
+    pdf.set_line_width(0.2)
+    pdf.set_xy(MARGIN, y + 4)
+
+
+def _facts(pdf: _Page, left_title: str, left: Sequence[str], right: Sequence[Tuple[str, str]]) -> None:
+    top = pdf.get_y()
+    first, *rest = [v for v in left if v]
+    bottom = pdf.block(MARGIN, 96, [(left_title.upper(), 7.5, True, BRAND), (first, 10.5, True, INK),
+                                    *[(v, 8, False, GREY) for v in rest]])
+    y = top
+    for name, value in right:
+        if value:
+            pdf.set_xy(MARGIN + 104, y)
+            pdf.style(8, False, GREY)
+            pdf.cell(32, 4.8, name)
+            pdf.style(8, True)
+            pdf.multi_cell(46, 4.8, value, align="R", new_x="LMARGIN", new_y="NEXT")
+            y = pdf.get_y()
+    pdf.set_xy(MARGIN, max(bottom, y) + 4)
+
+
+def _sum_rows(pdf: _Page, rows: Sequence[Tuple[str, str, str]], beside: Sequence[Tuple[str, str]]) -> None:
+    """Right-hand totals (label, value, "" | "strong" | "final"), with short texts (heading, text) in the space on the left."""
+    left, height = [], 0.0
+    for heading, text in beside:
+        if text:
+            pdf.style(8)
+            height += len(pdf.lines(86, text, 4)) * 4 + 7
+            left += [(heading.upper(), 7.5, True, BRAND), (text, 8, False, INK), (" ", 3, False, INK)]
+    pdf.room(max(height, sum(9 if kind == "final" else 5.4 for *_, kind in rows)) + 2)
+    top = pdf.get_y()
+    bottom = pdf.block(MARGIN, 88, left)
+    pdf.set_xy(MARGIN, top)
+    for name, value, kind in rows:
+        final = kind == "final"
+        h = 8 if final else 5.4
+        pdf.set_x(MARGIN + 96)
+        if final:
+            pdf.set_fill_color(*TINT)
+        pdf.style(10 if final else 8.3, bool(kind), BRAND if final else INK if kind else GREY)
+        pdf.cell(50, h, " " + name, fill=final)
+        pdf.style(10 if final else 8.3, bool(kind), BRAND if final else INK)
+        pdf.cell(36, h, value + " ", align="R", fill=final, new_x="LMARGIN", new_y="NEXT")
+    pdf.set_xy(MARGIN, max(bottom, pdf.get_y()))
+
+
+def _finish(pdf: _Page, seller: dict, signatory: str) -> bytes:
+    pdf.room(23)
+    pdf.ln(3)
+    y = pdf.get_y()
+    pdf.block(MARGIN + 112, 70, [(f"For {seller['legal_name'] or seller['name']}", 8, True, INK)])
+    pdf.set_draw_color(*GREY)
+    pdf.line(MARGIN + 112, y + 15, MARGIN + WIDTH, y + 15)
+    pdf.set_xy(MARGIN, y + 16)
+    pdf.block(MARGIN + 112, 70, [(f"{signatory}, authorised signatory" if signatory else "Authorised signatory", 7.5, False, GREY)])
+    return bytes(pdf.output())
+
+
+def _tax_columns(d: dict) -> bool:
+    return d["seller"]["gst_mode"] == "registered"
+
+
+def _tax_sums(d: dict) -> List[Tuple[str, str, str]]:
+    t, out = d["totals"], []
+    for name, key in (("CGST", "cgst_paise"), (d["state_tax_name"], "sgst_paise"), ("IGST", "igst_paise")):
+        if t[key]:
+            out.append((name, money(t[key]), ""))
+    return out
+
+
+def _lines_table(pdf: _Page, d: dict) -> None:
+    rows, taxed = [], _tax_columns(d)
+    for n, ln in enumerate(d["lines"], 1):
+        off = ln["discount_paise"] + ln["invoice_discount_paise"]
+        base = [str(n), day(ln["date"]) if ln["date"] else "-", ln["description"] + (f"\n{ln['category']}" if ln["category"] else "")]
+        if taxed:
+            tax = ln["cgst_paise"] + ln["sgst_paise"] + ln["igst_paise"]
+            label = {"exempt": "Exempt", "nil_rated": "Nil rated"}.get(ln["tax_treatment"]) or f"{money(tax)}\n{percent(ln['tax_rate_bp'])}"
+            rows.append([*base, ln["sac"], str(ln["quantity"]), money(ln["rate_paise"]), money(off), money(ln["taxable_paise"]), label,
+                         money(ln["total_paise"])])
+        else:
+            rows.append([*base, str(ln["quantity"]), money(ln["rate_paise"]), money(off), money(ln["total_paise"])])
+    if taxed:
+        pdf.table(["#", "Date", "Description", "SAC/HSN", "Qty", "Rate", "Discount", "Value", "GST", "Amount"],
+                  [6, 20, 42, 14, 8, 19, 16, 19, 17, 21], rows, (0, 1, 2, 3), 7.4)
+    else:
+        pdf.table(["#", "Date", "Description", "Qty", "Rate", "Discount", "Amount"], [7, 23, 68, 12, 24, 22, 26], rows, (0, 1, 2))
+
+
+def _tax_table(pdf: _Page, d: dict) -> None:
+    rows = d["totals"]["tax_rows"]
+    if not rows:
+        return
+    pdf.ln(3)
+    pdf.label("GST summary")
+    inter = d["totals"]["igst_paise"] > 0
+    out = []
+    for r in rows:
+        half = percent(r["tax_rate_bp"] / 2)
+        tax = [percent(r["tax_rate_bp"]), money(r["igst_paise"])] if inter else [half, money(r["cgst_paise"]), half, money(r["sgst_paise"])]
+        out.append([r["sac"], money(r["taxable_paise"]), *tax, money(r["cgst_paise"] + r["sgst_paise"] + r["igst_paise"])])
+    if inter:
+        pdf.table(["SAC/HSN", "Taxable value", "IGST rate", "IGST", "Total tax"], [36, 40, 30, 38, 38], out, (0,))
+    else:
+        s = d["state_tax_name"]
+        pdf.table(["SAC/HSN", "Taxable value", "CGST rate", "CGST", f"{s} rate", s, "Total tax"], [28, 32, 22, 26, 22, 26, 26], out, (0,))
+
+
+def invoice_pdf(d: dict, logo: Optional[bytes] = None) -> bytes:
+    head, seller, t, terms = d["head"], d["seller"], d["totals"], d["payment_terms"]
+    draft, cancelled = head["status"] == "draft", head["status"] == "cancelled"
+    title, number = d["title"], "Draft - not yet issued" if draft else head["number"]
+    pdf = _Page(f"{title} {head['number']}".strip(), f"{seller['name']} | {title} {head['number']}",
+                "DRAFT" if draft else "CANCELLED" if cancelled else "", _all_text(d))
+    _masthead(pdf, seller, logo, title, number, None if draft else STATUS[head["payment_status"]])
+    regular = seller["gst_mode"] == "registered"
+    _facts(pdf, "Bill to", [d["billing_name"], f"Patient: {d['patient']['name']}" if d["patient"]["name"] != d["billing_name"] else "",
+                            d["billing_address"], d["patient"]["phone"], d["patient"]["email"],
+                            f"GSTIN: {d['buyer_gstin']}" if d["buyer_gstin"] else ""],
+           [("Invoice date", day(head["invoice_date"]) if head["invoice_date"] else "On issue"),
+            ("Due date", day(head["due_date"]) if head["due_date"] else ""), ("Patient ID", d["patient"]["id"][:8].upper()),
+            ("Place of supply", _state(d["place_of_supply"]) if regular else ""), ("Reverse charge", "No" if regular else ""),
+            ("Replaces", f"{head['replaces_number']} (cancelled)" if head["replaces_number"] else ""),
+            ("Credit note", d["credit_note"]["number"] if d["credit_note"] else "")])
+    _lines_table(pdf, d)
+    pdf.ln(3)
+    rows = [("Subtotal", money(t["gross_paise"]), "")]
+    if t["discount_paise"]:
+        why = d["discount"].get("reason") if d.get("discount") else ""
+        rows.append((f"Discount{f' ({why[:24]})' if why else ''}", "-" + money(t["discount_paise"]), ""))
+    if regular:
+        rows += [("Value after discount", money(t["taxable_paise"]), ""), *_tax_sums(d)]
+    if t["round_off_paise"]:
+        rows.append(("Round off", money(t["round_off_paise"]), ""))
+    rows.append(("Invoice total", rupees(t["total_paise"]), "final"))
+    if not cancelled:
+        rows += [("Amount paid", money(head["paid_paise"]), ""), ("Balance on this invoice", rupees(head["balance_paise"]), "strong")]
+        if d["other_dues_paise"]:
+            rows += [("Earlier unpaid invoices", money(d["other_dues_paise"]), ""), ("Total payable", rupees(d["payable_paise"]), "final")]
+    how = "\n".join(v for v in (f"UPI: {terms['upi_id']}" if terms["upi_id"] else "", terms["bank_details"],
+                                terms["payment_instructions"]) if v)
+    _sum_rows(pdf, rows, [("Invoice total in words", amount_in_words(t["total_paise"])),
+                          ("How to pay", how if head["balance_paise"] > 0 else "")])
+    _tax_table(pdf, d)
+
+    paid = [p for p in d["payments"] if p["status"] == "received"]
+    if paid:
+        pdf.ln(3)
+        pdf.label("Payments received")
+        pdf.table(["Date", "Receipt", "Method", "Reference", "Amount"], [28, 38, 34, 50, 32],
+                  [[day(p["paid_on"]), p["receipt_number"], PAYMENT_METHODS[p["method"]], p["reference"] or "-", money(p["amount_paise"])]
+                   for p in paid], (0, 1, 2, 3))
+    if d["notes"]:
+        pdf.ln(3)
+        pdf.label("Notes")
+        pdf.paragraph(d["notes"])
+    if cancelled:
+        pdf.ln(3)
+        pdf.label("Cancelled")
+        pdf.paragraph(f"Cancelled on {day(d['credit_note']['date'])} by credit note {d['credit_note']['number']}. "
+                      f"Reason: {head['cancel_reason']}")
+    small = [terms["terms"]]
+    if seller["gst_mode"] == "composition":
+        small.insert(0, "Composition taxable person, not eligible to collect tax on supplies.")
+    if any(small):
+        pdf.ln(3)
+        pdf.label("Terms and conditions")
+        pdf.paragraph("\n".join(v for v in small if v), 7.5, GREY)
+    return _finish(pdf, seller, terms["signatory_name"])
+
+
+def receipt_pdf(d: dict, payment: dict, logo: Optional[bytes] = None) -> bytes:
+    head, seller, reversed_ = d["head"], d["seller"], payment["status"] == "reversed"
+    pdf = _Page(f"Payment receipt {payment['receipt_number']}", f"{seller['name']} | Receipt {payment['receipt_number']}",
+                "REVERSED" if reversed_ else "", _all_text(d))
+    _masthead(pdf, seller, logo, "Payment receipt", payment["receipt_number"])
+    _facts(pdf, "Received from", [d["billing_name"], d["billing_address"], d["patient"]["phone"]],
+           [("Receipt date", day(payment["receipt_date"])), ("Payment date", day(payment["paid_on"])),
+            ("Against invoice", head["number"]), ("Invoice date", day(head["invoice_date"]))])
+    top = pdf.get_y()
+    pdf.set_fill_color(*TINT)
+    pdf.rect(MARGIN, top, WIDTH, 27, "F", round_corners=True, corner_radius=3)
+    pdf.set_y(top + 4)
+    pdf.block(MARGIN + 6, WIDTH - 12, [("Amount received", 8, False, GREY), (rupees(payment["amount_paise"]), 19, True, BRAND),
+                                           (amount_in_words(payment["amount_paise"]), 8.5, False, INK)])
+    pdf.set_xy(MARGIN, top + 32)
+    rows = [["Payment method", PAYMENT_METHODS[payment["method"]]], ["Transaction reference", payment["reference"] or "-"],
+            ["Invoice total", rupees(head["total_paise"])], ["Balance after this payment", rupees(payment["balance_after_paise"])]]
+    if payment["note"]:
+        rows.append(["Note", payment["note"]])
+    if reversed_:
+        why = REVERSAL_REASONS[payment["reversal_reason"]]
+        rows.append(["Reversed", f"{day(payment['reversed_at'])}: {why}. {payment['reversal_note']}"])
+    pdf.table(["Details", ""], [62, 120], rows, (0, 1), 8.5)
+    return _finish(pdf, seller, d["payment_terms"]["signatory_name"])
+
+
+def credit_note_pdf(d: dict, logo: Optional[bytes] = None) -> bytes:
+    note, seller, t = d["credit_note"], d["seller"], d["totals"]
+    pdf = _Page(f"Credit note {note['number']}", f"{seller['name']} | Credit note {note['number']}", "", _all_text(d))
+    _masthead(pdf, seller, logo, "Credit note", note["number"])
+    regular = seller["gst_mode"] == "registered"
+    _facts(pdf, "Issued to", [d["billing_name"], d["billing_address"], d["patient"]["phone"],
+                              f"GSTIN: {d['buyer_gstin']}" if d["buyer_gstin"] else ""],
+           [("Credit note date", day(note["date"])), ("Against invoice", note["invoice_number"]),
+            ("Invoice date", day(note["invoice_date"])),
+            ("Place of supply", _state(d["place_of_supply"]) if regular else "")])
+    pdf.label("Reason")
+    pdf.paragraph(note["reason"])
+    pdf.ln(3)
+    _lines_table(pdf, d)
+    pdf.ln(3)
+    rows = [("Value after discount", money(t["taxable_paise"]), ""), *_tax_sums(d)]
+    if t["round_off_paise"]:
+        rows.append(("Round off", money(t["round_off_paise"]), ""))
+    _sum_rows(pdf, [*rows, ("Amount credited", rupees(t["total_paise"]), "final")],
+              [("Amount in words", amount_in_words(t["total_paise"]))])
+    _tax_table(pdf, d)
+    return _finish(pdf, seller, d["payment_terms"]["signatory_name"])
+
+
+def file_name(kind: str, number: str, name: str) -> str:
+    """ASCII only, so it is safe in a download header and on every phone."""
+    who = re.sub(r"[^A-Za-z0-9 ]", "", name).strip()
+    return " - ".join(v for v in (kind, number.replace("/", "-"), who) if v) + ".pdf"
