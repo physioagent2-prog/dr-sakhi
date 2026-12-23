@@ -70,7 +70,7 @@
       { id: 'register', screen: 'register', target: '[data-tour=nav-register]', icon: 'user-plus', title: 'Patient management',
         body: 'Register adds a new patient with their medical history, then asks for the first session time (or keeps them as pending). Open any patient from the dashboard to see their details, history and recovery journey, and to edit them.' },
       { id: 'assess', screen: 'assessment', target: '[data-tour=as-picker]', icon: 'clipboard-list', title: 'Patient assessments', clinical: true,
-        body: 'Search the patient, pick the session, then fill the form or dictate voice notes that fill it for you. Save as draft to finish later; a completed assessment unlocks the AI treatment plan.' },
+        body: 'Search the patient, pick the session, then scan your paper sheet with the camera. You can also fill the form or dictate voice notes. Save as draft to finish later; a completed assessment unlocks the AI treatment plan.' },
       { id: 'plan', screen: 'treatment-plan', target: function () { return wide() ? '[data-tour=plan-side]' : '.txp-side-toggle'; }, icon: 'sparkles', title: 'AI treatment planning', clinical: true,
         body: 'Pick a patient here. The AI drafts a plan from their own assessment and your clinic\'s real equipment. Edit strategy, phases, exercises, home programme and safety, then Approve. Nothing is final until you approve it.' },
       { id: 'sessions', screen: 'treatment-plan', target: '#txp-main', icon: 'calendar-days', title: 'Session management', clinical: true,
@@ -256,7 +256,7 @@
   /* ---------------- first-visit tips (contextual help) ---------------- */
   var TIPS = {
     register: { icon: 'user-plus', t: 'Registering a patient', p: 'Name and phone are enough to start. After you tap Schedule Appointment you pick the first session time, or keep the patient as pending.' },
-    assessment: { icon: 'clipboard-list', t: 'Recording an assessment', p: 'Search the patient, choose the session, then fill the form or use voice notes. Drafts can be finished later; a completed assessment unlocks the AI plan.', clinical: true },
+    assessment: { icon: 'clipboard-list', t: 'Recording an assessment', p: 'Search the patient, choose the session, then scan your paper sheet, fill the form or use voice notes. Drafts can be finished later; a completed assessment unlocks the AI plan.', clinical: true },
     'treatment-plan': { icon: 'sparkles', t: 'AI treatment planning', p: 'Choose a patient with a completed assessment. AI output stays a draft until you approve it, and only approved versions go into the PDF.', clinical: true },
     admin: { icon: 'shield-check', t: 'Administration', p: 'Clinic profile, team and device security live here. Owners and admins can change them; everyone else can view.' }
   };
@@ -293,9 +293,11 @@
       'Tap Schedule Appointment, then choose a date and time (Confirmed) or keep them as Pending.',
       'To open a patient, tap View on any appointment. You\'ll see details, medical history, assessments, past sessions and the recovery journey.',
       'Tap Edit Profile in the patient panel to change details or medical history, then Save Changes.'] },
-    { id: 'assessment', icon: 'clipboard-list', t: 'Recording an assessment', s: 'Manual form or voice notes', clinical: true, steps: [
+    { id: 'assessment', icon: 'clipboard-list', t: 'Recording an assessment', s: 'Scan paper, fill the form or use voice notes', clinical: true, steps: [
       'Open Assess and search the patient by name or phone. Pick the session number.',
-      'Choose Fill the form, or Voice notes to record or upload audio that fills the form for you to review.',
+      'Tap Scan paper assessment and hold the phone over the sheet. Each page is captured by itself when it is clear, or tap the round button. You can also upload a PDF or photo.',
+      'Tap Continue, check what was read against the page, then Fill the form and save as usual. The original pages are kept with the session.',
+      'Or choose Fill the form, or Voice notes to record or upload audio that fills the form for you to review.',
       'Save as draft to finish later, or Save assessment to complete it. Chips show which sessions already have one.',
       'Once completed, Generate Treatment Plan takes you straight to AI planning for that assessment.'] },
     { id: 'treatment-plan', icon: 'sparkles', t: 'AI treatment planning', s: 'Generate, edit and approve', clinical: true, steps: [

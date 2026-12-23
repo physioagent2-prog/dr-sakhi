@@ -40,6 +40,14 @@ jobs:
           VERSION_NAME: 2.2.0-test
         run: ./gradlew --no-daemon assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk ../new.apk
 
+      - name: Build it once more for "localhost", the only plain-http address where Android lets a page use the camera
+        working-directory: android-app
+        env:
+          DRSAKHI_API_URL: http://localhost:8000
+          VERSION_CODE: "3"
+          VERSION_NAME: 2.2.0-test
+        run: ./gradlew --no-daemon assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk ../scan.apk
+
       - name: Build the previous app version (to test updating over it)
         env:
           DRSAKHI_API_URL: http://10.0.2.2:8000
@@ -75,8 +83,10 @@ jobs:
           disk-size: 6000M
           cores: 4
           disable-animations: true
-          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-snapshot
-          script: (adb logcat -v time > apk-screens-logcat.txt 2>&1 &) ; OUT=apk-screens node android-app/e2e/apk-e2e.js
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated
+          script: |
+            (adb logcat -v time > apk-screens-logcat.txt 2>&1 &) ; OUT=apk-screens node android-app/e2e/apk-e2e.js
+            OUT=apk-screens node android-app/e2e/scan-e2e.js
 
       - name: Show results, crash lines and screenshots in the log
         if: always()
@@ -88,7 +98,7 @@ jobs:
           grep -nE "WIN DEATH.*movebetter|DrSakhi" apk-screens-logcat.txt | head -20 || true
           for n in $(grep -nE "WIN DEATH.*movebetter" apk-screens-logcat.txt | cut -d: -f1 | head -3); do echo "== before line $n"; sed -n "$((n-70)),$((n+3))p" apk-screens-logcat.txt | grep -vE "AppsFilter|NetworkFactory" | cut -c1-240; done
           echo "----- emulator / host memory"; free -m; dmesg 2>/dev/null | tail -20 || true; ls -la /tmp/android-runner 2>/dev/null || true
-          for f in apk-screens/[0-9F]*.png; do [ -f "$f" ] || continue; echo "=====PNG $(basename "$f")"; base64 -w0 "$f"; echo; echo "=====END"; done
+          for f in apk-screens/[0-9FS]*.png; do [ -f "$f" ] || continue; echo "=====PNG $(basename "$f")"; base64 -w0 "$f"; echo; echo "=====END"; done
 
       - name: Keep the screenshots and results
         if: always()

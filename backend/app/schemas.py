@@ -301,8 +301,8 @@ class AssessmentIn(BaseModel):
     transcript: str = Field(default="", max_length=20000)
     # draft = saved part-way to finish later; completed = done. Old records without it count as completed.
     status: Literal["draft", "completed"] = "completed"
-    # How it was filled: manual form or voice (audio script)
-    entry_mode: Literal["manual", "voice"] = "manual"
+    # How it was filled: manual form, voice (audio script) or a scanned paper sheet
+    entry_mode: Literal["manual", "voice", "scan"] = "manual"
     extra: Optional[dict] = None
 
 
@@ -371,6 +371,30 @@ class VoiceNote(BaseModel):
     file_name: str = ""
     content_type: str = ""
     size_bytes: int = 0
+    created_at: str
+    created_by: str = ""
+
+
+# ---------- scanned assessment sheets ----------
+
+class ScanPageText(BaseModel):
+    text: str = Field(default="", max_length=8000)
+    confidence: float = Field(default=0, ge=0, le=1)
+
+
+class ScanIn(BaseModel):
+    session_number: int = Field(default=1, ge=1, le=999)
+    # One entry per page, in page order: what was read on the device. The pictures are sent one by one afterwards.
+    pages: List[ScanPageText] = Field(min_length=1)
+
+
+class Scan(BaseModel):
+    id: str
+    patient_id: str
+    session_number: int
+    pages: List[ScanPageText]
+    # Pages whose picture has arrived, e.g. [1, 2]
+    saved_pages: List[int] = []
     created_at: str
     created_by: str = ""
 

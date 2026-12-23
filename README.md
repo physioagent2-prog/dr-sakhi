@@ -97,6 +97,9 @@ Details: [android-app/README.md](android-app/README.md).
 Playwright starts the backend and web app by itself. It uses `python` from your PATH (activate the
 backend virtualenv first, or set `PYTHON` to its path). GitHub Actions runs pytest, the build and Playwright on every pull request.
 
+The rules that match scanned text to the form: `node --test tests/frontend/*.test.js`. The scanner itself, with a
+simulated camera, is part of the web tests (`web/e2e/scan.spec.ts`).
+
 ## Environments and releases
 
 | Environment | Where | Purpose |
@@ -125,6 +128,14 @@ https://console.groq.com/keys and set `GROQ_API_KEY` (locally in `backend/.env`;
 voice option tells the doctor to fill the form manually. The audio is sent to Groq for transcription and is not
 stored; each recording's transcript and notes are saved in DynamoDB under the patient and session
 (`GET /api/patients/{id}/voice-notes`).
+
+**Scanned assessments** (Assessment → "Scan paper assessment") need no settings and no paid service. Pages are read in
+the browser by `frontend/js/scan-worker.js`: OpenCV.js finds and straightens the sheet, and PaddleOCR's PP-OCRv6 small
+models (Apache-2.0, `frontend/ocr/`, rebuilt with `scripts/build_ocr_models.py`) read it through ONNX Runtime Web.
+`frontend/js/scan-parse.js` then matches the lines to the form's fields with fixed rules, no AI. The libraries come from
+jsDelivr with pinned versions and integrity hashes; the first scan downloads about 20 MB, then the browser keeps it.
+The original pages are saved in the same DynamoDB table (at most 300 KB a page, 10 pages a scan). The camera needs
+https or `localhost`.
 
 ## Project layout
 

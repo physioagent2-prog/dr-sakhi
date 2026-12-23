@@ -1621,6 +1621,310 @@
         }
       }
     },
+    "/api/patients/{patient_id}/scans": {
+      "post": {
+        "tags": [
+          "Scanned assessments"
+        ],
+        "summary": "Create Scan",
+        "operationId": "create_scan_api_patients__patient_id__scans_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Scanned assessments"
+        ],
+        "summary": "List Scans",
+        "operationId": "list_scans_api_patients__patient_id__scans_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          },
+          {
+            "name": "session_number",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 999,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Scan"
+                  },
+                  "title": "Response List Scans Api Patients  Patient Id  Scans Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/patients/{patient_id}/scans/{scan_id}/pages/{number}": {
+      "put": {
+        "tags": [
+          "Scanned assessments"
+        ],
+        "summary": "Save Page",
+        "description": "Send the picture (JPEG or WebP) as the request body. Sending the same page again replaces it.",
+        "operationId": "save_page_api_patients__patient_id__scans__scan_id__pages__number__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          },
+          {
+            "name": "scan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scan Id"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Scanned assessments"
+        ],
+        "summary": "Get Page",
+        "operationId": "get_page_api_patients__patient_id__scans__scan_id__pages__number__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          },
+          {
+            "name": "scan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scan Id"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/jpeg": {},
+              "image/webp": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/patients/{patient_id}/scans/{scan_id}": {
+      "delete": {
+        "tags": [
+          "Scanned assessments"
+        ],
+        "summary": "Delete Scan",
+        "description": "For a sheet scanned into the wrong patient or session. The assessment itself is not changed.",
+        "operationId": "delete_scan_api_patients__patient_id__scans__scan_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          },
+          {
+            "name": "scan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scan Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/appointments": {
       "get": {
         "tags": [
@@ -4505,7 +4809,8 @@
             "type": "string",
             "enum": [
               "manual",
-              "voice"
+              "voice",
+              "scan"
             ],
             "title": "Entry Mode",
             "default": "manual"
@@ -5829,6 +6134,12 @@
             "title": "Clinic Role",
             "default": ""
           },
+          "onboarding": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Onboarding",
+            "default": {}
+          },
           "pending_invites": {
             "items": {
               "additionalProperties": true,
@@ -5879,6 +6190,46 @@
         },
         "type": "object",
         "title": "NewSessionIn"
+      },
+      "OnboardingState": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_started",
+              "in_progress",
+              "skipped",
+              "completed"
+            ],
+            "title": "Status",
+            "default": "not_started"
+          },
+          "step": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Step",
+            "default": 0
+          },
+          "tips_seen": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Tips Seen",
+            "default": []
+          },
+          "updated_at": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Updated At",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "OnboardingState",
+        "description": "Where this user is in the in-app guided tour. UI state only, never patient data."
       },
       "PasswordCheck": {
         "properties": {
@@ -6749,6 +7100,98 @@
         ],
         "title": "SaveSessionIn"
       },
+      "Scan": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "session_number": {
+            "type": "integer",
+            "title": "Session Number"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/ScanPageText"
+            },
+            "type": "array",
+            "title": "Pages"
+          },
+          "saved_pages": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Saved Pages",
+            "default": []
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "patient_id",
+          "session_number",
+          "pages",
+          "created_at"
+        ],
+        "title": "Scan"
+      },
+      "ScanIn": {
+        "properties": {
+          "session_number": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Session Number",
+            "default": 1
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/ScanPageText"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pages"
+        ],
+        "title": "ScanIn"
+      },
+      "ScanPageText": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 8000,
+            "title": "Text",
+            "default": ""
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "ScanPageText"
+      },
       "Services": {
         "properties": {
           "selected": {
@@ -7586,6 +8029,16 @@
               }
             ],
             "title": "Phone"
+          },
+          "onboarding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OnboardingState"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -7633,6 +8086,12 @@
             "type": "string",
             "title": "Clinic Role",
             "default": ""
+          },
+          "onboarding": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Onboarding",
+            "default": {}
           }
         },
         "type": "object",

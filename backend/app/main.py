@@ -17,6 +17,7 @@ from . import db
 from .config import ROOT_DIR, get_settings
 from .routes import ai as ai_routes
 from .routes import appointments, auth, clinic, clinical, dashboard, patients
+from .routes import scans as scan_routes
 from .routes import treatment as treatment_routes
 from .routes import voice as voice_routes
 from .schemas import Health
@@ -72,7 +73,7 @@ def create_app() -> FastAPI:
         h.setdefault("X-Frame-Options", "DENY")
         # Reset and verify links carry one-time codes in the address: never send them on to other sites.
         h.setdefault("Referrer-Policy", "no-referrer")
-        h.setdefault("Permissions-Policy", "camera=(), geolocation=(), microphone=(self)")
+        h.setdefault("Permissions-Policy", "camera=(self), geolocation=(), microphone=(self)")
         if s.APP_ENV != "local":
             h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         path = request.url.path
@@ -88,6 +89,7 @@ def create_app() -> FastAPI:
     app.include_router(patients.router, prefix="/api/patients", tags=["Patients"])
     app.include_router(clinical.router, prefix="/api/patients", tags=["Clinical records"])
     app.include_router(voice_routes.router, prefix="/api/patients", tags=["Voice assessments"])
+    app.include_router(scan_routes.router, prefix="/api/patients", tags=["Scanned assessments"])
     app.include_router(appointments.router, prefix="/api/appointments", tags=["Appointments"])
     app.include_router(dashboard.router, prefix="/api/dashboard", tags=["Dashboard"])
     app.include_router(clinic.router, prefix="/api/clinic", tags=["Clinic profile"])

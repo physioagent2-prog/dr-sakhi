@@ -7,6 +7,14 @@ The current version lives in the `VERSION` file.
 
 First structured version.
 
+- Scan paper assessments: "Scan paper assessment" is now the main choice on the Assessment screen; filling the form and
+  voice notes are the smaller second choices and work as before. The camera finds the sheet, checks light, sharpness and
+  angle, and takes each page by itself (or on a tap); photos and PDFs can be uploaded too. Pages can be previewed,
+  retaken, rotated, reordered and deleted. The text is read on the phone or computer itself (PaddleOCR PP-OCRv6, OpenCV
+  and ONNX Runtime Web, all free and open source), so no page is sent to an outside service. Every value is shown next
+  to the line it came from, unclear ones are marked, and nothing reaches the form until the doctor presses "Fill the
+  form"; what is not on the paper stays empty. The original pages are kept with the session. Reads English (Latin
+  letters) only. API: `/api/patients/{id}/scans`. The Android app needs a new version for its camera.
 - Android app 2.1.1: Google sign-in ends on a page with an "Open Dr. Sakhi" button, so the browser always hands the
   sign-in back to the app; the app reopens in the same window after sign-in.
 - AI treatment planning (Treatment Plan tab in the app at /app): one plan per completed assessment, opened from the

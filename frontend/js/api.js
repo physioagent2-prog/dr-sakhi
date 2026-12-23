@@ -437,6 +437,46 @@ const API = {
         return this._fetch(`/patients/${patientId}/voice-notes${q}`, 'GET');
     },
 
+    // SCANNED ASSESSMENT SHEETS
+    // The text of every page first, then each original picture on its own (AWS limits the size of one request).
+    async createScan(patientId, sessionNumber, pages) {
+        return this._fetch(`/patients/${patientId}/scans`, 'POST', { session_number: sessionNumber, pages });
+    },
+
+    async listScans(patientId, sessionNumber = null) {
+        const q = sessionNumber ? `?session_number=${sessionNumber}` : '';
+        return (await this._fetch(`/patients/${patientId}/scans${q}`, 'GET')) || [];
+    },
+
+    async deleteScan(patientId, scanId) { return this._fetch(`/patients/${patientId}/scans/${scanId}`, 'DELETE'); },
+
+    async saveScanPage(patientId, scanId, number, picture) {
+        return this._picture(`/patients/${patientId}/scans/${scanId}/pages/${number}`, { method: 'PUT', body: picture });
+    },
+
+    async getScanPage(patientId, scanId, number) {
+        return (await this._picture(`/patients/${patientId}/scans/${scanId}/pages/${number}`, { method: 'GET' })).blob();
+    },
+
+    async _picture(endpoint, options) {
+        const headers = { 'Accept': '*/*' };
+        if (options.body) headers['Content-Type'] = options.body.type || 'application/octet-stream';
+        const token = await this.getAccessToken();
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+        let response;
+        try {
+            response = await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers });
+        } catch (error) {
+            throw new Error('Please check your connection and try again.');
+        }
+        if (response.ok) return response;
+        const result = await response.json().catch(() => null);
+        if (response.status === 401) this._sessionEnded(result);
+        const err = new Error(this._message(result, response.status));
+        err.status = response.status;
+        throw err;
+    },
+
     // CHATBOT
     async chat(message, patientId = null) {
         const res = await this._fetch('/ai/chat', 'POST', { message, patient_id: patientId || null });
@@ -461,7 +501,7 @@ const API = {
             functional_limitations: V1.str(data.functional_limitations).slice(0, 2000),
             transcript: V1.str(data.transcript).slice(0, 20000),
             status: data.status === 'draft' ? 'draft' : 'completed',
-            entry_mode: data.entry_mode === 'voice' ? 'voice' : 'manual',
+            entry_mode: ['voice', 'scan'].includes(data.entry_mode) ? data.entry_mode : 'manual',
             extra: data,
         };
         const key = `${pid}:${session}`;
