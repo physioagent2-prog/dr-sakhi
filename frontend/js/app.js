@@ -712,6 +712,7 @@ function triggerRegistrationScheduler(e) {
         dob: dobEl ? dobEl.value : '',
         gender: genderEl ? genderEl.value : 'Male',
         phone: phone,
+        email: document.getElementById('reg-email')?.value.trim() || '',
         address: document.getElementById('reg-address')?.value.trim() || '',
         occupation: document.getElementById('reg-occupation')?.value.trim() || '',
         medical_history: medicalHistory
@@ -2493,6 +2494,7 @@ function renderPatientView(data) {
     document.getElementById('vp-dob').textContent = p.dob || '--';
     document.getElementById('vp-gender').textContent = p.gender || '--';
     document.getElementById('vp-phone').textContent = p.phone || '--';
+    document.getElementById('vp-email').textContent = p.email || '--';
     document.getElementById('vp-address').textContent = p.address || '--';
     
     // Medical History Rendering (Safe)
@@ -2745,6 +2747,7 @@ function togglePatientEdit(enable) {
         document.getElementById('vp-edit-dob'),
         document.getElementById('vp-edit-gender'),
         document.getElementById('vp-edit-phone'),
+        document.getElementById('vp-edit-email'),
         document.getElementById('vp-edit-occ'),
         document.getElementById('vp-edit-address')
     ];
@@ -2761,6 +2764,7 @@ function togglePatientEdit(enable) {
         document.getElementById('vp-edit-dob').value = document.getElementById('vp-dob').textContent;
         document.getElementById('vp-edit-gender').value = document.getElementById('vp-gender').textContent;
         document.getElementById('vp-edit-phone').value = document.getElementById('vp-phone').textContent;
+        document.getElementById('vp-edit-email').value = currentPatientData?.email || '';
         document.getElementById('vp-edit-occ').value = document.getElementById('vp-occ').textContent;
         document.getElementById('vp-edit-address').value = document.getElementById('vp-address').textContent;
         
@@ -2832,6 +2836,11 @@ function togglePatientEdit(enable) {
 
 async function savePatientProfile() {
     if (!currentViewPatientId) return;
+    const email = document.getElementById('vp-edit-email').value.trim();
+    if (email && !V1.EMAIL.test(email)) {
+        showToast('Please enter a valid email address, or leave it empty.', 'warning');
+        return;
+    }
     
     const saveBtn = document.querySelector('#vp-edit-actions .done-btn');
     const originalText = saveBtn.innerText;
@@ -2862,6 +2871,7 @@ async function savePatientProfile() {
             date_of_birth: document.getElementById('vp-edit-dob').value,
             gender: document.getElementById('vp-edit-gender').value,
             contact_number: document.getElementById('vp-edit-phone').value,
+            email: email,
             occupation: document.getElementById('vp-edit-occ').value,
             address: document.getElementById('vp-edit-address').value,
             medical_history: medicalHistory

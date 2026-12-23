@@ -58,6 +58,24 @@ variable "groq_api_key" {
   sensitive   = true
 }
 
+variable "ses_from_email" {
+  description = "Address that invoice emails come from (docs/BILLING.md). Empty = email off."
+  type        = string
+  default     = ""
+}
+
+variable "ses_domain" {
+  description = "Optional: verify this whole domain instead of the single address"
+  type        = string
+  default     = ""
+}
+
+variable "ses_create_identity" {
+  description = "false where the other environment already created the same sender in this AWS account"
+  type        = bool
+  default     = true
+}
+
 module "app" {
   source                 = "../../modules/app"
   environment            = "prod"
@@ -77,6 +95,10 @@ module "app" {
   ai_fallback_model      = "openai.gpt-oss-120b-1:0"
   ai_fallback_region     = "us-west-2"
   ai_groq_fallback_model = "openai/gpt-oss-120b"
+  # Invoice emails with Amazon SES
+  ses_from_email      = var.ses_from_email
+  ses_domain          = var.ses_domain
+  ses_create_identity = var.ses_create_identity
 }
 
 # Account-wide cost alert. The first two AWS budgets are free.
@@ -114,4 +136,8 @@ output "table_name" {
 
 output "google_redirect_uri" {
   value = module.app.google_redirect_uri
+}
+
+output "ses_dns_records" {
+  value = module.app.ses_dns_records
 }

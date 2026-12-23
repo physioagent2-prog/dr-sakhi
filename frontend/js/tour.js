@@ -317,6 +317,13 @@
       'Approve the plan first. Then tap Generate Treatment Plan PDF at the bottom of the plan.',
       'The preview is editable: adjust wording and save it.',
       'Download the PDF. On the Android app it is saved to Downloads.'] },
+    { id: 'billing', icon: 'receipt-indian-rupee', t: 'Billing, invoices and payments', s: 'From a finished session to a paid invoice', steps: [
+      'First time: Billing → Settings for GST status, invoice numbers and how patients pay. Billing → Prices for what you charge. Only the owner or an admin can change these.',
+      'Tap Create invoice, choose the patient and tick their sessions. A session can be on one invoice only.',
+      'Tap Review invoice and check every line. Generate invoice gives it a number; after that its lines can\'t change.',
+      'Send invoice email attaches the PDF and shows whether it was delivered. Download PDF works without email.',
+      'Record each payment as you receive it. Part payments are fine; every payment has its own receipt.',
+      'A mistake? The owner or an admin cancels the invoice, which makes a credit note, then makes a corrected one.'] },
     { id: 'admin', icon: 'building-2', t: 'Clinic profile and settings', s: 'Clinic details, team, security', steps: [
       'More → Clinic Profile: hours, services, rooms and equipment. The AI only suggests equipment you have.',
       'More → Team: invite colleagues by email and set their role (Admin, Doctor, Front desk).',
@@ -327,8 +334,9 @@
     ['Why is Generate Treatment Plan greyed out?', 'The assessment must be completed (not a draft), and AI must be switched on for your clinic. Finish the assessment and try again.'],
     ['How do I restore a cancelled appointment?', 'Open the trash button on the Dashboard. Cancelled items stay there for 7 days; tap restore and pick a new time.'],
     ['Who can see my patients?', 'Only people in your clinic\'s team. Each clinic\'s data is kept separate, and you can sign out any device from Devices & security.'],
-    ['What can front-desk staff do?', 'Register patients and manage appointments. Assessments, treatment plans and AI chat are for owners, admins and doctors.'],
+    ['What can front-desk staff do?', 'Register patients, manage appointments, make invoices and record payments. Assessments, treatment plans and AI chat are for owners, admins and doctors.'],
     ['Can I use voice instead of typing?', 'Yes. In Assess choose Voice notes, record or upload audio, and the form is filled for you to review before saving.'],
+    ['Can I edit an invoice after generating it?', 'No, so your records stay correct for tax. The owner or an admin can cancel it, which makes a credit note, and then make a corrected invoice.'],
     ['How do I see the tour again?', 'Open Help & guides and tap Restart the tour.']
   ];
   var helpRoot = null;
@@ -359,7 +367,7 @@
   var Help = {
     open: function (focus) {
       if (helpRoot) Help.close(true);
-      focus = focus || ({ dashboard: 'dashboard', register: 'register', assessment: 'assessment', 'treatment-plan': 'treatment-plan', admin: 'admin' })[currentScreen()] || '';
+      focus = focus || ({ dashboard: 'dashboard', register: 'register', assessment: 'assessment', 'treatment-plan': 'treatment-plan', billing: 'billing', admin: 'admin' })[currentScreen()] || '';
       if (window.DSShell) DSShell.closeMenu();
       helpRoot = document.createElement('div');
       helpRoot.className = 'ds-help'; helpRoot.id = 'ds-help';

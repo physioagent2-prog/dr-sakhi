@@ -651,7 +651,7 @@
           <label class="txp-f"><span>Adverse events</span><textarea class="txp-input" id="pr-ae" rows="2">${esc(pr.adverse_events || '')}</textarea></label>
         </div>
         <div class="txp-actions"><button class="btn btn-primary" onclick="TreatmentAI.saveProgress(true)">${s.status === 'completed' ? 'Update session record' : 'Mark session completed'}</button>
-          ${s.status === 'completed' ? '<button class="btn btn-outline" onclick="TreatmentAI.saveProgress(false)">Reopen session</button>' : ''}</div>
+          ${s.status === 'completed' ? '<button class="btn btn-outline" onclick="TreatmentAI.saveProgress(false)">Reopen session</button><button class="btn btn-outline" onclick="TreatmentAI.bill()">Create invoice</button>' : ''}</div>
       </div>`;
   }
 
@@ -921,6 +921,7 @@
     generateSession, saveSession, approveSession, saveProgress, blankSession, addBlock, removeBlock, restoreSession,
     send, ask: q => send(q), decide, openDocument, saveDoc, pdf, closeDoc, closeModal,
     search: v => { S.filter = v; renderList(); },
+    bill: async () => { if (await flushAll()) window.Billing.forPatient(S.patientId, 'invoice'); },
     toggleSide: () => { S.sideOpen = !S.sideOpen; $('#txp-side').classList.toggle('open', S.sideOpen); },
     reload: () => { closeModal(); S.dirty.plan = S.dirty.session = false; if (S.planId) openPlan(S.patientId, S.planId, S.sessionNo); },
     _state: S,

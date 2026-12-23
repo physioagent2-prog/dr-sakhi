@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, List, Literal
+from typing import Annotated, Dict, List, Literal
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -116,6 +116,19 @@ class Settings(BaseSettings):
     SCAN_MAX_PAGE_KB: int = 300
     # Page pictures per signed-in user per hour. A page uses about 180 write units, so this protects the free capacity.
     SCAN_HOURLY_PAGES: int = 60
+
+    # Invoice emails through Amazon SES (about USD 0.10-0.16 per 1,000 emails). Empty SES_FROM_EMAIL = email off.
+    # The address, or its domain, must be verified in SES first: see docs/BILLING.md.
+    SES_FROM_EMAIL: str = ""
+    SES_REGION: str = ""  # empty = AWS_REGION
+    SES_CONFIGURATION_SET: str = ""  # reports delivered / bounced back to this app
+    # Clinics with their own verified address, as JSON: {"<clinic id>": "billing@their-clinic.in"}. Set by the AWS account owner.
+    SES_CLINIC_SENDERS: Dict[str, str] = {}
+    # Emails per day (UTC) for one clinic and for the whole server: a ceiling on cost and on misuse
+    EMAIL_DAILY_PER_CLINIC: int = 50
+    EMAIL_DAILY_LIMIT: int = 200
+    # Clinic logo on invoices, stored in DynamoDB
+    BILLING_LOGO_MAX_KB: int = 60
 
     # Serve the built web app (web/dist) from the API on the same port
     SERVE_WEB: bool = True

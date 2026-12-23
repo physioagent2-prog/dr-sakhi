@@ -7,6 +7,11 @@ The current version lives in the `VERSION` file.
 
 First structured version.
 
+- Billing (new Billing tab in the app at /app): invoices from completed sessions and extra charges, discounts,
+  CGST/SGST/IGST set by each clinic, part payments with receipts, balances, credit notes, numbered PDF invoices and an
+  audit history. Staff review every invoice first; it is emailed with the PDF through Amazon SES only when they press
+  Send, and the app shows whether it was delivered. Patients can have an email address. Email is off until the sender
+  is set up: `docs/BILLING.md`. API: `/api/billing/*`. No new Android version needed.
 - Scan paper assessments: "Scan paper assessment" is now the main choice on the Assessment screen; filling the form and
   voice notes are the smaller second choices and work as before. The camera finds the sheet, checks light, sharpness and
   angle, and takes each page by itself (or on a tap); photos and PDFs can be uploaded too. Pages can be previewed,

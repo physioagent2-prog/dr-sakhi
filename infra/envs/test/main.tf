@@ -47,6 +47,24 @@ variable "budget_email" {
   default     = ""
 }
 
+variable "ses_from_email" {
+  description = "Address that invoice emails come from (docs/BILLING.md). Empty = email off."
+  type        = string
+  default     = ""
+}
+
+variable "ses_domain" {
+  description = "Optional: verify this whole domain instead of the single address"
+  type        = string
+  default     = ""
+}
+
+variable "ses_create_identity" {
+  description = "false where the other environment already created the same sender in this AWS account"
+  type        = bool
+  default     = true
+}
+
 module "app" {
   source                = "../../modules/app"
   google_client_id      = var.google_client_id
@@ -66,6 +84,10 @@ module "app" {
   # If Bedrock refuses everything (account verification hold), Groq's free plan answers (no cost), using the
   # same key as voice notes. Same de-identified context only.
   ai_groq_fallback_model = "openai/gpt-oss-120b"
+  # Invoice emails with Amazon SES
+  ses_from_email      = var.ses_from_email
+  ses_domain          = var.ses_domain
+  ses_create_identity = var.ses_create_identity
 }
 
 # Account-wide cost alert (the first two AWS budgets are free): emails at USD 1 (50%) and USD 2 (100%)
@@ -111,4 +133,8 @@ output "table_name" {
 
 output "google_redirect_uri" {
   value = module.app.google_redirect_uri
+}
+
+output "ses_dns_records" {
+  value = module.app.ses_dns_records
 }

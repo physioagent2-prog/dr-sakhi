@@ -1,0 +1,135 @@
+/* Billing (js/billing.js). Colours, radius and shadows come from the --ds-* tokens in premium.css. */
+.bil-grow { flex: 1; min-width: 0; }
+.bil-center { text-align: center; }
+.bil-right { text-align: right; }
+.bil-muted { color: var(--ds-ink-2); font-size: 13px; margin: 6px 0; }
+.bil-hint { color: var(--ds-ink-2); font-size: 12.5px; line-height: 1.5; margin: 8px 0; }
+.bil-due { color: var(--ds-err) !important; }
+#billing [hidden] { display: none !important; }
+#billing h3 { margin: 0 0 10px; font-size: 16px; }
+#billing b { font-variant-numeric: tabular-nums; }
+#billing .card-white { margin-bottom: 14px; }
+#billing .ds-btn { min-height: 40px; white-space: nowrap; }
+#billing .ds-btn:disabled { opacity: .5; cursor: not-allowed; }
+#billing .ds-btn.bil-wait { opacity: .65; }
+#billing small { display: block; color: var(--ds-ink-2); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.bil-head { flex-wrap: wrap; }
+.bil-head .bil-grow { flex: 1 1 200px; }
+.bil-links { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.bil-tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 14px; background: #fff; border: 1px solid var(--ds-line); border-radius: var(--ds-r); }
+.bil-tabs button { flex: 1; min-height: 40px; border: 0; border-radius: 10px; background: transparent; color: var(--ds-ink-2); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.bil-tabs button.on { background: var(--ds-p-700); color: #fff; }
+
+.bil-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.bil-side { order: -1; min-width: 0; }
+.bil-editor .bil-side { order: 0; }
+.bil-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.bil-find { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 10px; margin-bottom: 12px; }
+.bil-search { position: relative; display: block; }
+.bil-search .ds-ic { position: absolute; left: 13px; top: 15px; color: var(--ds-ink-3); }
+html body.in-app #billing .bil-search input { padding-left: 40px !important; width: 100%; }
+html body.in-app .content .bil-find select { width: 100%; }
+
+.bil-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bil-kpi { background: var(--ds-p-50); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.bil-kpi span { display: block; font-size: 12px; color: var(--ds-ink-2); }
+.bil-kpi b { font-size: 16px; color: var(--ds-p-800); overflow-wrap: anywhere; }
+.bil-kpi.due { background: var(--ds-err-bg); }
+.bil-kpi.due b { color: var(--ds-err); }
+.bil-count { display: flex; justify-content: space-between; padding: 6px 0; font-size: 13.5px; color: var(--ds-ink-2); border-top: 1px solid var(--ds-line-2); }
+.bil-count b { color: var(--ds-ink); }
+
+.bil-num { font-size: 15.5px; }
+.bil-pt { font-size: 14px; color: var(--ds-ink-2); overflow-wrap: anywhere; }
+.bil-pills { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.bil-facts { justify-content: flex-start; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; font-size: 13px; color: var(--ds-ink-2); }
+.bil-facts b { color: var(--ds-ink); }
+.bil-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.bil-card .bil-acts { margin-top: 12px; }
+
+.bil-item { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; padding: 11px 0; border-top: 1px solid var(--ds-line-2); font-size: 14px; }
+.bil-item .bil-grow { flex: 1 1 180px; overflow-wrap: anywhere; }
+.bil-item.off, .bil-item.reversed > .bil-grow > b { opacity: .6; }
+.bil-item.reversed > .bil-grow > b { text-decoration: line-through; }
+.bil-pick { width: 100%; border: 0; border-top: 1px solid var(--ds-line-2); background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; flex-wrap: nowrap; }
+.bil-pick:hover { background: var(--ds-p-50); }
+.bil-ideas { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--ds-line-2); }
+
+.bil-note { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; padding: 12px 14px; margin-bottom: 12px; border-radius: var(--ds-r); background: var(--ds-info-bg); border: 1px solid var(--ds-info-ln); color: var(--ds-info); font-size: 13.5px; }
+.bil-note > div { flex: 1 1 180px; min-width: 0; }
+.bil-note p, .bil-note ul { margin: 2px 0 0; color: var(--ds-ink); }
+.bil-note ul { padding-left: 18px; }
+.bil-note.warn { background: var(--ds-warn-bg); border-color: var(--ds-warn-ln); color: var(--ds-warn); }
+.bil-note.err { background: var(--ds-err-bg); border-color: var(--ds-err-ln); color: var(--ds-err); }
+.bil-note.ok { background: var(--ds-ok-bg); border-color: var(--ds-ok-ln); color: var(--ds-ok); }
+
+.bil-f { display: block; margin-bottom: 12px; min-width: 0; }
+.bil-f > span { display: block; margin-bottom: 5px; font-size: 13px; }
+.bil-f > small { margin-top: 4px; font-weight: 400; }
+html body.in-app #billing .bil-f input, html body.in-app #billing .bil-f select, html body.in-app #billing .bil-f textarea { width: 100%; margin: 0; }
+html body.in-app #billing .bil-f textarea { min-height: 0; }
+html body.in-app #billing input:disabled, html body.in-app #billing select:disabled, html body.in-app #billing textarea:disabled { background: var(--ds-bg); color: var(--ds-ink-2); }
+.bil-2, .bil-3 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 12px; }
+.bil-check { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; font-size: 14px; cursor: pointer; }
+.bil-radios { display: flex; flex-direction: column; gap: 4px; }
+.bil-radios label { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; cursor: pointer; }
+.bil-set { border: 0; margin: 0; padding: 0; min-width: 0; }
+.bil-logo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bil-logo img { display: block; max-width: 160px; max-height: 70px; }
+.bil-file { position: relative; overflow: hidden; cursor: pointer; }
+.bil-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.bil-savebar { position: sticky; bottom: calc(var(--a-nav) + 8px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: flex-end; }
+
+.bil-sessions { max-height: 300px; overflow: auto; margin-top: 8px; }
+.bil-line { padding: 12px 0; border-top: 1px solid var(--ds-line-2); }
+.bil-line-top { display: flex; gap: 8px; margin-bottom: 8px; }
+.bil-line-top input { flex: 1; min-width: 0; }
+.bil-line-f { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+.bil-line .bil-f { margin-bottom: 8px; }
+.bil-x { flex: 0 0 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 12px; background: transparent; color: var(--ds-ink-3); cursor: pointer; }
+.bil-x:hover { background: var(--ds-bg); color: var(--ds-err); }
+.bil-add { display: flex; gap: 10px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--ds-line-2); }
+.bil-add select { flex: 1 1 200px; min-width: 0; }
+.bil-more summary { cursor: pointer; font-weight: 700; font-size: 15px; }
+.bil-more[open] summary { margin-bottom: 12px; }
+
+.bil-totals { margin-left: auto; max-width: 380px; padding-top: 10px; }
+.bil-t { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 14px; color: var(--ds-ink-2); }
+.bil-t b { color: var(--ds-ink); font-weight: 600; }
+.bil-t.strong span, .bil-t.strong b { color: var(--ds-ink); font-weight: 700; }
+.bil-t.final { margin: 6px 0; padding: 10px 12px; border-radius: 12px; background: var(--ds-p-50); font-size: 16px; }
+.bil-t.final span, .bil-t.final b { color: var(--ds-p-800); font-weight: 800; }
+.bil-big { margin: 10px 0 14px; }
+.bil-big span { display: block; font-size: 13px; color: var(--ds-ink-2); }
+.bil-big b { font-family: var(--ds-display); font-size: 27px; }
+.bil-stack { display: flex; flex-direction: column; gap: 8px; }
+.bil-sticky .bil-pills { justify-content: flex-start; }
+.bil-paper .bil-seller { font-family: var(--ds-display); font-size: 18px; color: var(--ds-p-700); }
+.bil-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 14px 0; padding: 12px; border-radius: 12px; background: var(--ds-bg); font-size: 13.5px; }
+.bil-kv span { display: block; font-size: 12px; color: var(--ds-ink-2); }
+.bil-kv b { font-weight: 600; overflow-wrap: anywhere; }
+
+.bil-modal { position: fixed; inset: 0; z-index: 2900; display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 24px 12px; background: rgba(10, 30, 36, .5); }
+.bil-box { width: 100%; max-width: 520px; padding: 20px; border-radius: 22px; background: #fff; box-shadow: var(--ds-sh-3); }
+.bil-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+
+@media (min-width: 600px) {
+  .bil-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bil-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bil-line-f { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 900px) {
+  .bil-cols { grid-template-columns: minmax(0, 1fr) 320px; }
+  .bil-side { order: 0; }
+  .bil-sticky { position: sticky; top: 84px; }
+  .bil-savebar { bottom: 16px; }
+}
+@media (max-width: 599px) {
+  .bil-stats { display: none; }
+  .bil-find { grid-template-columns: minmax(0, 1fr) 128px; }
+  #a-nav .ic { width: 48px !important; }
+}
+
+/* An animated ancestor would hold the fixed dialog inside the section, under the bottom menu on phones. */
+html body.in-app #billing.section.active { animation: none !important; }

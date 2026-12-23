@@ -166,3 +166,43 @@ variable "ai_groq_fallback_model" {
   type        = string
   default     = ""
 }
+
+variable "ses_from_email" {
+  description = "Address that invoice emails come from. It (or ses_domain) must be verified in Amazon SES. Empty = email off."
+  type        = string
+  default     = ""
+}
+
+variable "ses_domain" {
+  description = "Verify this whole domain instead of the single address, e.g. example.com (better delivery, needs 3 DNS records)"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.ses_domain == "" || endswith(var.ses_from_email, "@${var.ses_domain}")
+    error_message = "ses_from_email must be an address at ses_domain."
+  }
+}
+
+variable "ses_create_identity" {
+  description = "Create the SES identity here. Set false where the same address or domain is already verified (e.g. by the other environment)."
+  type        = bool
+  default     = true
+}
+
+variable "ses_clinic_senders" {
+  description = "Optional: a verified sender of its own for a clinic, as { clinic_id = \"billing@clinic.example\" }"
+  type        = map(string)
+  default     = {}
+}
+
+variable "email_daily_per_clinic" {
+  description = "Most invoice emails one clinic can send in a day (cost and abuse guard)"
+  type        = number
+  default     = 50
+}
+
+variable "email_daily_limit" {
+  description = "Most invoice emails all clinics together can send in a day. The SES sandbox itself allows 200."
+  type        = number
+  default     = 200
+}

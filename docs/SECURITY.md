@@ -22,6 +22,10 @@ Every user works in exactly one clinic at a time. Roles:
 | doctor | yes | yes | no |
 | staff (front desk) | yes | **no** | no |
 
+Billing: every role can draft, issue and email invoices and record payments. Only owners and admins can change billing
+settings and prices, cancel an invoice or reverse a payment. Session dates and service names on a bill are visible to staff;
+clinical notes are not.
+
 A doctor who signs up gets their own clinic. An owner or admin adds a colleague in **Team** by email;
 the colleague joins the clinic the next time they sign in or sign up with that email.
 
@@ -32,7 +36,7 @@ the colleague joins the clinic the next time they sign in or sign up with that e
    URL, query or body is ignored. A forged or edited token fails its signature check, and even a validly
    signed token is resolved through the session record, so it can't name another clinic.
 2. **Every clinic record's key starts with `CLINIC#<clinic_id>`**: patients, clinical records,
-   voice notes, scanned pages, appointments, time-slot locks and the audit log. The repository builds keys only from the
+   voice notes, scanned pages, appointments, time-slot locks, invoices, payments, emailed PDFs and the audit log. The repository builds keys only from the
    session's clinic id, so another clinic's patient id is simply *not found* (404). IDs in URLs must match
    `[A-Za-z0-9_-]{1,64}`.
 3. **Database-level row isolation (DynamoDB's equivalent of PostgreSQL RLS).** Clinic data is read and
@@ -82,7 +86,7 @@ Endpoints: `POST /api/auth/refresh`, `POST /api/auth/logout`, `POST /api/auth/lo
 
 Append-only items under `CLINIC#<id>#AUDIT#<yyyy-mm>`: sign-in, sign-out, patient created / viewed /
 updated, clinical record saved / viewed, voice note added, appointment created / updated / cancelled /
-restored, team changes, password change. Each has the time, user, session, IP, target and changed field
+restored, invoice issued / cancelled / emailed, payment recorded / reversed, billing settings, team changes, password change. Each has the time, user, session, IP, target and changed field
 names (never the clinical text itself). Owners and admins read it with `GET /api/clinic/audit`.
 
 ## 6. Encryption
