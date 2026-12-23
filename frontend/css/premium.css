@@ -631,7 +631,7 @@ html body.in-app .assessment-col { background: #fff; border: 1px solid var(--ds-
 html body.in-app .assessment-container { gap: 16px !important; }
 html body.in-app #as-main-content-area.is-locked { filter: saturate(.6) blur(2px) !important; opacity: .55 !important; }
 #as-main-content-area.is-locked::after {
-  content: 'Choose "Fill the form" or "Voice notes" above to start' !important; font-family: var(--ds-font); font-weight: 600 !important; color: var(--ds-p-800) !important;
+  content: 'Choose how to add the assessment above' !important; font-family: var(--ds-font); font-weight: 600 !important; color: var(--ds-p-800) !important;
   background: #fff !important; border: 1px solid var(--ds-p-100); box-shadow: var(--ds-sh-3) !important; border-radius: 14px !important; top: 120px !important; font-size: 13.5px !important; white-space: nowrap;
 }
 html body.in-app #as-manual-col-left.path-locked, html body.in-app #as-manual-col-right.path-locked { filter: saturate(.6) blur(2px) !important; opacity: .5 !important; }

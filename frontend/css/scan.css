@@ -129,3 +129,5 @@ html body.in-app .scan-ask .scan-danger { background: var(--ds-err) !important; 
 @media (prefers-reduced-motion: reduce) { .scan-flash.go, .scan-thumb.new { animation: none; } .scan-spin { animation-duration: 2s; } }
 /* Messages must not cover the page strip and Continue while the scanner is open. */
 html body.scanning #toast-container { top: calc(70px + env(safe-area-inset-top, 0px)) !important; bottom: auto !important; }
+/* Opening a patient scrolls here: keep the scan button clear of the fixed page header. */
+#as-step-2-container { scroll-margin-top: calc(84px + env(safe-area-inset-top, 0px)); }

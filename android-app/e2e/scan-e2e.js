@@ -22,6 +22,19 @@ async function check(name, fn) {
   }
 }
 const shot = async (n) => { await sleep(700); await device.screenshot({ path: `${OUT}/${n}.png` }); };
+// Taps something outside the app's page (Android's own question), found by its id on the screen.
+async function tapOnScreen(id, seconds) {
+  for (let t = 0; t < seconds; t += 2) {
+    try {
+      sh('adb shell uiautomator dump /sdcard/ui.xml');
+      const node = sh('adb shell cat /sdcard/ui.xml').split('<node ').find((n) => n.includes(`resource-id="${id}"`));
+      const b = node && node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).slice(1).map(Number);
+      if (b) { await shot('S2-camera-permission'); sh(`adb shell input tap ${(b[0] + b[2]) / 2 | 0} ${(b[1] + b[3]) / 2 | 0}`); return; }
+    } catch (_) { /* the screen was still moving; look again */ }
+    await sleep(1500);
+  }
+  throw new Error('not on screen: ' + id);
+}
 async function call(method, path, data, token) {
   const r = await fetch(API + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: data && JSON.stringify(data) });
   const body = await r.json().catch(() => null);
@@ -60,9 +73,7 @@ async function call(method, path, data, token) {
 
   await check('S2 "Scan paper" asks for the camera with Android\'s own question, then shows the camera', async () => {
     await p.evaluate(() => document.getElementById('mode-btn-scan').click());
-    await device.wait({ res: 'com.android.permissioncontroller:id/permission_allow_foreground_only_button' }, { timeout: 30000 });
-    await shot('S2-camera-permission');
-    await device.tap({ res: 'com.android.permissioncontroller:id/permission_allow_foreground_only_button' });
+    await tapOnScreen('com.android.permissioncontroller:id/permission_allow_foreground_only_button', 40);
     await p.waitForFunction(() => document.getElementById('scan-video').videoWidth > 0, null, { timeout: 40000 });
     await p.waitForFunction(() => !document.getElementById('scan-shutter').disabled, null, { timeout: 20000 });
     await sleep(6000); await shot('S3-camera');
