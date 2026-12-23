@@ -78,6 +78,8 @@ async function call(method, path, data, token) {
     await p.waitForFunction(() => !document.getElementById('scan-shutter').disabled, null, { timeout: 20000 });
     await sleep(6000); await shot('S3-camera');
     say('   camera ' + await p.evaluate(() => { const v = document.getElementById('scan-video'); return v.videoWidth + 'x' + v.videoHeight + ', "' + document.getElementById('scan-hint').textContent + '"'; }));
+    const middle = await p.evaluate(() => { const r = document.getElementById('scan-shutter').getBoundingClientRect(); return (r.left + r.width / 2) / document.getElementById('scan-ui').clientWidth; });
+    if (Math.abs(middle - 0.5) > 0.05) throw new Error('upright phone, but the capture button is not in the middle: ' + middle);
   });
 
   await check('S3 a tap on the button captures a page', async () => {

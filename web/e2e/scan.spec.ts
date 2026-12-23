@@ -146,6 +146,14 @@ test("pages: manual capture, reorder, retake, delete, and Back never loses pages
   const c = await openAssess(page);
   await page.click("#mode-btn-scan");
   await expect(page.locator("#scan-hint")).toHaveText("Point the camera at the sheet", { timeout: 30_000 });
+  const shutter = async () => (await page.locator("#scan-shutter").boundingBox())!;
+  const upright = page.viewportSize()!;
+  await page.setViewportSize({ width: 800, height: 380 });                 // phone turned sideways: controls on the right, all on screen
+  await expect(page.locator("#scan-ui")).toHaveClass(/sideways/);
+  await page.waitForTimeout(300); await shot(page, "15-sideways");
+  expect((await shutter()).x).toBeGreaterThan(600); expect((await shutter()).y + (await shutter()).height).toBeLessThan(380);
+  await page.setViewportSize(upright);
+  await expect(page.locator("#scan-ui")).not.toHaveClass(/sideways/);
   await page.click("#scan-auto");
   await page.evaluate((l) => (window as any).lay(l), PAGE2); await page.waitForTimeout(1500);
   await expect(page.locator(".scan-strip .scan-thumb")).toHaveCount(0);       // automatic capture is off

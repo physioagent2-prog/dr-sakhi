@@ -121,11 +121,12 @@ html body.in-app .scan-other .mode-option-v2 { flex: 1 1 0 !important; min-width
 html body.in-app .scan-ask .scan-danger { background: var(--ds-err) !important; border-color: var(--ds-err) !important; color: #fff !important; }
 
 /* Sideways phone or wide window: controls beside the picture */
-@media (orientation: landscape) and (max-height: 560px) {
-  #scan-camera { display: grid; grid-template: "top top" auto "stage ctl" 1fr "bottom bottom" auto / 1fr 110px; }
-  #scan-camera .scan-top { grid-area: top; padding-bottom: 0; } #scan-camera .scan-stage { grid-area: stage; } #scan-camera .scan-controls { grid-area: ctl; flex-direction: column-reverse; padding: 4px; } #scan-camera .scan-bottom { grid-area: bottom; min-height: 0; padding-top: 2px; }
-  .scan-thumb { height: 50px; }
-}
+/* Phone held sideways. Set by the page from its real size: inside the Android app a media query sees no height at all,
+   so "orientation: landscape" is true there even upright. */
+.scan-ui.sideways #scan-camera { display: grid; grid-template: "top top" auto "stage ctl" 1fr "bottom bottom" auto / 1fr 110px; }
+.scan-ui.sideways .scan-top { grid-area: top; padding-bottom: 0; } .scan-ui.sideways .scan-stage { grid-area: stage; }
+.scan-ui.sideways .scan-controls { grid-area: ctl; flex-direction: column-reverse; padding: 4px; } .scan-ui.sideways .scan-bottom { grid-area: bottom; min-height: 0; padding-top: 2px; }
+.scan-ui.sideways .scan-thumb { height: 50px; }
 @media (prefers-reduced-motion: reduce) { .scan-flash.go, .scan-thumb.new { animation: none; } .scan-spin { animation-duration: 2s; } }
 /* Messages must not cover the page strip and Continue while the scanner is open. */
 html body.scanning #toast-container { top: calc(70px + env(safe-area-inset-top, 0px)) !important; bottom: auto !important; }

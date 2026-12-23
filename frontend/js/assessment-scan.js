@@ -120,7 +120,8 @@
     el.addEventListener('click', onClick);
     $('scan-file').addEventListener('change', function () { var f = Array.from(this.files); this.value = ''; addFiles(f); });
     $('scan-video').addEventListener('loadedmetadata', layout);
-    window.addEventListener('resize', function () { if (S) layout(); });
+    window.addEventListener('resize', function () { if (S) { turned(); layout(); } });
+
     document.addEventListener('visibilitychange', function () {
       if (!S || S.view !== 'camera') return;
       if (document.hidden) stopCamera(); else startCamera();
@@ -149,13 +150,18 @@
     document.querySelectorAll('#toast-container .ds-toast.info').forEach(function (t) { t.remove(); });
     document.body.style.overflow = 'hidden';
     history.pushState({ scan: 1 }, '');
-    strip(); setAuto(true); show('camera');
+    turned(); strip(); setAuto(true); show('camera');
     S.eye = new Helper('camera');
     var me = S;
     S.eye.load().then(function () { me.eyeReady = true; }, function (e) {
       if (S !== me || e.message === 'closed') return;
       me.eyeFailed = true; hint('manual');       // the manual button still works, without finding the edges
     });
+  }
+
+  function turned() {   // phone held sideways: controls move to the right (see scan.css)
+    var ui = $('scan-ui');
+    ui.classList.toggle('sideways', ui.clientWidth > ui.clientHeight && ui.clientHeight <= 560);
   }
 
   function requestClose() {
