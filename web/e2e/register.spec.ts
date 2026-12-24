@@ -146,7 +146,7 @@ test("typed age, a shared number, booking right after saving, and editing", asyn
   await page.click("#vp-edit-btn");
   await expect(page.locator("#vp-edit-phone")).toHaveValue(phone);
   await expect(page.locator("#vp-edit-form .reg-tel span")).toHaveText("+91");
-  const look = (form: string) => page.evaluate((sel) => [...document.querySelectorAll(`${sel} .reg-f`)].map((f) => ["label", "input, select, textarea"].map((q) => {
+  const look = (form: string) => page.evaluate((sel) => Array.from(document.querySelectorAll(`${sel} .reg-f`)).map((f) => ["label", "input, select, textarea"].map((q) => {
     const e = f.querySelector(q)!, c = getComputedStyle(e);
     return [q === "label" ? e.textContent : e.getAttribute("placeholder"), c.fontSize, c.fontWeight, c.fontFamily, c.color, c.textTransform, c.borderRadius, c.padding, c.minHeight, c.backgroundColor].join("|");
   })), form);
