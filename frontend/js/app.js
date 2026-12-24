@@ -712,13 +712,15 @@ function ageProblem(age) {
     return /^\d{1,3}$/.test(age) && Number(age) <= 120 ? '' : 'Enter the age in years, from 0 to 120.';
 }
 
+function dobProblem(input) {
+    if (!input.value) return input.validity.badInput ? 'Enter the full date, or clear it.' : '';
+    if (input.value > localToday()) return 'Date of birth can\'t be in the future.';
+    return yearsSince(input.value) > 120 ? 'Check the year of birth.' : '';
+}
+
 const REG_CHECKS = {
     'reg-name': v => (v ? '' : 'Enter the patient\'s full name.'),
-    'reg-dob': v => {
-        if (!v) return document.getElementById('reg-dob').validity.badInput ? 'Enter the full date, or clear it.' : '';
-        if (v > localToday()) return 'Date of birth can\'t be in the future.';
-        return yearsSince(v) > 120 ? 'Check the year of birth.' : '';
-    },
+    'reg-dob': () => dobProblem(document.getElementById('reg-dob')),
     'reg-age': ageProblem,
     'reg-gender': v => (v ? '' : 'Select the gender.'),
     'reg-phone': v => (!v ? 'Enter the contact number.' : v.length === 10 ? '' : `Enter 10 digits. This has ${v.length}.`),
@@ -735,7 +737,7 @@ function checkRegField(id) {
 /** The date of birth decides the age; without one, staff type the age. */
 function syncRegAge() {
     const age = document.getElementById('reg-age'), dob = regVal('reg-dob');
-    const known = !!dob && !REG_CHECKS['reg-dob'](dob);
+    const known = !!dob && !REG_CHECKS['reg-dob']();
     if (known) age.value = yearsSince(dob);
     else if (age.readOnly) age.value = '';
     age.readOnly = known;
@@ -2827,6 +2829,7 @@ function togglePatientEdit(enable) {
     
     const editBtn = document.getElementById('vp-edit-btn');
     const actionRow = document.getElementById('vp-edit-actions');
+    document.getElementById('vp-edit-name-row').style.display = enable ? 'block' : 'none';
     
     if (enable) {
         // Switch to Edit Mode
@@ -2837,7 +2840,7 @@ function togglePatientEdit(enable) {
         document.getElementById('vp-edit-dob').value = currentPatientData?.dob || '';
         const dobEdit = document.getElementById('vp-edit-dob'), ageEdit = document.getElementById('vp-edit-age');
         const syncAge = () => {
-            const known = dobEdit.value && dobEdit.value <= localToday();
+            const known = dobEdit.value && !dobProblem(dobEdit);
             if (known) ageEdit.value = yearsSince(dobEdit.value);
             ageEdit.readOnly = !!known;
         };
@@ -2846,6 +2849,7 @@ function togglePatientEdit(enable) {
         dobEdit.oninput = syncAge;
         syncAge();
         document.getElementById('vp-edit-problem').value = currentPatientData?.problem || '';
+        document.getElementById('vp-edit-name').value = currentPatientData?.full_name || '';
         document.getElementById('vp-edit-gender').value = currentPatientData?.gender || '';
         document.getElementById('vp-edit-phone').value = currentPatientData?.phone || '';
         document.getElementById('vp-edit-email').value = currentPatientData?.email || '';
@@ -2920,18 +2924,23 @@ function togglePatientEdit(enable) {
 
 async function savePatientProfile() {
     if (!currentViewPatientId) return;
-    const email = document.getElementById('vp-edit-email').value.trim();
-    if (email && !V1.EMAIL.test(email)) {
-        showToast('Please enter a valid email address, or leave it empty.', 'warning');
-        return;
-    }
-    const dob = document.getElementById('vp-edit-dob').value, age = document.getElementById('vp-edit-age').value.trim();
-    if (dob > localToday()) {
-        showToast('Date of birth can\'t be in the future.', 'warning');
-        return;
-    }
-    if (age && ageProblem(age)) {
-        showToast(ageProblem(age), 'warning');
+    const val = id => document.getElementById(id).value.trim();
+    const name = val('vp-edit-name'), email = val('vp-edit-email'), dob = val('vp-edit-dob'), age = val('vp-edit-age');
+    // A number saved before the ten-digit rule may stay as it is; a changed one must follow it
+    const phoneKept = val('vp-edit-phone') !== '' && val('vp-edit-phone') === (currentPatientData?.phone || '').trim();
+    const phone = phoneKept ? currentPatientData.phone : tenDigits(val('vp-edit-phone'));
+    // The same rules as on Register
+    const problems = [
+        ['vp-edit-name', REG_CHECKS['reg-name'](name)],
+        ['vp-edit-dob', dobProblem(document.getElementById('vp-edit-dob'))],
+        ['vp-edit-age', ageProblem(age)],
+        ['vp-edit-gender', REG_CHECKS['reg-gender'](val('vp-edit-gender'))],
+        ['vp-edit-phone', phoneKept ? '' : REG_CHECKS['reg-phone'](phone)],
+        ['vp-edit-email', email && !V1.EMAIL.test(email) ? 'Please enter a valid email address, or leave it empty.' : '']
+    ].filter(([, problem]) => problem);
+    if (problems.length) {
+        showToast(problems[0][1], 'warning');
+        document.getElementById(problems[0][0]).focus();
         return;
     }
     
@@ -2962,10 +2971,10 @@ async function savePatientProfile() {
 
         const updateData = {
             // With a date of birth the age is worked out from it; otherwise keep the typed age and when it was typed
-            dob, date_of_birth: dob, age: dob || !age ? null : Number(age), age_on: dob || !age ? null : localToday(),
+            full_name: name, dob, date_of_birth: dob, age: dob ? null : Number(age), age_on: dob ? null : localToday(),
             problem: document.getElementById('vp-edit-problem').value.trim(),
             gender: document.getElementById('vp-edit-gender').value,
-            contact_number: document.getElementById('vp-edit-phone').value,
+            phone: phoneKept ? phone : `+91 ${phone}`, contact_number: phoneKept ? phone : `+91 ${phone}`,
             email: email,
             occupation: document.getElementById('vp-edit-occ').value,
             address: document.getElementById('vp-edit-address').value,

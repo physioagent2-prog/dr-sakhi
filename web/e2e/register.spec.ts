@@ -140,6 +140,25 @@ test("typed age, a shared number, booking right after saving, and editing", asyn
   await page.fill("#vp-edit-problem", "Back pain"); await page.locator("#vp-edit-actions .done-btn").click();
   await expect(page.locator("#vp-problem")).toHaveText("Back pain");
   const [saved] = await find(c.call, c.name);
+
+  const renamed = `${c.name} Patel`, save = page.locator("#vp-edit-actions .done-btn"), warning = page.locator(".ds-toast.warning").last();
+  await page.click("#vp-edit-btn");
+  await page.fill("#vp-edit-name", " "); await save.click();
+  await expect(warning).toContainText("full name");
+  await page.fill("#vp-edit-name", renamed);
+  await page.fill("#vp-edit-phone", "98765"); await save.click();
+  await expect(warning).toContainText("10 digits");
+  await page.fill("#vp-edit-phone", "9876501234");
+  await shot(page, "6-edit-profile");
+  await save.click();
+  await expect(page.locator("#vp-name")).toHaveText(renamed);
+  await expect(page.locator("#vp-phone")).toHaveText("+91 9876501234");
+  await expect(page.locator("#vp-edit-name")).toBeHidden();
+  const after = await c.call(`/patients/${saved.id}/profile`);
+  expect(after.appointments[0].patient_name).toBe(renamed);
+  expect(after.patient.extra.age).toBe(61);
+  await page.evaluate(() => (window as any).closeViewPanel());
+  await expect(row(page, renamed)).toHaveCount(1);
   expect([saved.occupation, saved.address, saved.extra.age, saved.extra.problem]).toEqual(["", "", 61, "Back pain"]);
   expect(c.errors).toEqual([]);
 });

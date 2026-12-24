@@ -11,6 +11,7 @@ First structured version.
   from this page (it is still in the patient's record under Edit Profile, and nothing saved before is removed). New:
   age (required; from the date of birth, or typed), a short description of the problem, and a fixed +91 with exactly ten
   digits. Gender is required and no longer starts on Male. A number that is already registered gives a warning.
+  Edit Profile can change the full name too and follows the same rules.
 - Dashboard: Pending Appointments is now New patients, with age, gender, phone and problem, and Schedule and Start
   assessment buttons. The problem fills the chief complaint of the first assessment. Saving that assessment books a
   waiting patient for today at the current time, so they move to the Appointments list. No new Android version needed.

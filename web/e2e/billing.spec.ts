@@ -217,6 +217,7 @@ test("the patient's email can be given at registration and changed in their pane
   await page.evaluate((id) => (window as any).openViewPanel(id), c.patient.id);
   await expect(page.locator("#vp-email")).toHaveText("--");
   await page.click("#vp-edit-btn");
+  await page.fill("#vp-edit-age", "45");  // required, and this patient was saved without one
   await page.fill("#vp-edit-email", "asha@patient"); await page.locator("#vp-edit-actions .done-btn").click();
   await expect(page.locator(".ds-toast.warning")).toContainText("valid email");
   await page.fill("#vp-edit-email", "asha@patient.example"); await page.locator("#vp-edit-actions .done-btn").click();
