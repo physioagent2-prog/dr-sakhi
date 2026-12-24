@@ -2,7 +2,8 @@
 import { expect, test, type Cookie, type Page } from "@playwright/test";
 
 // The assessment form (sections 2 to 9 of the clinic's paper form and the doctor's own notes), voice notes and the patient's record.
-const APP = "http://127.0.0.1:8000/app/", API = "http://127.0.0.1:8000/api";
+// On the second backend: clinic.spec.ts and scan.spec.ts use up the sign-ins the first one allows.
+const APP = "http://127.0.0.1:8001/app/", API = "http://127.0.0.1:8001/api";
 const SHOTS = process.env.ASSESS_SHOTS;
 
 test.describe.configure({ timeout: 90_000 });
