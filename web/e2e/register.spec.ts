@@ -77,7 +77,7 @@ test("required fields, age from the date of birth and a ten-digit number", async
 test("save, see them under New patients, then start the assessment", async ({ page }) => {
   const c = await open(page), phone = newPhone();
   await fill(page, c.name, phone);
-  await page.fill("#reg-problem", "Knee pain <b>for</b> 2 weeks"); await page.fill("#reg-occupation", "Teacher"); await page.fill("#reg-address", "4 Ring Road, Surat");
+  await page.fill("#reg-problem", "Knee pain <b>for</b> 2 weeks"); await page.fill("#reg-occupation", "Teacher"); await page.fill("#reg-referred", "Dr. A Rao"); await page.fill("#reg-address", "4 Ring Road, Surat");
   await shot(page, "2-filled");
   await page.click("#reg-save");
   await expect(page.locator("#reg-done-title")).toHaveText(`${c.name} is saved`);
@@ -91,14 +91,20 @@ test("save, see them under New patients, then start the assessment", async ({ pa
   await shot(page, "4-dashboard");
   await row(page, c.name).locator('[data-np="view"]').click();
   await expect(page.locator("#vp-occ")).toHaveText("Teacher");
+  await expect(page.locator("#vp-referred")).toHaveText("Dr. A Rao");
   await expect(page.locator("#vp-problem")).toContainText("Knee pain");
   await page.evaluate(() => (window as any).closeViewPanel());
 
   await row(page, c.name).locator('[data-np="assess"]').click();
   await expect(page.locator("#as-chief_complaint")).toHaveValue("Knee pain <b>for</b> 2 weeks");
   await page.evaluate(() => (window as any).selectAssessmentMode("manual"));
+  // The doctor's name from registration is on the form; a correction there goes to the patient's record, not to the assessment
+  await expect(page.locator("#as-referred_by")).toHaveValue("Dr. A Rao");
+  await page.fill("#as-referred_by", "Dr. Anil Rao");
   await page.evaluate(() => (window as any).saveAssessment("draft"));
   const [p] = await find(c.call, c.name);
+  await expect.poll(async () => (await c.call(`/patients/${p.id}`)).extra.referred_by).toBe("Dr. Anil Rao");
+  expect((await c.call(`/patients/${p.id}/assessments/latest?session_number=1`)).extra.referred_by).toBeUndefined();
   await expect.poll(async () => (await c.call(`/patients/${p.id}/profile`)).appointments.map((a: any) => a.status)).toEqual(["Confirmed"]);
   await page.locator('#a-nav [data-go="dashboard"]').click();
   await expect(row(page, c.name)).toHaveCount(0);
@@ -138,8 +144,10 @@ test("typed age, a shared number, booking right after saving, and editing", asyn
   await expect(page.locator("#vp-age")).toHaveText("61");
   await page.click("#vp-edit-btn");
   await expect(page.locator("#vp-edit-occupation")).toHaveValue("");
+  await page.fill("#vp-edit-referred", "Dr. B Shah");
   await page.fill("#vp-edit-problem", "Back pain"); await page.locator("#vp-edit-actions .done-btn").click();
   await expect(page.locator("#vp-problem")).toHaveText("Back pain");
+  await expect(page.locator("#vp-referred")).toHaveText("Dr. B Shah");
   const [saved] = await find(c.call, c.name);
 
   const renamed = `${c.name} Patel`, save = page.locator("#vp-edit-actions .done-btn");

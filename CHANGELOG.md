@@ -9,7 +9,7 @@ First structured version.
 
 - Patient registration: only personal information now, with a Save patient button; the Medical history section is gone
   from this page (it is still in the patient's record under Edit Profile, and nothing saved before is removed). New:
-  age (required; from the date of birth, or typed), a short description of the problem, and a fixed +91 with exactly ten
+  age (required; from the date of birth, or typed), a short description of the problem, the referring doctor (optional), and a fixed +91 with exactly ten
   digits. Gender is required and no longer starts on Male. A number that is already registered gives a warning.
   Edit Profile can change the full name too and follows the same rules.
 - Scheduling: an appointment is either Scheduled or Cancelled; Pending is gone from the screens. Anyone still waiting for
@@ -25,8 +25,8 @@ First structured version.
   and referral, medical history, present complaint, function, posture and gait, range of motion, muscle strength, special
   tests, sensation and reflexes, findings and problem list), plus what doctors write beside the boxes: affected side, blood
   pressure, pain at its worst, other observations, reports and scans, and doctor's notes. Pain starts empty instead of
-  5/10, and "not recorded" is saved as such (`pain_score` can be null). Medical history is kept once, in the patient's
-  record. Scan paper reads the same sections, also muscle strength tables and joined-up printed words, leaves the treatment
+  5/10, and "not recorded" is saved as such (`pain_score` can be null). Medical history and the
+  referring doctor are kept once, in the patient's record. Scan paper reads the same sections, also muscle strength tables and joined-up printed words, leaves the treatment
   plan out and says so. Voice notes return the same fields (`fields` on `POST /api/patients/{id}/voice-notes`) and fill
   the form without replacing what the doctor wrote. The patient's record and the AI plan use the new sections; the
   referring doctor's name is not sent to the AI planner. Sessions are named Assessment, Session 2, Session 3.

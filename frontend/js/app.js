@@ -48,7 +48,8 @@ function getPatientSnapshot() {
             "Contact Number": document.getElementById('reg-phone').value,
             "Address": document.getElementById('reg-address').value,
             "Problem": document.getElementById('reg-problem').value,
-            "Occupation": document.getElementById('reg-occupation').value
+            "Occupation": document.getElementById('reg-occupation').value,
+            "Referred By": document.getElementById('reg-referred').value
         }
     };
 }
@@ -377,7 +378,7 @@ async function selectAssessmentPatient(p, sessionNumber = null) {
 
 /* The form itself is drawn from js/assessment-fields.js, the one list of what an assessment holds. */
 let assessmentForm = null;
-let loadedHistory = null;      // the patient's medical history as it was when the form was filled; null = could not be loaded
+let loadedFromRecord = null;      // medical history and referring doctor from the patient's record, as they were when the form was filled; null = could not be loaded
 let voiceFilledForm = false;   // voice notes filled something in the form that is open now
 
 function asForm() {
@@ -406,7 +407,7 @@ function clearAssessmentForm() {
     document.getElementById('pt-filled').hidden = true;
 }
 
-/** Shows an assessment in the form and in the voice notes box. Medical history comes from the patient's record. */
+/** Shows an assessment in the form and in the voice notes box. Medical history and the referring doctor come from the patient's record. */
 function fillAssessmentForm(a) {
     clearAssessmentForm();
     asForm().fill({ ...(a || {}), extra: undefined });
@@ -488,11 +489,11 @@ async function loadAssessmentForSession() {
     loadedAssessment = saved.find(a => a.session_number === sessionNumber) || null;
     // Nothing seen for this session: if a colleague has saved one meanwhile, saving says so instead of replacing it
     if (!loadedAssessment) Versions.note('assessment', `${patientId}:${sessionNumber}`, { version: 0 });
-    loadedHistory = profile ? AssessmentFields.historyIn(profile.patient.medical_history) : null;
+    loadedFromRecord = profile ? AssessmentFields.patientAnswers(profile.patient) : null;
     // What the front desk wrote down starts the first assessment
     const start = !loadedAssessment && sessionNumber === 1 ? { chief_complaint: (profile && profile.patient.problem) || '' } : {};
-    fillAssessmentForm({ ...start, ...loadedAssessment, ...loadedHistory });
-    if (!loadedHistory) asForm().hint('conditions', 'The medical history could not be loaded. Open the patient again before you change it.');
+    fillAssessmentForm({ ...start, ...loadedAssessment, ...loadedFromRecord });
+    if (!loadedFromRecord) asForm().hint('conditions', 'The medical history could not be loaded. Open the patient again before you change it.');
     renderAssessmentBanner(sessionNumber);
     if (window.AssessmentScan) AssessmentScan.onSession(patientId, sessionNumber);
 }
@@ -693,6 +694,7 @@ function patientFields(prefix) {
         el('dob').max = localToday();
         ['email', 'address', 'problem', 'occupation', 'gender', 'dob'].forEach(k => { el(k).value = p[k] || ''; });
         el('name').value = p.full_name || '';
+        el('referred').value = p.referred_by || '';
         el('age').value = patientAge(p);
         el('age').readOnly = !!p.dob;
         keepPhone(p.phone || '');
@@ -705,7 +707,7 @@ function patientFields(prefix) {
             full_name: val('name'), dob, date_of_birth: dob, gender: val('gender'),
             age: dob ? null : Number(val('age')), age_on: dob ? null : localToday(),
             phone: el('phone').dataset.kept ? val('phone') : `+91 ${val('phone')}`,
-            email: val('email'), address: val('address'), problem: val('problem'), occupation: val('occupation')
+            email: val('email'), address: val('address'), problem: val('problem'), occupation: val('occupation'), referred_by: val('referred')
         };
     }
 
@@ -1374,19 +1376,22 @@ function collectAssessmentForm() {
     return asForm().read();
 }
 
-/** Saves changed medical history to the patient's record, on top of what is there now. */
-async function saveMedicalHistory(patientId, answers) {
-    if (!loadedHistory) {
-        if (AssessmentFields.HISTORY.some(k => answers[k].length)) throw new Error('the medical history could not be loaded. Open the patient again and try once more.');
+/** Saves changed medical history and referring doctor to the patient's record, on top of what is there now. */
+async function savePatientAnswers(patientId, answers) {
+    if (!loadedFromRecord) {
+        if (AssessmentFields.PATIENT.some(k => answers[k].length)) throw new Error('the medical history could not be loaded. Open the patient again and try once more.');
         return;
     }
     const changed = {};
-    AssessmentFields.HISTORY.forEach(k => {
-        if (JSON.stringify(answers[k]) !== JSON.stringify(k === 'conditions' ? tidyConditions(loadedHistory[k]) : loadedHistory[k].trim())) changed[k] = answers[k];
+    AssessmentFields.PATIENT.forEach(k => {
+        if (JSON.stringify(answers[k]) !== JSON.stringify(k === 'conditions' ? tidyConditions(loadedFromRecord[k]) : loadedFromRecord[k].trim())) changed[k] = answers[k];
     });
     if (!Object.keys(changed).length) return;
     const { patient } = await API.getPatientProfile(patientId);
-    await API.updatePatientProfile(patientId, { medical_history: AssessmentFields.historyOut(patient.medical_history, changed) });
+    const update = {};
+    if (changed.referred_by !== undefined) update.referred_by = changed.referred_by;
+    if (AssessmentFields.HISTORY.some(k => changed[k] !== undefined)) update.medical_history = AssessmentFields.historyOut(patient.medical_history, changed);
+    await API.updatePatientProfile(patientId, update);
 }
 
 // Conditions the way the form gives them back: its own names in its own order, then the others.
@@ -1428,11 +1433,11 @@ async function saveAssessment(status = 'completed', fromVoice = false) {
         entry_mode: fromVoice || voiceFilledForm ? 'voice' : 'manual',
         date: new Date().toISOString()
     };
-    AssessmentFields.HISTORY.forEach(k => delete data[k]);   // kept once, in the patient's record
+    AssessmentFields.PATIENT.forEach(k => delete data[k]);   // kept once, in the patient's record
     if (window.AssessmentScan) AssessmentScan.beforeSave(data);
 
     try {
-        await saveMedicalHistory(patientId, form);
+        await savePatientAnswers(patientId, form);
         await API.createAssessment(data);
         showToast(status === 'draft'
             ? `Draft saved for ${assessmentLabel(sessionNumber) === 'Assessment' ? 'the first assessment' : assessmentLabel(sessionNumber)}. Finish it any time from Assess or the patient's record.`
@@ -2029,6 +2034,7 @@ function renderPatientView(data) {
     document.getElementById('vp-age').textContent = patientAge(p) === '' ? '--' : patientAge(p);
     document.getElementById('vp-gender').textContent = p.gender || '--';
     document.getElementById('vp-occ').textContent = p.occupation || '--';
+    document.getElementById('vp-referred').textContent = p.referred_by || '--';
     document.getElementById('vp-problem').textContent = p.problem || '--';
     document.getElementById('vp-phone').textContent = p.phone || '--';
     document.getElementById('vp-email').textContent = p.email || '--';
@@ -2148,7 +2154,7 @@ function editVpAssessment(sessionNumber) {
                 <button class="a-btn" onclick="cancelVpAssessmentEdit(${sessionNumber})">Cancel</button>
             </div>
         </div>`;
-    // Medical history belongs to the patient, not to one assessment: it is under Edit
+    // Medical history and the referring doctor belong to the patient, not to one assessment: they are under Edit profile
     vpForms[sessionNumber] = AssessmentForm.create(body.querySelector('.vp-as-form'), { prefix: `vp-ed${sessionNumber}-`, only: f => !f.patient });
     vpForms[sessionNumber].fill(a);
 }
@@ -2201,7 +2207,7 @@ function closeViewPanel(e) {
 
 let vpHistoryForm = null;
 function vpHistory() {
-    if (!vpHistoryForm) vpHistoryForm = AssessmentForm.create(document.getElementById('vp-history-form'), { prefix: 'vp-', plain: true, only: f => f.patient });
+    if (!vpHistoryForm) vpHistoryForm = AssessmentForm.create(document.getElementById('vp-history-form'), { prefix: 'vp-', plain: true, only: f => AssessmentFields.HISTORY.includes(f.key) });
     return vpHistoryForm;
 }
 

@@ -188,6 +188,7 @@
       if (empty(now)) return;
       if (empty(was)) { out[f.key] = now; filled.push(f.label); return; }
       if (AF.text(f, was).toLowerCase() === AF.text(f, now).toLowerCase()) return;
+      if (f.single) { kept.push(f.label); return; }
       if (f.type === 'text' || f.type === 'area') {
         if (was.toLowerCase().indexOf(String(now).toLowerCase()) >= 0) return;
         out[f.key] = was + (f.type === 'area' ? '\n' : ', ') + now;

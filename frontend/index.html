@@ -622,6 +622,10 @@
                                 <label for="reg-occupation">Occupation</label>
                                 <input type="text" id="reg-occupation" autocomplete="off" maxlength="120" placeholder="Occupation">
                             </div>
+                            <div class="reg-f reg-wide">
+                                <label for="reg-referred">Referred by (doctor)</label>
+                                <input type="text" id="reg-referred" autocomplete="off" autocapitalize="words" maxlength="120" placeholder="Name of the doctor who sent the patient (optional)">
+                            </div>
                         </div>
                         <!-- Filled when another patient already has this contact number -->
                         <div id="reg-dup" class="reg-dup" role="alert" hidden></div>
@@ -1004,6 +1008,10 @@
                         <div class="vp-field" style="grid-column: 1/-1;">
                             <div class="vp-field-lbl">Occupation</div>
                             <div class="vp-field-val" id="vp-occ" style="overflow-wrap:anywhere">--</div>
+                        </div>
+                        <div class="vp-field" style="grid-column: 1/-1;">
+                            <div class="vp-field-lbl">Referred by (doctor)</div>
+                            <div class="vp-field-val" id="vp-referred" style="overflow-wrap:anywhere">--</div>
                         </div>
                     </div>
                     <!-- While editing: app.js puts a copy of the Register page's fields here, so the two always look the same -->

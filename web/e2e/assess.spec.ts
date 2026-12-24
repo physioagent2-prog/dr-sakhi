@@ -123,14 +123,14 @@ test("every section of the paper form is on the page, saved, and shown in the pa
 test("voice notes fill the same sections and never replace what the doctor wrote", async ({ page }) => {
   const c = await open(page);
   await page.click("#mode-btn-manual");
-  await page.fill("#as-chief_complaint", "Knee pain"); await pick(page, "onset", "Sudden"); await pick(page, "pain_types", "Dull");
+  await page.fill("#as-referred_by", "Dr. A Rao"); await page.fill("#as-chief_complaint", "Knee pain"); await pick(page, "onset", "Sudden"); await pick(page, "pain_types", "Dull");
   await page.route("**/voice-notes?**", (r) => r.fulfill({ status: 201, json: { id: "n1", patient_id: c.patient.id, session_number: 1, created_at: "", transcript: "knee pain three months, gradual, aching, sharp, takes amlodipine",
-    clinical_notes: "Duration:\n- 3 months", fields: { onset: "Gradual", duration: "3 months", pain_types: ["Sharp", "aching"], pain_intensity: 6, medications: "Amlodipine", mmt: [{ muscle: "Quadriceps", left: "", right: "3+", grade: "" }], reports: "<b>MRI</b> normal" } } }));
+    clinical_notes: "Duration:\n- 3 months", fields: { referred_by: "Dr. Row", onset: "Gradual", duration: "3 months", pain_types: ["Sharp", "aching"], pain_intensity: 6, medications: "Amlodipine", mmt: [{ muscle: "Quadriceps", left: "", right: "3+", grade: "" }], reports: "<b>MRI</b> normal" } } }));
   await page.click("#mode-btn-audio");
   await expect(page.locator("#pt-panel")).toHaveClass(/open/);
   await page.setInputFiles("#pt-audio-file", { name: "visit.m4a", mimeType: "audio/mp4", buffer: Buffer.from("x".repeat(3000)) });
   await expect(page.locator("#pt-filled")).toContainText("Filled in the form: Medications, Duration, Pain type, Pain intensity now, Muscle strength, Reports and scans (MRI, X-ray).");
-  await expect(page.locator("#pt-filled")).toContainText("Kept as you had it: Onset");
+  await expect(page.locator("#pt-filled")).toContainText("Kept as you had it: Referred by (doctor), Onset");
   await expect(page.locator("#pt-notes")).toHaveValue(/CLINICAL NOTES[\s\S]*FULL TRANSCRIPT/);
   await page.waitForTimeout(500); await page.locator("#pt-filled").scrollIntoViewIfNeeded(); await shot(page, "5-voice");
   await page.click("#pt-filled button");
