@@ -561,6 +561,7 @@ html body.in-app #register .reg-f [aria-invalid=true] { border-color: var(--ds-e
 .reg-done p { margin: 0 0 20px; color: var(--ds-ink-2); font-size: 14px; }
 .reg-done .reg-actions { justify-content: center; }
 .ds-dash-grid > * { min-width: 0; }
+.ds-dash-grid .b-filters { max-width: 100%; }
 .np-row { align-items: flex-start; flex-wrap: wrap; }
 .np-row .ds-prow-info { flex: 1 1 180px; }
 .np-name { display: block; max-width: 100%; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; font-size: 14px; text-align: left; cursor: pointer; }
@@ -974,3 +975,11 @@ body.ds-touring #trash-fab { visibility: hidden; }
 
 /* Same light look everywhere: Chrome's automatic dark mode must not recolour the pages. */
 :root { color-scheme: only light; }
+
+/* Patient panel while editing: the same fields and buttons as the rest of the app */
+#view-panel [id^="vp-edit-"].reg-input { box-sizing: border-box; min-height: 44px; margin-top: 4px; padding: 10px 12px !important; border: 1px solid #D3E0E1; border-radius: 12px; background: #fff; color: var(--ds-ink); font: inherit; font-size: 16px !important; }
+#view-panel [id^="vp-edit-"].reg-input:focus { border-color: var(--ds-p-500); box-shadow: var(--ds-ring); outline: 0; }
+#view-panel [id^="vp-edit-"].reg-input[readonly] { background: var(--ds-p-50); }
+#vp-edit-actions button { min-height: 44px; padding: 0 18px; border-radius: 99px; border: 1px solid var(--ds-line); background: #fff; color: var(--ds-ink-2); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+#vp-edit-actions .done-btn { background: var(--ds-p-700); border-color: var(--ds-p-700); color: #fff; }
+#vp-edit-actions .done-btn:disabled { opacity: .6; }
