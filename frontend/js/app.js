@@ -189,9 +189,14 @@ function setupAuthenticatedUI() {
    DASHBOARD LOGIC
    ========================================= */
 
+let dashboardLoad = 0;
+
 async function loadDashboard() {
+    // Refreshes can overlap (save, then book): an older one that answers late must not bring back old data
+    const load = ++dashboardLoad;
     try {
         const stats = await API.getDashboardStats();
+        if (load !== dashboardLoad) return;
         if (document.getElementById('stat-patients')) {
             document.getElementById('stat-patients').textContent = stats.active_patients;
             document.getElementById('stat-pending').textContent = stats.pending_appointments;
@@ -204,11 +209,15 @@ async function loadDashboard() {
             document.getElementById('dashboard-welcome').textContent = welcomeText;
         }
         
+        let waiting = null;
         // Populate Smart Appointments Board
         if (document.getElementById('appointments-board-list')) {
             try {
-                schedAllAppointments = await API.getAppointments();
+                const appointments = await API.getAppointments();
+                if (load !== dashboardLoad) return;
+                schedAllAppointments = appointments;
                 renderAppointmentsBoard(); // Use default active filter
+                waiting = appointments.filter(a => a.status === 'Pending');
             } catch(e) {
                 console.error("Failed to load appointments for board", e);
             }
@@ -222,7 +231,7 @@ async function loadDashboard() {
         // Populate selection dropdowns (also gives the pending list its phone numbers)
         await loadPatientSelects();
 
-        renderNewPatients(schedAllAppointments.filter(a => a.status === 'Pending'));
+        if (waiting && load === dashboardLoad) renderNewPatients(waiting);
     } catch (err) {
         console.error("Dashboard stats failed", err);
     }

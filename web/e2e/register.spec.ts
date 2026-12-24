@@ -174,3 +174,35 @@ test("typed age, a shared number, booking right after saving, and editing", asyn
   expect([saved.occupation, saved.address, saved.extra.age, saved.extra.problem]).toEqual(["", "", 61, "Back pain"]);
   expect(c.errors).toEqual([]);
 });
+
+test("a slow, older dashboard refresh never brings back a patient who was just booked", async ({ page }) => {
+  const c = await open(page);
+  await fill(page, c.name, newPhone());
+  await page.click("#reg-save");
+  await expect(page.locator("#reg-done-title")).toBeVisible();
+  await page.locator('#a-nav [data-go="dashboard"]').click();
+  await expect(row(page, c.name)).toHaveCount(1);
+
+  // The first refresh reads the appointments before the booking, but its answer arrives last
+  let release = () => {}, held = false;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/appointments", async (route) => {
+    if (held || route.request().method() !== "GET") return route.continue();
+    held = true;
+    const old = await route.fetch();
+    await gate;
+    await route.fulfill({ response: old });
+  });
+  await page.evaluate(() => { (window as any).slow = (window as any).loadDashboard(); });
+  await expect.poll(() => held).toBe(true);
+  const [p] = await find(c.call, c.name);
+  const [a] = (await c.call(`/patients/${p.id}/profile`)).appointments;
+  await page.waitForTimeout(500);  // the held answer has been read from the server by now
+  await c.call(`/appointments/${a.id}`, "PATCH", { date: `${new Date().getFullYear() + 1}-06-15`, time: test.info().project.name === "mobile" ? "09:10" : "09:20", status: "Confirmed" });
+  await page.evaluate(() => (window as any).loadDashboard());
+  await expect(row(page, c.name)).toHaveCount(0);
+  release();
+  await page.evaluate(() => (window as any).slow);
+  await expect(row(page, c.name)).toHaveCount(0);
+  expect(c.errors).toEqual([]);
+});
