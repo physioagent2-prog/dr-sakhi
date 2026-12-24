@@ -71,6 +71,12 @@ RED_FLAGS: List[Tuple[str, str]] = [
     (r"bilateral\s*(numbness|tingling|weakness)", "Bilateral neurological symptoms"),
 ]
 
+# Answers of the assessment form that have no field of their own in the API (they are in `extra`), as the model reads them.
+# The referring doctor's name stays out: it is not needed for a plan.
+FORM_ANSWERS = ("diagnosis", "body_part", "affected_side", "blood_pressure", "duration", "pain_worst",
+                "aggravating_factors", "relieving_factors", "adl_affected", "gait", "observations", "sensations",
+                "reflexes", "findings", "problem_list", "reports", "doctor_notes")
+
 HOME_ITEMS = {"none", "bodyweight", "body weight", "no equipment", "chair", "wall", "towel", "pillow", "bed",
               "stairs", "step at home", "table", "kitchen counter", "water bottle", "floor", "sofa", "door frame"}
 UNIVERSAL_CLINIC = {"none", "bodyweight", "body weight", "no equipment", "chair", "wall", "towel", "pillow",
@@ -205,8 +211,10 @@ def _assessment_extra(a: dict) -> dict:
 def flags(ctx: dict, resources: dict) -> dict:
     """Clinical Safety Agent, before planning: red flags, missing and conflicting information."""
     p, a = ctx["patient"], ctx["assessment"] or {}
+    ae = _assessment_extra(a)
     text = " ".join(str(x) for x in [p.get("medical_history"), a.get("chief_complaint"), a.get("symptoms"),
-                                     a.get("special_tests"), a.get("transcript"), a.get("onset")] if x).lower()
+                                     a.get("special_tests"), a.get("transcript"), a.get("onset"),
+                                     *(ae.get(k) for k in FORM_ANSWERS)] if x).lower()
     red = sorted({label for pat, label in RED_FLAGS if re.search(pat, text)})
     missing, conflicts = [], []
 
@@ -223,9 +231,10 @@ def flags(ctx: dict, resources: dict) -> dict:
         need(bool(a.get("range_of_motion")), "Range of motion findings")
         need(bool(a.get("functional_limitations")), "Functional limitations")
         need(bool(a.get("special_tests")), "Special tests")
-        need(bool(a.get("onset")), "Onset / duration of symptoms")
+        need(bool(a.get("onset") or ae.get("duration")), "Onset / duration of symptoms")
+        need(a.get("pain_score") is not None, "Pain score")
     g = ctx.get("goals") or {}
-    need(bool(g.get("short_term_goals") or g.get("long_term_goals") or _assessment_extra(a).get("goals")),
+    need(bool(g.get("short_term_goals") or g.get("long_term_goals") or ae.get("goals")),
          "Patient goals and expected outcomes")
     if not resources["configured"]:
         missing.append("Clinic profile not completed (equipment and services may be incomplete)")
@@ -320,6 +329,15 @@ def _clip(s, n=1200):
     return s if len(s) <= n else s[:n] + "…"
 
 
+def _strength(extra: dict) -> str:
+    rows = [r for r in (extra.get("mmt") if isinstance(extra.get("mmt"), list) else []) if isinstance(r, dict)]
+    lines = [f"{r.get('muscle') or 'Muscle'}: " + ", ".join(f"{k} {r[k]}" for k in ("left", "right", "grade") if r.get(k))
+             for r in rows if any(r.get(k) for k in ("left", "right", "grade"))]
+    if extra.get("mmt_normal") is True:
+        lines.insert(0, "All tested muscles within normal limits")
+    return _clip("; ".join(lines), 1000)
+
+
 def for_ai(ctx: dict, resources: dict, fl: dict) -> dict:
     p, a = ctx["patient"], ctx["assessment"] or {}
     g = ctx.get("goals") or {}
@@ -346,10 +364,16 @@ def for_ai(ctx: dict, resources: dict, fl: dict) -> dict:
         },
         "safety_flags": {"red_flags": fl["red_flags"], "missing": fl["missing"], "conflicts": fl["conflicts"]},
     }
-    out["assessment"]["pain_score"] = a.get("pain_score") if a else "not recorded"
+    out["assessment"]["pain_score"] = a["pain_score"] if a.get("pain_score") is not None else "not recorded"
     out["assessment"]["pain_types"] = a.get("pain_types") or []
     if ae:
-        for k in ("rom_rows", "functional_rows", "outcome_measures", "observations"):
+        for k in FORM_ANSWERS:
+            if ae.get(k) not in (None, "", []):
+                out["assessment"][k] = _clip(ae[k], 600)
+        strength = _strength(ae)
+        if strength:
+            out["assessment"]["muscle_strength"] = strength
+        for k in ("rom_rows", "functional_rows", "outcome_measures"):
             if ae.get(k):
                 out["assessment"][k] = ae[k] if len(str(ae[k])) < 1500 else str(ae[k])[:1500]
     return out

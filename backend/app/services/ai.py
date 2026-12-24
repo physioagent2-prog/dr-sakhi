@@ -37,9 +37,10 @@ def _patient_context(patient_id: Optional[str], repo) -> str:
         lines.append(f"History: {patient['medical_history']}")
     assessment = repo.get_clinical("assessment", patient_id)
     if assessment:
+        pain = assessment.get("pain_score")
         lines.append(
             f"Latest assessment (session {assessment['session_number']}): complaint {assessment.get('chief_complaint')}, "
-            f"pain {assessment.get('pain_score')}/10, limitations {assessment.get('functional_limitations')}"
+            f"pain {'not recorded' if pain is None else f'{pain}/10'}, limitations {assessment.get('functional_limitations')}"
         )
     return "\n".join(lines)
 

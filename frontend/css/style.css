@@ -1905,8 +1905,6 @@ textarea{height:70px;resize:vertical}
     font-size: 14px;
 }
 
-#as-manual-col-left.path-locked, 
-#as-manual-col-right.path-locked, 
 #as-ai-wrapper.path-locked {
     filter: blur(15px) !important;
     pointer-events: none !important;

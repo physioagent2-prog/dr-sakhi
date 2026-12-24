@@ -405,7 +405,7 @@ const API = {
     // AUDIO UPLOADS
     // Sends the recording to the server, which transcribes it (Whisper) and writes clinical notes.
     // Each recording is saved in DynamoDB under the patient and session (GET /patients/{id}/voice-notes).
-    async uploadAudio(file, patientId, sessionNumber = 1, clinicalSnapshot = null) {
+    async uploadAudio(file, patientId, sessionNumber = 1) {
         const MAX_MB = 4;
         if (!file || !file.size) throw new Error('The recording is empty. Please record again.');
         if (file.size > MAX_MB * 1024 * 1024) {
@@ -492,16 +492,17 @@ const API = {
     async createAssessment(data) {
         const pid = data.patient_id;
         const session = parseInt(data.session_number || 1, 10) || 1;
-        const pain = parseInt(data.pain_intensity ?? data.pain_score ?? 0, 10);
+        const pain = parseInt(data.pain_intensity ?? data.pain_score, 10);
+        const words = (key, value) => AssessmentFields.text(AssessmentFields.field(key), value ?? '');
         const body = {
             session_number: session,
             chief_complaint: V1.str(data.chief_complaint || data.complaint).slice(0, 2000),
-            pain_score: Math.min(10, Math.max(0, isNaN(pain) ? 0 : pain)),
+            pain_score: isNaN(pain) ? null : Math.min(10, Math.max(0, pain)),   // null = not recorded
             onset: V1.str(data.onset).slice(0, 500),
             pain_types: V1.list(data.pain_types),
             symptoms: V1.str(data.associated_symptoms || data.symptoms).slice(0, 2000),
             posture_observation: V1.str(data.posture_observation).slice(0, 2000),
-            range_of_motion: V1.str(data.rom).slice(0, 2000),
+            range_of_motion: [data.rom_normal && 'All tested joints within normal limits', words('rom', data.rom ?? data.range_of_motion)].filter(Boolean).join('; ').slice(0, 2000),
             special_tests: V1.str(data.special_tests).slice(0, 2000),
             functional_limitations: V1.str(data.functional_limitations).slice(0, 2000),
             transcript: V1.str(data.transcript).slice(0, 20000),
@@ -531,20 +532,6 @@ const API = {
         if (rec) Versions.note('assessment', `${patientId}:${rec.session_number}`, rec);
         else if (sessionNumber) Versions.note('assessment', `${patientId}:${sessionNumber}`, { version: 0 });
         return V1.recordIn(rec);
-    },
-
-    async saveAudioTranscript(patientId, transcript, snapshot = null, sessionNumber = 1, status = 'completed') {
-        const existing = await this.getAssessment(patientId, sessionNumber);
-        const data = { ...(existing || {}), patient_id: patientId, session_number: sessionNumber, transcript, entry_mode: 'voice', status };
-        if (!data.chief_complaint && !data.complaint) {
-            // Use the AI notes' Chief Complaint line when there is one, so lists and plans show something useful.
-            const m = transcript.match(/Chief Complaint:?\s*\n?\s*-?\s*([^\n]+)/i);
-            data.chief_complaint = (m && !/not mentioned/i.test(m[1])) ? m[1].trim() : 'Voice assessment (see notes)';
-        }
-        if (snapshot) data.clinical_snapshot = snapshot;
-        ['id', 'created_at', 'updated_at', 'created_by', 'extra'].forEach(k => delete data[k]);
-        await this.createAssessment(data);
-        return { message: 'Transcription saved' };
     },
 
     // SESSION DESIGN & TREATMENT

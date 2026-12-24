@@ -135,7 +135,7 @@
             <span>${p.phone ? esc(p.phone) + ' · ' : ''}${p.plans.length ? p.plans.length + ' plan' + (p.plans.length > 1 ? 's' : '') : 'No plan yet'}</span></button>
           ${p.plans.map(pl => `
             <div class="txp-plan-row ${p.patient_id === S.patientId && pl.id === S.planId ? 'on' : ''}">
-              <button class="txp-link" onclick="TreatmentAI.openPlan('${p.patient_id}','${pl.id}')">Assessment S${pl.assessment_session} plan · <i>${esc(pl.status === 'approved' ? 'Approved' : pl.status === 'empty' ? 'Not generated' : 'Draft')}</i></button>
+              <button class="txp-link" onclick="TreatmentAI.openPlan('${p.patient_id}','${pl.id}')">${assessmentLabel(pl.assessment_session)} plan · <i>${esc(pl.status === 'approved' ? 'Approved' : pl.status === 'empty' ? 'Not generated' : 'Draft')}</i></button>
               <div class="txp-sess">${(pl.sessions || []).map(s => `
                 <button class="txp-sess-chip ${s.status === 'completed' ? 'done' : ''} ${p.patient_id === S.patientId && pl.id === S.planId && s.number === S.sessionNo ? 'on' : ''}"
                   onclick="TreatmentAI.openPlan('${p.patient_id}','${pl.id}',${s.number})">Session ${pad(s.number)}${s.approved ? ' ✓' : ''}</button>`).join('')}</div>
@@ -160,7 +160,7 @@
       <div class="txp-card"><h3 class="txp-hic">${ic('clipboard-check')} Treatment plans by assessment</h3>
         ${sessions.length ? sessions.map(a => {
           const pl = (S.ctx.plans || []).find(p => p.assessment_session === a.session_number);
-          return `<div class="txp-arow"><div><b>Assessment session ${a.session_number}</b> · ${esc(a.date)} · ${a.status === 'completed' ? 'Completed' : 'Draft'}</div>
+          return `<div class="txp-arow"><div><b>${assessmentLabel(a.session_number)}</b> · ${esc(a.date)} · ${a.status === 'completed' ? 'Completed' : 'Draft'}</div>
             ${a.status === 'completed'
               ? `<button class="btn btn-primary" onclick="TreatmentAI.openFromAssessment('${pid}',${a.session_number})">${pl ? 'Open treatment plan' : 'Start treatment planning'}</button>`
               : '<span class="txp-muted">Finish this assessment first</span>'}</div>`;
@@ -227,34 +227,26 @@
     return `
       <div class="txp-card txp-ctx">
         <div class="txp-ctx-head"><div><h3>${esc(p.full_name)}</h3>
-          <div class="txp-muted">${p.age != null ? p.age + ' y' : 'Age not recorded'} · ${esc(p.gender || 'Gender not recorded')}${p.occupation ? ' · ' + esc(p.occupation) : ''}${a.session_number ? ' · Assessment session ' + a.session_number : ''}</div></div>
+          <div class="txp-muted">${p.age != null ? p.age + ' y' : 'Age not recorded'} · ${esc(p.gender || 'Gender not recorded')}${p.occupation ? ' · ' + esc(p.occupation) : ''}${a.session_number ? ' · ' + assessmentLabel(a.session_number) : ''}</div></div>
           ${a.pain_score != null ? `<div class="txp-pain">Pain <b>${a.pain_score}</b>/10</div>` : ''}</div>
         ${flagBox}
         <details open><summary>Registration and medical history</summary>
           ${row('Date of birth', p.date_of_birth)}${row('Phone', p.phone)}${historyRow(p)}${row('Medications', p.medications)}${row('Registered', (p.registered_at || '').slice(0, 10))}</details>
-        <details ${withPlanInfo ? '' : 'open'}><summary>Present complaint, symptoms and pain</summary>
-          ${row('Chief complaint', a.chief_complaint)}${row('Onset', a.onset)}${row('Pain', a.pain_score != null ? a.pain_score + '/10' : '')}${row('Pain type', a.pain_types)}${row('Symptoms', a.symptoms)}</details>
-        <details><summary>Assessment findings</summary>
-          ${row('Posture', a.posture_observation)}${row('Range of motion', fmtRom(a))}${row('Special tests', a.special_tests)}${a.transcript ? row('Voice notes', a.transcript.slice(0, 1200)) : ''}</details>
-        <details><summary>Function and mobility</summary>${row('Functional limitations', a.functional_limitations)}</details>
+        ${AssessmentFields.SECTIONS.map((sec, i) => {
+          const rows = sec.fields.filter(x => !x.patient && (!(x.beside || x.type === 'flag') || AssessmentFields.text(x, AssessmentFields.value(a, x.key))));
+          return `<details ${!withPlanInfo && i < 3 ? 'open' : ''}><summary>${esc(sec.id === 'history' ? 'Blood pressure' : sec.title)}</summary>${rows.map(x => row(x.label, AssessmentFields.text(x, AssessmentFields.value(a, x.key)))).join('')}</details>`;
+        }).join('').replace(/<details [^>]*><summary>[^<]*<\/summary><\/details>/g, '')}
+        ${a.transcript ? `<details><summary>Voice notes</summary>${row('Notes', a.transcript.slice(0, 1200))}</details>` : ''}
         <details><summary>Goals and expected outcomes</summary>${row('Short-term', g.short_term_goals)}${row('Long-term', g.long_term_goals)}</details>
         <details><summary>Previous plans and sessions</summary>
-          ${prev.length ? prev.map(x => `<div class="txp-kv"><span>Assessment S${x.assessment_session}</span><div>${esc(x.status)} · ${(x.sessions || []).length} session(s)</div></div>`).join('') : '<div class="txp-muted">None</div>'}
-          ${(c.context.other_assessments || []).length ? `<div class="txp-kv"><span>Other assessments</span><div>${c.context.other_assessments.map(o => 'S' + o.session_number + ': ' + esc((o.chief_complaint || '').slice(0, 60))).join('<br>')}</div></div>` : ''}</details>
+          ${prev.length ? prev.map(x => `<div class="txp-kv"><span>${assessmentLabel(x.assessment_session)}</span><div>${esc(x.status)} · ${(x.sessions || []).length} session(s)</div></div>`).join('') : '<div class="txp-muted">None</div>'}
+          ${(c.context.other_assessments || []).length ? `<div class="txp-kv"><span>Other assessments</span><div>${c.context.other_assessments.map(o => assessmentLabel(o.session_number) + ': ' + esc((o.chief_complaint || '').slice(0, 60))).join('<br>')}</div></div>` : ''}</details>
         <details><summary>Clinic services, equipment and team</summary>
           ${row('Equipment', cl.equipment.map(e => e.name + (e.quantity > 1 ? ' ×' + e.quantity : '')))}
           ${row('Services', cl.services)}${row('Facilities', cl.facilities)}
           ${row('Session length', cl.session_minutes + ' min' + (cl.session_minutes_from_profile ? '' : ' (default)'))}
           ${row('Physiotherapists', cl.staff_counts.physiotherapists)}${row('Rehab assistants', cl.staff_counts.rehab_assistants)}${row('Treatment rooms', cl.treatment_rooms)}</details>
       </div>`;
-  }
-
-  function fmtRom(a) {
-    const ex = a.extra || {};
-    if (Array.isArray(ex.rom) && ex.rom.length) {
-      return ex.rom.filter(r => r.active || r.passive || r.pain).map(r => `${r.joint}: A ${r.active || '-'} / P ${r.passive || '-'}${r.pain ? ' (pain ' + r.pain + ')' : ''}`).join('; ');
-    }
-    return a.range_of_motion;
   }
 
   // ------------------------------------------------------------------ main plan view
@@ -270,7 +262,7 @@
     $('#txp-main').innerHTML = `
       ${contextHtml(S.ctx, true)}
       <div class="txp-card txp-gen">
-        <div class="txp-row-between"><h3>Treatment plan · Assessment S${pl.assessment_session}</h3>${statusLine}</div>
+        <div class="txp-row-between"><h3>Treatment plan · ${assessmentLabel(pl.assessment_session)}</h3>${statusLine}</div>
         ${gen && gen.issues && gen.issues.length ? `<div class="txp-flag amber"><b>Checks on the last AI draft</b><ul>${gen.issues.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
         <textarea id="txp-instr" class="txp-input" rows="2" placeholder="Optional instructions for the AI, e.g. 'avoid floor exercises, patient cannot kneel'"></textarea>
         ${fl.red_flags.length ? `<label class="txp-ack"><input type="checkbox" id="txp-ack"> I have reviewed the red flags above and want a conservative draft anyway.</label>` : ''}

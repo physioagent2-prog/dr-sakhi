@@ -7,6 +7,12 @@ from app.services import voice
 
 AUDIO = b"\x1aE\xdf\xa3" + b"0" * 2048  # looks like a small webm file
 
+ANSWER = {
+    "chief_complaint": "Right knee pain, 3 weeks", "pain_intensity": "6/10", "pain_worst": 14, "onset": "Not mentioned",
+    "pain_types": ["Dull"], "rom": [{"joint": "Knee, right", "active": 110}, {"joint": "Hip"}, "bad"],
+    "mmt": [{"muscle": "Quadriceps", "right": "3+"}], "treatment_plan": "not a field of the form",
+}
+
 
 @pytest.fixture
 def groq(monkeypatch):
@@ -20,7 +26,7 @@ def groq(monkeypatch):
         if path == "audio/transcriptions":
             return {"text": " Patient has right knee pain for three weeks, pain 6 out of 10. "}
         if path == "chat/completions":
-            return {"choices": [{"message": {"content": "Chief Complaint:\n- Right knee pain, 3 weeks"}}]}
+            return {"choices": [{"message": {"content": json.dumps(ANSWER)}}]}
         raise AssertionError(path)
 
     monkeypatch.setattr(voice, "_request", fake_request)
@@ -42,6 +48,13 @@ def test_voice_note_transcribes_summarises_and_saves(client, auth, patient, groq
     note = r.json()
     assert note["transcript"].startswith("Patient has right knee pain")
     assert "Right knee pain" in note["clinical_notes"]
+    # Only the form's own fields, in the form's own types; nothing that was not said
+    assert note["fields"] == {
+        "chief_complaint": "Right knee pain, 3 weeks", "pain_types": ["Dull"], "pain_intensity": 6,
+        "rom": [{"joint": "Knee, right", "active": "110", "passive": "", "pain": "", "limitation": ""}],
+        "mmt": [{"muscle": "Quadriceps", "left": "", "right": "3+", "grade": ""}],
+    }
+    assert "Knee, right: active 110" in note["clinical_notes"] and "Pain intensity now:\n- 6/10" in note["clinical_notes"]
     assert note["session_number"] == 2 and note["patient_id"] == patient["id"]
 
     # Whisper got the audio and the model; the notes model got the transcript
@@ -88,6 +101,13 @@ def test_notes_failure_keeps_transcript(client, auth, patient, groq, monkeypatch
     r = _post(client, auth, patient)
     assert r.status_code == 201
     assert r.json()["transcript"] == "Low back pain after lifting." and r.json()["clinical_notes"] == ""
+    assert r.json()["fields"] == {}
+
+
+def test_form_fields_survive_a_bad_answer():
+    assert voice.form_fields("Sorry, I cannot do that") == {} and voice.form_fields("{broken") == {}
+    assert voice.form_fields('Here it is: {"gait": "Limp", "pain_intensity": 0, "conditions": "Diabetes"} done') == {
+        "conditions": ["Diabetes"], "pain_intensity": 0, "gait": "Limp"}
 
 
 def test_silent_recording_and_groq_limit(client, auth, patient, groq, monkeypatch):
@@ -105,3 +125,19 @@ def test_extension_for():
     assert voice.extension_for("audio/mp4") == "m4a"
     assert voice.extension_for("application/octet-stream", "visit.mp3") == "mp3"
     assert voice.extension_for("text/html", "x.exe") == ""
+
+
+def test_a_refused_json_answer_is_asked_for_once_more(client, auth, patient, groq, monkeypatch):
+    asked = []
+
+    def fake_request(path, body, content_type, timeout):
+        if path == "audio/transcriptions":
+            return {"text": "She limps."}
+        asked.append("response_format" in json.loads(body))
+        if asked == [True]:
+            raise voice.VoiceFailed("json_validate_failed")
+        return {"choices": [{"message": {"content": '{"gait": "Limp"}'}}]}
+
+    monkeypatch.setattr(voice, "_request", fake_request)
+    assert _post(client, auth, patient).json()["fields"] == {"gait": "Limp"}
+    assert asked == [True, False]

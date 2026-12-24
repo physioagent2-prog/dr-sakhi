@@ -667,21 +667,73 @@ html body.in-app .mode-option-v2.active { border-color: var(--ds-p-600) !importa
 .as-existing-banner.new { background: var(--ds-info-bg) !important; border-color: var(--ds-info-ln) !important; color: #134A80 !important; }
 .as-chip { transition: background var(--ds-fast), border-color var(--ds-fast); }
 .as-chip.on { outline-color: var(--ds-p-500) !important; }
-html body.in-app .assessment-col { background: #fff; border: 1px solid var(--ds-line-2); border-radius: 20px; padding: 18px; box-shadow: var(--ds-sh-1); }
-html body.in-app .assessment-container { gap: 16px !important; }
 html body.in-app #as-main-content-area.is-locked { filter: saturate(.6) blur(2px) !important; opacity: .55 !important; }
 #as-main-content-area.is-locked::after {
   content: 'Choose how to add the assessment above' !important; font-family: var(--ds-font); font-weight: 600 !important; color: var(--ds-p-800) !important;
   background: #fff !important; border: 1px solid var(--ds-p-100); box-shadow: var(--ds-sh-3) !important; border-radius: 14px !important; top: 120px !important; font-size: 13.5px !important; white-space: nowrap;
 }
-html body.in-app #as-manual-col-left.path-locked, html body.in-app #as-manual-col-right.path-locked { filter: saturate(.6) blur(2px) !important; opacity: .5 !important; }
 .ds-as-h { display: flex; align-items: center; gap: 10px; font-size: 16px !important; font-weight: 700; margin: 0 0 6px !important; padding-bottom: 12px; border-bottom: 1px solid var(--ds-line-2); }
 .ds-as-h span { width: 32px; height: 32px; border-radius: 10px; background: var(--ds-p-50); color: var(--ds-p-700); display: flex; align-items: center; justify-content: center; }
-#as-manual-col-right .ds-as-h span { background: var(--ds-s-50); color: var(--ds-s-600); }
-html body.in-app .assessment-col .form-group > label:first-child { color: var(--ds-ink) !important; font-weight: 600 !important; margin-top: 14px; }
-#pain-val-display { color: var(--ds-p-800) !important; font-weight: 800; }
 .add-row-btn { border: 1px dashed var(--ds-p-300) !important; color: var(--ds-p-700) !important; border-radius: 99px !important; padding: 4px 12px !important; font-weight: 600; background: var(--ds-p-50) !important; }
-html body.in-app .rom-table, html body.in-app #as-main-content-area table { border-radius: 12px; overflow: hidden; }
+
+/* Assessment form (js/assessment-form.js): one card per section of the paper form, two columns on a computer */
+html body.in-app .assessment-container { display: block; }
+#as-form { display: grid; gap: 16px; align-items: start; }
+@media (min-width: 1100px) { #as-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.af-col { display: grid; gap: 16px; min-width: 0; }
+#as-form .af-section { background: #fff; border: 1px solid var(--ds-line-2); border-radius: 20px; padding: 18px; box-shadow: var(--ds-sh-1); min-width: 0; }
+.af-col + .af-col .ds-as-h span { background: var(--ds-s-50); color: var(--ds-s-600); }
+.af-note { margin: 8px 0 0; font-size: 12.5px; color: var(--ds-ink-3); }
+html body.in-app [data-f].form-group { margin: 14px 0 0; }
+html body.in-app .content [data-f] > label:first-child, html body.in-app [data-f] > label:first-child, .af-label { display: block; margin: 0 0 6px; font-size: 13.5px; font-weight: 600 !important; color: var(--ds-ink) !important; }
+html body.in-app [data-f] textarea.reg-input, html body.in-app [data-f] input.reg-input { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; color: var(--ds-ink); background: #fff; border: 1px solid var(--ds-line); border-radius: 12px; }
+html body.in-app [data-f] input.reg-input { min-height: 46px; padding: 10px 13px; }
+html body.in-app [data-f] textarea.reg-input { min-height: 64px; height: auto; padding: 11px 13px; line-height: 1.45; resize: vertical; }
+.af-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+html body.in-app .af-opts .check-item-mini { min-height: 40px; padding: 6px 13px 6px 10px; font-size: 13.5px; font-weight: 500 !important; margin: 0; box-sizing: border-box; }
+html body.in-app [data-f] input.af-other { margin-top: 8px; } html body.in-app [data-f] input.af-other[hidden] { display: none; }
+.af-flag { display: flex; } html body.in-app .af-flag .check-item-mini { min-height: 40px; font-size: 13.5px; margin: 0; }
+/* Pain 0 to 10: eleven taps, nothing chosen until the patient says a number */
+.af-score { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 5px; }
+html body.in-app .af-score .check-item-mini { position: relative; justify-content: center; min-height: 44px; padding: 0; margin: 0; font-size: 15px; font-weight: 600 !important; border-radius: 10px !important; }
+.af-score input { position: absolute; inset: 0; width: 100% !important; height: 100% !important; margin: 0; opacity: 0; cursor: pointer; }
+html body.in-app .af-score .check-item-mini:has(input:focus-visible) { outline: 2px solid var(--ds-p-700); outline-offset: 2px; }
+html body.in-app .af-score .check-item-mini:has(input:checked) { background: var(--ds-p-700) !important; color: #fff !important; }
+.af-ends { display: flex; justify-content: space-between; margin-top: 5px; font-size: 11.5px; color: var(--ds-ink-3); }
+@media (max-width: 600px) { .af-score { grid-template-columns: repeat(6, minmax(0, 1fr)); } .af-ends { display: none; } }
+.af-hint { margin: 8px 0 0; padding: 9px 12px; border-radius: 12px; background: var(--ds-warn-bg); border: 1px solid var(--ds-warn-ln); color: #6E3C00; font-size: 13px; }
+/* Range of motion and muscle strength */
+.af-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+.af-table thead th { text-align: left; padding: 0 4px 6px; font-size: 12px; font-weight: 600; color: var(--ds-ink-3); }
+html body.in-app .af-table.af-table td, html body.in-app .af-table.af-table tbody th { padding: 3px !important; border: 0 !important; background: none !important; vertical-align: middle; } html body.in-app .af-table.af-table thead th { background: none !important; padding: 0 4px 6px !important; border: 0 !important; }
+html body.in-app .af-table.af-table tbody th { text-align: left; font-weight: 600; color: var(--ds-ink); }
+.af-table th:last-child, .af-table td.af-x { width: 30px; padding: 0; text-align: center; }
+.af-rom-table th:first-child { width: 29%; } .af-rom-table th:nth-child(4) { width: 18%; } .af-rom-table th:nth-child(5) { width: 22%; } .af-mmt-table th:first-child { width: 40%; }
+html body.in-app .af-table input, html body.in-app .af-table select { width: 100% !important; min-width: 0; min-height: 40px !important; height: 40px; padding: 6px 8px !important; border: 1px solid var(--ds-line) !important; border-radius: 10px !important; background: #fff; font: inherit; font-size: 13.5px; color: var(--ds-ink); box-sizing: border-box; }
+.af-table input::-webkit-calendar-picker-indicator { display: none !important; }
+html body.in-app .af-table.af-table tbody th { font-size: 13.5px !important; }
+html body.in-app .af-table .rom-delete-btn { opacity: .7; min-width: 28px; min-height: 40px; padding: 0; font-size: 18px; }
+[data-f] .add-row-btn { margin-top: 8px; min-height: 36px; font-size: 13px; cursor: pointer; }
+@media (max-width: 600px) {
+  /* A joint takes two lines: the name with the numbers, then what limits it */
+  .af-rom-table thead { display: none; } .af-rom-table, .af-rom-table tbody { display: block; }
+  .af-rom-table tr { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr); gap: 6px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--ds-line-2); position: relative; }
+  html body.in-app .af-table.af-table td, html body.in-app .af-table.af-table tbody th { padding: 0 !important; } .af-rom-table td.af-rom-limit { grid-column: 2 / -1; } .af-rom-table .rom-fixed-row td.af-x { display: none; }
+  .af-rom-table .rom-custom-row { grid-template-columns: repeat(3, minmax(0, 1fr)) 30px; } .af-rom-table .af-rom-joint-name { grid-column: 1 / 4; grid-row: 1; } .af-rom-table .rom-custom-row td.af-x { grid-column: 4; grid-row: 1; width: auto; }
+  .af-rom-table .rom-custom-row td.af-rom-limit { grid-column: 1 / 4; }
+  /* A muscle too: its name, then left, right and grade */
+  .af-mmt-table thead { display: none; } .af-mmt-table, .af-mmt-table tbody { display: block; }
+  .af-mmt-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 30px; gap: 6px; padding: 9px 0; border-bottom: 1px solid var(--ds-line-2); }
+  .af-mmt-table .af-mmt-muscle { grid-column: 1 / 4; } .af-mmt-table td.af-x { grid-column: 4; grid-row: 1; width: auto; }
+}
+/* On a wider screen the column titles say it already */
+@media (min-width: 601px) { .af-table td:not(:first-child) input::placeholder { color: transparent !important; } }
+html body.in-app #assessment-session-select { padding: 10px 26px 10px 12px !important; text-overflow: ellipsis; }
+html body.in-app .vp-as-edit #vp-ed-status, html body.in-app .vp-as-edit #vp-ed-notes { width: 100%; box-sizing: border-box; }
+.vp-as-edit .af-section { padding: 14px 0; border-bottom: 1px solid var(--ds-line-2); }
+.vp-as-sec { margin-top: 14px; font-size: 13px; font-weight: 700; color: var(--ds-p-800); }
+.pt-filled { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--ds-ok-bg); border: 1px solid var(--ds-ok-ln); color: #0E5A2B; font-size: 13px; line-height: 1.5; }
+.pt-filled .btn { display: block; margin-top: 10px; }
 html body.in-app .ds-as-footer {
   position: sticky; bottom: calc(var(--a-nav) + 10px + env(safe-area-inset-bottom, 0px)); z-index: 5; background: rgba(255, 255, 255, .96);
   border: 1px solid var(--ds-line-2); border-radius: 18px; padding: 10px !important; box-shadow: var(--ds-sh-2); gap: 10px !important; flex-wrap: wrap; margin-top: 24px !important;
@@ -697,8 +749,6 @@ html body.in-app .txp-gen-btn { background: linear-gradient(135deg, var(--ds-p-6
 .audio-mode-tab.active { background: var(--ds-p-700) !important; color: #fff !important; }
 @media (max-width: 700px) { .pt-panel { border-radius: 0; } }
 .as-step-indicator .ds-info span { background: none !important; width: auto !important; height: auto !important; margin: 0 !important; color: inherit !important; border-radius: 0 !important; }
-.modern-slider::-webkit-slider-thumb { background: var(--ds-p-700) !important; box-shadow: 0 0 0 4px var(--ds-p-100) !important; }
-.modern-slider::-moz-range-thumb { background: var(--ds-p-700) !important; }
 #as-main-content-area.is-locked::after { white-space: normal !important; width: max-content; max-width: 80%; text-align: center; }
 @media (max-width: 480px) {
   html body.in-app #as-step-2-container > div[style*="flex"] { flex-direction: column; gap: 10px !important; }

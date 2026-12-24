@@ -294,6 +294,22 @@ def test_ai_context_is_deidentified():
     assert "Asha" not in out and "999" not in out and "1970" not in out
 
 
+def test_the_model_gets_the_whole_assessment_form_but_not_the_referring_doctor():
+    a = {"chief_complaint": "knee", "pain_score": None, "extra": {
+        "diagnosis": "Knee osteoarthritis", "referred_by": "Dr. A Rao", "gait": "Limp", "duration": "3 months",
+        "problem_list": "Incontinence", "mmt": [{"muscle": "Quadriceps", "left": "", "right": "3+", "grade": ""}]}}
+    ctx = {"patient": {"age": 55}, "assessment": a, "goals": None}
+    res = {"configured": True, "equipment": [], "services": [], "facilities": [], "treatment_rooms": 1, "staff_counts": {},
+           "session_minutes": 45, "session_minutes_from_profile": True, "home_visit": False}
+    fl = cx.flags(ctx, res)
+    assert "New bladder or bowel dysfunction" in fl["red_flags"]
+    assert "Pain score" in fl["missing"] and "Onset / duration of symptoms" not in fl["missing"]
+    sent = cx.for_ai(ctx, res, fl)["assessment"]
+    assert sent["diagnosis"] == "Knee osteoarthritis" and sent["gait"] == "Limp" and sent["pain_score"] == "not recorded"
+    assert sent["muscle_strength"] == "Quadriceps: right 3+"
+    assert "Rao" not in str(sent)
+
+
 def test_pdf_is_valid_and_paginates():
     doc = {"clinic": {"name": "Clinic – Pune"}, "patient": {"name": "A"}, "summary": "word " * 3000,
            "phases": [{"name": "P1", "weeks": "1-2", "goals": ["g"], "move_on_when": ["m"]}],

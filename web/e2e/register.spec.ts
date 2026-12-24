@@ -95,7 +95,7 @@ test("save, see them under New patients, then start the assessment", async ({ pa
   await page.evaluate(() => (window as any).closeViewPanel());
 
   await row(page, c.name).locator('[data-np="assess"]').click();
-  await expect(page.locator("#as-complaint")).toHaveValue("Knee pain <b>for</b> 2 weeks");
+  await expect(page.locator("#as-chief_complaint")).toHaveValue("Knee pain <b>for</b> 2 weeks");
   await page.evaluate(() => (window as any).selectAssessmentMode("manual"));
   await page.evaluate(() => (window as any).saveAssessment("draft"));
   const [p] = await find(c.call, c.name);

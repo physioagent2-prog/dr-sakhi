@@ -74,62 +74,6 @@ function getAppointmentSnapshot(patientName) {
     };
 }
 
-function getAssessmentSnapshot() {
-    const onsetVal = document.querySelector('input[name="as-onset"]:checked')?.value;
-    const onsetText = sanitizeClinicalText(onsetVal, 'as-onset-other-val');
-    
-    const getChecked = (name, otherValId) => {
-        let vals = Array.from(document.querySelectorAll(`input[name="${name}"]:checked`)).map(cb => cb.value);
-        if (vals.includes('Other')) {
-            const other = document.getElementById(otherValId)?.value.trim();
-            if (other) vals = vals.map(v => v === 'Other' ? `Other: ${other}` : v);
-        }
-        return vals;
-    };
-
-    const romData = [];
-    document.querySelectorAll('#as-rom-tbody tr').forEach(tr => {
-        const joint = tr.getAttribute('data-joint') || tr.querySelector('.rom-joint-name')?.value || 'Unknown';
-        romData.push({
-            "Joint": joint,
-            "Active ROM": formatClinicalMeasure(tr.querySelector('.rom-active')?.value),
-            "Passive ROM": formatClinicalMeasure(tr.querySelector('.rom-passive')?.value),
-            "Pain": tr.querySelector('.rom-pain')?.value
-        });
-    });
-
-    const customFunctional = Array.from(document.querySelectorAll('.as-custom-functional-val'))
-                                  .map(input => input.value.trim())
-                                  .filter(v => v);
-
-    return {
-        "Chief Complaint & Pain": {
-            "Patient Name": document.getElementById('assessment-patient-search').value,
-            "Chief Complaint": document.getElementById('as-complaint').value,
-            "Onset of Symptoms": onsetText,
-            "Pain Intensity": document.getElementById('as-pain-slider').value + "/10",
-            "Pain Type": getChecked('as-pain-type', 'as-pain-other-val'),
-            "Associated Symptoms": getChecked('as-symptoms', 'as-symptoms-other-val')
-        },
-        "Range of Motion & Posture": {
-            "Posture Observation": getChecked('as-posture', 'as-posture-other-val'),
-            "ROM Assessment": romData,
-            "Special Tests Used": document.getElementById('as-special-tests').value,
-            "Functional Limitations": [...getChecked('as-functional', 'as-func-other-val'), ...customFunctional]
-        }
-    };
-}
-
-function getAudioSnapshot(fileName, filePath, transcript) {
-    return {
-        "Audio Metadata": {
-            "File Name": fileName,
-            "File Path": filePath || "N/A",
-            "Transcript": transcript
-        }
-    };
-}
-
 /* =========================================
    SESSION & AUTH MANAGEMENT
    ========================================= */
@@ -394,6 +338,12 @@ async function refreshPatientList() {
     }
 }
 
+/** The session of the patient's newest visit that is not cancelled (1 before any visit). */
+async function currentSession(patientId) {
+    const appts = await API.getPatientProfile(patientId).then(r => r.appointments, () => []);
+    return appts.filter(a => a.status !== 'Cancelled').reduce((m, a) => Math.max(m, Number(a.session_number) || 1), 1);
+}
+
 /**
  * Opens the assessment for a patient. With no session given it picks the latest session from their
  * appointments; pass a session number to add or continue that session's assessment (also used from
@@ -416,16 +366,24 @@ async function selectAssessmentPatient(p, sessionNumber = null) {
     document.querySelectorAll('.status-dot').forEach(dot => dot.classList.remove('green'));
     document.querySelectorAll('.mode-option-v2').forEach(btn => btn.classList.remove('active'));
 
-    // Aggregate sessions for ALL IDs matching this name + phone
-    await loadAggregatedSessions({ name: p.full_name, phone: p.phone || p.contact_number }, 'assessment-sessions-list', 'assessment-session-select');
-    if (sessionNumber) document.getElementById('assessment-session-select').value = sessionNumber;
+    patientAssessments = [];
+    if (!sessionNumber) sessionNumber = await currentSession(p.id);
+    if (hiddenIdInput.value !== p.id) return;   // another patient was chosen meanwhile
+    setAssessmentSession(sessionNumber);
     await loadAssessmentForSession();
 }
 
 /* ---------- Assessments added or finished later (drafts) ---------- */
 
-const AS_MANUAL_INPUTS = ['as-complaint', 'as-pain-slider', 'as-special-tests', 'as-onset-other-val', 'as-pain-other-val',
-    'as-symptoms-other-val', 'as-posture-other-val', 'as-func-other-val'];
+/* The form itself is drawn from js/assessment-fields.js, the one list of what an assessment holds. */
+let assessmentForm = null;
+let loadedHistory = null;      // the patient's medical history as it was when the form was filled; null = could not be loaded
+let voiceFilledForm = false;   // voice notes filled something in the form that is open now
+
+function asForm() {
+    if (!assessmentForm) assessmentForm = AssessmentForm.create(document.getElementById('as-form'), { prefix: 'as-' });
+    return assessmentForm;
+}
 
 let patientAssessments = [];   // saved assessments of the selected patient, one per session
 let loadedAssessment = null;   // the one shown in the form right now
@@ -439,106 +397,52 @@ function assessmentStatus(a) {
 }
 
 function clearAssessmentForm() {
-    AS_MANUAL_INPUTS.forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.value = (id === 'as-pain-slider' ? '5' : '');
-    });
-    const painDisplay = document.getElementById('pain-val-display');
-    if (painDisplay) painDisplay.textContent = '5/10';
-    document.querySelectorAll('#assessment input[type="checkbox"], #assessment input[type="radio"]').forEach(el => el.checked = false);
-    ['as-onset-other-wrapper', 'as-pain-other-wrapper', 'as-symptoms-other-wrapper', 'as-posture-other-wrapper', 'as-func-other-wrapper']
-        .forEach(id => toggleAsOther(id, false));
-    document.querySelectorAll('.custom-functional-item').forEach(el => el.remove());
-    document.querySelectorAll('.rom-custom-row').forEach(row => row.remove());
-    document.querySelectorAll('.rom-active, .rom-passive').forEach(el => el.value = '');
-    document.querySelectorAll('.rom-pain').forEach(el => {
-        Array.from(el.options).filter(o => o.value === 'Not noted').forEach(o => o.remove());
-        el.selectedIndex = 0;
-    });
+    asForm().clear();
+    voiceFilledForm = false;
     const notes = document.getElementById('pt-notes');
     if (notes) notes.value = '';
     const statusEl = document.getElementById('pt-audio-status');
     if (statusEl) statusEl.style.display = 'none';
+    document.getElementById('pt-filled').hidden = true;
 }
 
-// Ticks the boxes of a checkbox/radio group; values not in the group go to its "Other" box.
-function fillAsGroup(name, values, otherCheckId, otherValId, otherWrapperId) {
-    const list = (Array.isArray(values) ? values : (values ? String(values).split(/,\s*/) : [])).filter(Boolean);
-    const inputs = Array.from(document.querySelectorAll(`#assessment input[name="${name}"]`));
-    const others = [];
-    list.forEach(v => {
-        const text = String(v);
-        const match = inputs.find(i => i.value === text && i.value !== 'Other');
-        if (match) match.checked = true;
-        else others.push(text.replace(/^Other:\s*/, ''));
-    });
-    if (others.length && otherCheckId) {
-        const check = document.getElementById(otherCheckId);
-        if (check) check.checked = true;
-        const val = document.getElementById(otherValId);
-        if (val) val.value = others.join(', ');
-        toggleAsOther(otherWrapperId, true);
-    }
-    return others;
-}
-
+/** Shows an assessment in the form and in the voice notes box. Medical history comes from the patient's record. */
 function fillAssessmentForm(a) {
     clearAssessmentForm();
-    if (!a) return;
-    document.getElementById('as-complaint').value = a.chief_complaint || a.complaint || '';
-    const pain = parseInt(a.pain_intensity ?? a.pain_score, 10);
-    if (!isNaN(pain)) {
-        document.getElementById('as-pain-slider').value = pain;
-        document.getElementById('pain-val-display').textContent = pain + '/10';
+    asForm().fill({ ...(a || {}), extra: undefined });
+    document.getElementById('pt-notes').value = (a && a.transcript) || '';
+}
+
+/* An assessment belongs to a visit: number 1 is the first one, a later number is a new assessment at that session. */
+function assessmentLabel(number) {
+    return Number(number) > 1 ? `Session ${number}` : 'Assessment';
+}
+
+function setAssessmentSession(number) {
+    const select = document.getElementById('assessment-session-select');
+    const last = Math.max(30, number, ...patientAssessments.map(a => a.session_number));
+    if (select.options.length !== last) {
+        select.innerHTML = Array.from({ length: last }, (_, i) => `<option value="${i + 1}">${assessmentLabel(i + 1)}</option>`).join('');
     }
-    fillAsGroup('as-onset', a.onset ? [a.onset] : [], 'as-onset-other-radio', 'as-onset-other-val', 'as-onset-other-wrapper');
-    fillAsGroup('as-pain-type', a.pain_types, 'as-pain-other-check', 'as-pain-other-val', 'as-pain-other-wrapper');
-    fillAsGroup('as-symptoms', a.associated_symptoms ?? a.symptoms, 'as-symptoms-other-check', 'as-symptoms-other-val', 'as-symptoms-other-wrapper');
-    fillAsGroup('as-posture', a.posture_observation, 'as-posture-other-check', 'as-posture-other-val', 'as-posture-other-wrapper');
-    // Functional limitations: known boxes, then one custom row per other entry
-    const extraFunctional = fillAsGroup('as-functional', a.functional_limitations, null);
-    extraFunctional.forEach(v => {
-        addAsFunctionalRow();
-        const inputs = document.querySelectorAll('.as-custom-functional-val');
-        inputs[inputs.length - 1].value = v;
-    });
-    document.getElementById('as-special-tests').value = a.special_tests || '';
-    if (Array.isArray(a.rom)) {
-        a.rom.forEach(r => {
-            if (!r || !(r.active || r.passive || (r.pain && r.pain !== 'No'))) return;
-            let tr = document.querySelector(`#as-rom-tbody tr.rom-fixed-row[data-joint="${CSS.escape(r.joint || '')}"]`);
-            if (!tr) {
-                addAsROMRow();
-                const rows = document.querySelectorAll('#as-rom-tbody tr.rom-custom-row');
-                tr = rows[rows.length - 1];
-                tr.querySelector('.rom-joint-name').value = r.joint || '';
-            }
-            tr.querySelector('.rom-active').value = r.active || '';
-            tr.querySelector('.rom-passive').value = r.passive || '';
-            const sel = tr.querySelector('.rom-pain');
-            // A scanned sheet may not say anything about pain: keep that, instead of showing "No"
-            if (r.pain === 'Not noted') sel.add(new Option('Not noted'));
-            if (r.pain) sel.value = r.pain;
-        });
-    }
-    if (a.transcript) document.getElementById('pt-notes').value = a.transcript;
+    select.value = String(number);
 }
 
 function renderAssessmentBanner(sessionNumber) {
     const banner = document.getElementById('as-existing-banner');
     if (!banner) return;
     const a = loadedAssessment;
+    const name = assessmentLabel(sessionNumber);
     if (!a) {
         banner.className = 'as-existing-banner new';
-        banner.innerHTML = `<b>Session ${sessionNumber}: new assessment.</b> Fill it now or save a draft and finish it later.`;
+        banner.innerHTML = `<b>${sessionNumber > 1 ? `${name}: new assessment.` : 'New assessment.'}</b> Fill it now or save a draft and finish it later.`;
     } else {
         const draft = assessmentStatus(a) === 'draft';
         const when = a.updated_at ? new Date(a.updated_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
         const how = { voice: 'via audio script', scan: 'from a scanned sheet' }[a.entry_mode] || 'manually';
         banner.className = 'as-existing-banner ' + (draft ? 'draft' : 'done');
         banner.innerHTML = draft
-            ? `<b>Session ${sessionNumber}: draft saved ${escapeHtml(when)}</b> (${how}). It is loaded below, so continue where you left off.`
-            : `<b>Session ${sessionNumber}: assessment completed ${escapeHtml(when)}</b> (${how}). It is loaded below, so you can update it.`;
+            ? `<b>${name}: draft saved ${escapeHtml(when)}</b> (${how}). It is loaded below, so continue where you left off.`
+            : `<b>${sessionNumber > 1 ? `${name}: assessment` : name} completed ${escapeHtml(when)}</b> (${how}). It is loaded below, so you can update it.`;
     }
     banner.style.display = 'block';
     const planBtn = document.getElementById('as-generate-plan');
@@ -551,13 +455,12 @@ function renderAssessmentBanner(sessionNumber) {
     const chips = document.getElementById('as-session-chips');
     if (!chips) return;
     const maxSaved = patientAssessments.reduce((m, x) => Math.max(m, x.session_number), 0);
-    const maxInput = parseInt(document.getElementById('assessment-session-select').getAttribute('data-max-existing') || 0, 10) || 0;
-    const nextSession = Math.max(maxSaved, maxInput, sessionNumber) + 1;
+    const nextSession = Math.max(maxSaved, sessionNumber) + 1;
     chips.innerHTML = patientAssessments.map(x => {
         const draft = assessmentStatus(x) === 'draft';
         const on = x.session_number === sessionNumber ? ' on' : '';
-        return `<button type="button" class="as-chip ${draft ? 'draft' : 'done'}${on}" onclick="openAssessmentSession(${x.session_number})">S${x.session_number} · ${draft ? 'Draft' : 'Done'}</button>`;
-    }).join('') + `<button type="button" class="as-chip add" onclick="openAssessmentSession(${nextSession})">+ Session ${nextSession}</button>`;
+        return `<button type="button" class="as-chip ${draft ? 'draft' : 'done'}${on}" onclick="openAssessmentSession(${x.session_number})">${assessmentLabel(x.session_number)} · ${draft ? 'Draft' : 'Done'}</button>`;
+    }).join('') + `<button type="button" class="as-chip add" onclick="openAssessmentSession(${nextSession})">+ Assess at session ${nextSession}</button>`;
 }
 
 // Opens AI treatment planning for exactly this patient and assessment session (js/treatment-ai.js).
@@ -574,23 +477,28 @@ async function loadAssessmentForSession() {
     const patientId = document.getElementById('assessment-patient-id').value;
     const sessionNumber = parseInt(document.getElementById('assessment-session-select').value || 1, 10) || 1;
     if (!patientId) return;
-    try {
-        patientAssessments = await API.listAssessments(patientId);
-    } catch (err) {
-        patientAssessments = [];
-        console.warn('Could not load saved assessments', err);
-    }
-    loadedAssessment = patientAssessments.find(a => a.session_number === sessionNumber) || null;
-    fillAssessmentForm(loadedAssessment);
-    if (!loadedAssessment && sessionNumber === 1) {  // what the front desk wrote down starts the first assessment
-        document.getElementById('as-complaint').value = allPatientsRaw.find(p => p.id === patientId)?.problem || '';
-    }
+    const [saved, profile] = await Promise.all([
+        API.listAssessments(patientId).catch(err => { showToast('Could not load the saved assessments: ' + err.message, 'error'); return []; }),
+        API.getPatientProfile(patientId).catch(err => { console.warn('Could not load the medical history', err); return null; }),
+    ]);
+    // Another patient or session was chosen while this one was loading
+    if (document.getElementById('assessment-patient-id').value !== patientId
+        || (parseInt(document.getElementById('assessment-session-select').value, 10) || 1) !== sessionNumber) return;
+    patientAssessments = saved;
+    loadedAssessment = saved.find(a => a.session_number === sessionNumber) || null;
+    // Nothing seen for this session: if a colleague has saved one meanwhile, saving says so instead of replacing it
+    if (!loadedAssessment) Versions.note('assessment', `${patientId}:${sessionNumber}`, { version: 0 });
+    loadedHistory = profile ? AssessmentFields.historyIn(profile.patient.medical_history) : null;
+    // What the front desk wrote down starts the first assessment
+    const start = !loadedAssessment && sessionNumber === 1 ? { chief_complaint: (profile && profile.patient.problem) || '' } : {};
+    fillAssessmentForm({ ...start, ...loadedAssessment, ...loadedHistory });
+    if (!loadedHistory) asForm().hint('conditions', 'The medical history could not be loaded. Open the patient again before you change it.');
     renderAssessmentBanner(sessionNumber);
-    if (window.AssessmentScan) AssessmentScan.onSession(patientId, sessionNumber, loadedAssessment);
+    if (window.AssessmentScan) AssessmentScan.onSession(patientId, sessionNumber);
 }
 
 function openAssessmentSession(sessionNumber) {
-    document.getElementById('assessment-session-select').value = sessionNumber;
+    setAssessmentSession(sessionNumber);
     loadAssessmentForSession();
 }
 
@@ -1007,21 +915,6 @@ function openPTPanel() {
     document.getElementById('pt-overlay').classList.add('open');
     document.getElementById('pt-panel').classList.add('open');
     document.body.style.overflow = 'hidden';
-    loadSavedVoiceNotes();
-}
-
-// When the voice panel opens on an empty notes box, show what was already saved for this patient and session.
-async function loadSavedVoiceNotes() {
-    const notesEl = document.getElementById('pt-notes');
-    const patientId = document.getElementById('assessment-patient-id')?.value;
-    const sessionNumber = parseInt(document.getElementById('assessment-session-select')?.value || 1) || 1;
-    if (!notesEl || notesEl.value.trim() || !patientId) return;
-    try {
-        const saved = await API.getAssessment(patientId, sessionNumber);
-        if (saved && saved.transcript && !notesEl.value.trim()) notesEl.value = saved.transcript;
-    } catch (err) {
-        console.warn('Could not load saved voice notes', err);
-    }
 }
 
 function closePTPanel() {
@@ -1206,8 +1099,7 @@ async function processAudioTranscription(file, target) {
     }
     
     try {
-        const snapshot = getAudioSnapshot(file.name, null, 'Voice Command Processing...');
-        const result = await API.uploadAudio(file, patientId, sessionNumber, snapshot);
+        const result = await API.uploadAudio(file, patientId, sessionNumber);
         
         const transcript = result.transcript;
 
@@ -1223,15 +1115,7 @@ async function processAudioTranscription(file, target) {
             contentArea.appendChild(p);
             showToast('Voice note added to protocol.', 'success');
         } else {
-            // Default to PT panel notes
-            const notesEl = document.getElementById('pt-notes');
-            notesEl.value = (notesEl.value + "\n\n" + (result.notes_text || transcript)).trim();
-            notesEl.scrollTop = notesEl.scrollHeight;
-            if (statusEl) {
-                statusEl.style.background = '#f0fff4';
-                statusEl.innerHTML = '<span>✅</span> Recording transcribed. Review the notes, then save.';
-            }
-            showToast('Clinical notes ready ✨', 'success');
+            receiveRecording(result, patientId, sessionNumber);
         }
     } catch (err) {
         showToast('Transcription failed: ' + err.message, 'error');
@@ -1319,11 +1203,30 @@ function setupWaveformVisualizer(stream) {
     draw();
 }
 
-async function handlePTAudioUpload(input, isAppend = false) {
+/** A recording was turned into text: adds the notes to the voice panel and fills the form with what was said. */
+function receiveRecording(result, patientId, sessionNumber) {
+    const session = document.getElementById('assessment-session-select').value;
+    if (document.getElementById('assessment-patient-id').value !== patientId || Number(session) !== sessionNumber) {
+        showToast('The recording belongs to the patient or session you had open before, so it was not put in this form.', 'warning');
+        return;
+    }
+    const notesEl = document.getElementById('pt-notes');
+    notesEl.value = (notesEl.value + '\n\n' + (result.notes_text || result.transcript)).trim();
+    notesEl.scrollTop = notesEl.scrollHeight;
+    const statusEl = document.getElementById('pt-audio-status');
+    statusEl.style.background = '#f0fff4';
+    statusEl.innerHTML = result.summary ? '<span>✅</span> Done. Check the notes and the form, then save.'
+        : '<span>✅</span> The words are written down below. The form could not be filled this time, so please fill it yourself.';
+    fillFormFromVoice(result.fields);
+    showToast('Voice notes ready.', 'success');
+}
+
+async function handlePTAudioUpload(input) {
     const file = input.files[0];
     const patientId = document.getElementById('assessment-patient-id').value;
     const sessionNumber = parseInt(document.getElementById('assessment-session-select')?.value || 1);
-    
+    input.value = '';   // so the same file can be chosen again
+
     if (!patientId) {
         showToast('Please select a patient first!', 'error');
         return;
@@ -1331,76 +1234,17 @@ async function handlePTAudioUpload(input, isAppend = false) {
     if (!file) return;
 
     const statusEl = document.getElementById('pt-audio-status');
-    const notesEl = document.getElementById('pt-notes');
-    const suggestEl = document.getElementById('pt-ai-suggestions');
-
-    if (statusEl) {
-        statusEl.style.display = 'flex';
-        statusEl.style.background = '#ebf8ff';
-        statusEl.innerHTML = '<span class="loading-spinner" style="display:inline-block; animation: spin 1s linear infinite;">⏳</span> Processing...';
-    }
-    
-    // Only show "Processing" text if not appending (to avoid flickering text)
-    if (!isAppend) {
-        notesEl.value = 'Processing audio... Please wait.';
-    }
+    statusEl.style.display = 'flex';
+    statusEl.style.background = '#ebf8ff';
+    statusEl.innerHTML = '<span class="loading-spinner" style="display:inline-block; animation: spin 1s linear infinite;">⏳</span> Processing...';
 
     try {
-        const snapshot = getAudioSnapshot(file.name, null, 'Pending Processing...');
-        const result = await API.uploadAudio(file, patientId, sessionNumber, snapshot);
-        
-        if (statusEl) {
-            statusEl.style.background = '#f0fff4';
-            statusEl.innerHTML = '<span>✅</span> Analysis Complete';
-        }
-        
-        const transcript = result.notes_text || result.transcript;
-        const summary = result.summary;
-
-        // APPEND LOGIC
-        if (isAppend) {
-            const currentText = notesEl.value.trim();
-            if (currentText) {
-                notesEl.value = currentText + "\n\n" + transcript;
-            } else {
-                notesEl.value = transcript;
-            }
-        } else {
-            notesEl.value = transcript;
-        }
-        
-        // Scroll to bottom after appending
-        notesEl.scrollTop = notesEl.scrollHeight;
-        
-        // Update AI Suggestions ONLY if element exists (user requested removal)
-        const checkSuggestEl = document.getElementById('pt-ai-suggestions');
-        if (checkSuggestEl && summary) {
-            const bulletPoints = summary.split('\n').filter(p => p.trim() && p.includes('-'));
-            if (bulletPoints.length > 0) {
-                checkSuggestEl.innerHTML = bulletPoints.map(p => `
-                    <div class="suggestion-card" style="background: white; border:1px solid #eef2f7; border-radius:10px; padding:12px; display:flex; align-items:start; gap:10px;">
-                        <div style="background:#fff5f5; color:#e53e3e; padding:8px; border-radius:8px; font-size:14px;">🚩</div>
-                        <div style="font-size:11px; color:#4a5568; line-height:1.5;">${p.replace('-', '').trim()}</div>
-                    </div>
-                `).join('');
-            }
-        }
-        showToast('Clinical analysis complete! ✨');
+        receiveRecording(await API.uploadAudio(file, patientId, sessionNumber), patientId, sessionNumber);
     } catch (err) {
         showToast('Audio processing failed: ' + (err.message || err), 'error');
-        if (statusEl) {
-            statusEl.style.background = '#fff5f5';
-            statusEl.style.borderColor = '#feb2b2';
-            statusEl.style.color = '#c53030';
-            statusEl.innerHTML = '<span>❌</span> <span id="pt-audio-name">' + (err.message || 'Error') + '</span>';
-        }
-        if (!isAppend) notesEl.value = '';
+        statusEl.style.background = '#fff5f5';
+        statusEl.innerHTML = '<span>❌</span> <span id="pt-audio-name">' + escapeHtml(err.message || 'Error') + '</span>';
     }
-}
-
-async function uploadAudioTranscript() {
-    // Deprecated in favor of saveAudioAssessment for richer data handling
-    return saveAudioAssessment();
 }
 
 /**
@@ -1436,33 +1280,13 @@ function selectAssessmentMode(mode) {
 }
 
 function applyAssessmentModeUI() {
-    console.log("EXEC MASTER: Applying Assessment Mode UI", {mode: currentAssessmentMode});
-    
     const masterArea = document.getElementById('as-main-content-area');
-    const leftCol = document.getElementById('as-manual-col-left');
-    const rightCol = document.getElementById('as-manual-col-right');
+    if (!masterArea) return;
 
-    if (!masterArea || !leftCol || !rightCol) return;
-
-    // Reset all states
-    masterArea.classList.remove('is-locked');
-    leftCol.classList.remove('path-locked');
-    rightCol.classList.remove('path-locked');
-
-    if (!currentAssessmentMode) {
-        // GLOBAL LOCK (Initial Stage 1 Complete)
-        masterArea.classList.add('is-locked');
-    } else if (currentAssessmentMode === 'manual' || currentAssessmentMode === 'scan') {
-        // MANUAL MODE: Path Isolation
-        const ptPanel = document.getElementById('pt-panel');
-        if (ptPanel && ptPanel.classList.contains('open')) closePTPanel();
-    } else if (currentAssessmentMode === 'audio') {
-        // AUDIO MODE: Path Isolation
-        leftCol.classList.add('path-locked');
-        rightCol.classList.add('path-locked');
-        
-        openPTPanel();
-    }
+    // Locked until a way of recording is chosen. Voice notes open in a panel beside the form they fill.
+    masterArea.classList.toggle('is-locked', !currentAssessmentMode);
+    if (currentAssessmentMode === 'audio') openPTPanel();
+    else if (currentAssessmentMode && document.getElementById('pt-panel').classList.contains('open')) closePTPanel();
 }
 
 function initAssessmentUI() {
@@ -1506,460 +1330,119 @@ function confirmAndResetAssessment() {
     showToast('Assessment data cleared.', 'info');
 }
 
+/** Save buttons in the voice panel: the notes and the form together, as one assessment. */
 async function saveAudioAssessment(status = 'completed') {
-    const patientId = document.getElementById('assessment-patient-id').value;
-    const sessionNumber = parseInt(document.getElementById('assessment-session-select').value || 1);
-    const transcript = document.getElementById('pt-notes').value.trim();
-
-    if (!patientId) {
-        showToast('Please select a patient first!', 'error');
-        return;
-    }
-    
-    if (transcript.includes('Processing audio...')) {
+    const notes = document.getElementById('pt-notes').value.trim();
+    if (document.querySelector('#pt-audio-status .loading-spinner')?.offsetParent) {
         showToast('Please wait for the recording to finish processing.', 'warning');
         return;
     }
-    if (!transcript && status !== 'draft') {
+    if (!notes && status !== 'draft') {
         showToast('Record or type the notes first, or save as draft to finish later.', 'warning');
         return;
     }
+    if (await saveAssessment(status, true)) closePTPanel();
+}
 
-    try {
-        // Create clinical snapshot FROM the transcript/AI notes
-        const snapshot = getAudioSnapshot('Consultation Update', null, transcript);
-        // Saves the notes as this session's assessment (transcript field), keeping anything already filled in.
-        await API.saveAudioTranscript(patientId, transcript, snapshot, sessionNumber, status);
-
-        showToast(status === 'draft'
-            ? `Draft saved for session ${sessionNumber}. Finish it any time from Assessment or the patient's profile.`
-            : 'Audio assessment saved successfully! ✅', 'success');
-        closePTPanel();
-        await loadAssessmentForSession();
-    } catch (err) {
-        showToast('Failed to save audio assessment: ' + err.message, 'error');
-        console.error(err);
+/** Puts what was heard in a recording into the form. Nothing already written is lost; the doctor checks it before saving. */
+function fillFormFromVoice(fields) {
+    const box = document.getElementById('pt-filled');
+    if (!fields || !Object.keys(fields).length) return;
+    const { values, filled, kept } = AssessmentForm.merge(collectAssessmentForm(), fields);
+    if (filled.length) {
+        asForm().fill(values);
+        voiceFilledForm = true;
     }
+    if (!filled.length && !kept.length) return;
+    box.innerHTML = (filled.length ? `<b>Filled in the form:</b> ${escapeHtml(filled.join(', '))}.` : '<b>Nothing new for the form.</b>')
+        + (kept.length ? `<br><b>Kept as you had it:</b> ${escapeHtml(kept.join(', '))}. Change it in the form if the recording is right.` : '')
+        + '<button type="button" class="btn" onclick="checkVoiceForm()">Check the form</button>';
+    box.hidden = false;
+}
+
+function checkVoiceForm() {
+    closePTPanel();
+    document.getElementById('as-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 /* =========================================
    ASSESSMENT SUITE LOGIC
    ========================================= */
 
-function toggleAsOther(wrapperId, isShown) {
-    const el = document.getElementById(wrapperId);
-    if (el) el.style.display = isShown ? 'block' : 'none';
-}
-
-function addAsROMRow() {
-    const tbody = document.getElementById('as-rom-tbody');
-    const tr = document.createElement('tr');
-    tr.className = 'rom-custom-row';
-    tr.innerHTML = `
-        <td style="padding: 10px;">
-            <input type="text" class="rom-joint-name" placeholder="Body part..." style="width: 100%; padding: 4px; border: 1px solid #eee; border-radius:4px; font-weight:600;">
-        </td>
-        <td style="padding: 10px; text-align:center;"><input type="text" class="rom-active" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-        <td style="padding: 10px; text-align:center;"><input type="text" class="rom-passive" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-        <td style="padding: 10px; text-align:center;">
-            <select class="rom-pain" style="font-size: 11px; padding: 4px; border: 1px solid #eee; border-radius:4px;">
-                <option>No</option><option>Mild</option><option>Mod</option><option>Severe</option>
-            </select>
-        </td>
-        <td style="padding: 10px; text-align:center;">
-            <button type="button" class="rom-delete-btn" onclick="this.closest('tr').remove()">×</button>
-        </td>
-    `;
-    tbody.appendChild(tr);
-}
-
-function addAsFunctionalRow() {
-    const container = document.getElementById('as-custom-functional-container');
-    const div = document.createElement('div');
-    div.className = 'custom-functional-item';
-    div.style.display = 'flex';
-    div.style.gap = '8px';
-    div.innerHTML = `
-        <input type="text" class="as-custom-functional-val reg-input" placeholder="Custom limitation..." style="font-size:12px; padding:8px; flex:1;">
-        <button type="button" class="rom-delete-btn" onclick="this.closest('div').remove()">×</button>
-    `;
-    container.appendChild(div);
-}
-
-/**
- * CLEANUP HELPER: Strips internal "Other: " prefix and handles category logic
- */
-function sanitizeClinicalText(text, fallbackElId = null) {
-    if (!text) return 'N/A';
-    if (Array.isArray(text)) {
-        return text.map(v => sanitizeClinicalText(v)).join(', ');
-    }
-    
-    // If the value is literally "Other", try to pull from the descriptive input
-    if (text === 'Other' && fallbackElId) {
-        const otherVal = document.getElementById(fallbackElId)?.value.trim();
-        return otherVal || 'Other (unspecified)';
-    }
-
-    // Strip internal prefix
-    return text.toString().replace(/^Other:\s*/i, '');
-}
-
-/**
- * UNIT HELPER: Prevents duplicate symbols like 70°°
- */
-function formatClinicalMeasure(val, unit = '°') {
-    if (!val) return '--';
-    const sVal = val.toString().trim();
-    if (sVal === '' || sVal === '--') return '--';
-    
-    // Check if unit is already present (e.g., user typed "70°" or "10 flexion")
-    if (sVal.toLowerCase().includes(unit.toLowerCase()) || sVal.includes('°')) {
-        return sVal;
-    }
-    return `${sVal}${unit}`;
-}
-
 // What the form shows right now, in the shape it is saved in.
 function collectAssessmentForm() {
-    // Helper to get checked values + "Other" text
-    const getValues = (name, otherCheckId, otherValId) => {
-        let vals = Array.from(document.querySelectorAll(`input[name="${name}"]:checked`))
-                        .map(cb => cb.value)
-                        .filter(v => v !== 'Other');
-        const otherCheck = document.getElementById(otherCheckId);
-        if (otherCheck && otherCheck.checked) {
-            const otherText = document.getElementById(otherValId).value.trim();
-            if (otherText) vals.push(`Other: ${otherText}`);
-        }
-        return vals;
-    };
-
-    // Onset is Radio
-    let onset = document.querySelector('input[name="as-onset"]:checked')?.value || '';
-    if (onset === 'Other') {
-        const otherText = document.getElementById('as-onset-other-val').value.trim();
-        if (otherText) onset = `Other: ${otherText}`;
-    }
-
-    // Collect ROM
-    const romData = [];
-    document.querySelectorAll('#as-rom-tbody tr').forEach(tr => {
-        let name = '';
-        if (tr.classList.contains('rom-fixed-row')) {
-            name = tr.getAttribute('data-joint');
-        } else {
-            name = tr.querySelector('.rom-joint-name').value.trim() || 'Custom';
-        }
-
-        romData.push({
-            joint: name,
-            active: tr.querySelector('.rom-active').value,
-            passive: tr.querySelector('.rom-passive').value,
-            pain: tr.querySelector('.rom-pain').value
-        });
-    });
-
-    // Custom Functional
-    const customFunctional = Array.from(document.querySelectorAll('.as-custom-functional-val'))
-                                  .map(input => input.value.trim())
-                                  .filter(v => v);
-
-    return {
-        chief_complaint: document.getElementById('as-complaint').value,
-        onset: onset,
-        pain_intensity: document.getElementById('as-pain-slider').value,
-        pain_types: getValues('as-pain-type', 'as-pain-other-check', 'as-pain-other-val'),
-        associated_symptoms: getValues('as-symptoms', 'as-symptoms-other-check', 'as-symptoms-other-val'),
-        posture_observation: getValues('as-posture', 'as-posture-other-check', 'as-posture-other-val'),
-        rom: romData,
-        special_tests: document.getElementById('as-special-tests').value,
-        functional_limitations: [...getValues('as-functional', 'as-func-other-check', 'as-func-other-val'), ...customFunctional]
-    };
+    return asForm().read();
 }
 
-async function saveAssessment(status = 'completed') {
+/** Saves changed medical history to the patient's record, on top of what is there now. */
+async function saveMedicalHistory(patientId, answers) {
+    if (!loadedHistory) {
+        if (AssessmentFields.HISTORY.some(k => answers[k].length)) throw new Error('the medical history could not be loaded. Open the patient again and try once more.');
+        return;
+    }
+    const changed = {};
+    AssessmentFields.HISTORY.forEach(k => {
+        if (JSON.stringify(answers[k]) !== JSON.stringify(k === 'conditions' ? tidyConditions(loadedHistory[k]) : loadedHistory[k].trim())) changed[k] = answers[k];
+    });
+    if (!Object.keys(changed).length) return;
+    const { patient } = await API.getPatientProfile(patientId);
+    await API.updatePatientProfile(patientId, { medical_history: AssessmentFields.historyOut(patient.medical_history, changed) });
+}
+
+// Conditions the way the form gives them back: its own names in its own order, then the others.
+function tidyConditions(saved) {
+    const f = AssessmentFields.field('conditions');
+    const known = f.options.concat('None').filter(o => saved.some(c => AssessmentFields.option(f, c) === o));
+    const others = saved.filter(c => !AssessmentFields.option(f, c)).map(AssessmentFields.bare);
+    return known.concat(others.length ? [`Other: ${others.join(', ')}`] : []);
+}
+
+/** Saves the form with the voice notes. Returns true when it was saved. */
+async function saveAssessment(status = 'completed', fromVoice = false) {
     const patientId = document.getElementById('assessment-patient-id').value;
     const sessionNumber = parseInt(document.getElementById('assessment-session-select').value || 1);
     if (!patientId) {
         showToast('Please select a patient first', 'error');
-        return;
+        return false;
     }
-    if (status !== 'draft' && !document.getElementById('as-complaint').value.trim()) {
-        showToast('Add the chief complaint, or save as draft to finish later.', 'warning');
-        document.getElementById('as-complaint').focus();
-        return;
+    const form = collectAssessmentForm();
+    const transcript = document.getElementById('pt-notes').value.trim();
+    if (status !== 'draft' && !form.chief_complaint) {
+        if (fromVoice) {
+            // Use the notes' Chief complaint line when there is one, so lists and plans show something useful.
+            const m = transcript.match(/Chief Complaint:?\s*\n?\s*-?\s*([^\n]+)/i);
+            form.chief_complaint = m && !/not mentioned/i.test(m[1]) ? m[1].trim() : 'Voice assessment (see notes)';
+        } else {
+            showToast('Add the chief complaint, or save as draft to finish later.', 'warning');
+            document.getElementById('as-chief_complaint').focus();
+            return false;
+        }
     }
-    if (window.AssessmentScan && !AssessmentScan.readyToSave(status)) return;
+
+    const data = {
+        ...form,
+        patient_id: patientId,
+        session_number: sessionNumber,
+        transcript,
+        status,
+        entry_mode: fromVoice || voiceFilledForm ? 'voice' : 'manual',
+        date: new Date().toISOString()
+    };
+    AssessmentFields.HISTORY.forEach(k => delete data[k]);   // kept once, in the patient's record
+    if (window.AssessmentScan) AssessmentScan.beforeSave(data);
 
     try {
-        // 1. Fetch Fresh Patient Profile for the Unified Snapshot
-        const profile = await API.getPatientProfile(patientId);
-        const registrationData = profile.patient;
-
-        const evaluationData = collectAssessmentForm();
-
-        // Keep voice notes already saved for this session
-        const existing = await API.getAssessment(patientId, sessionNumber).catch(() => null);
-        const data = {
-            patient_id: patientId,
-            session_number: sessionNumber,
-            ...evaluationData,
-            transcript: (existing && existing.transcript) || '',
-            status,
-            entry_mode: 'manual',
-            date: new Date().toISOString()
-        };
-        // Filled from a scanned sheet: adds its other notes and what the doctor still has to check
-        if (window.AssessmentScan) AssessmentScan.beforeSave(data);
-
+        await saveMedicalHistory(patientId, form);
         await API.createAssessment(data);
         showToast(status === 'draft'
-            ? `Draft saved for session ${sessionNumber}. Finish it any time from Assessment or the patient's profile.`
-            : 'Unified assessment saved successfully! ✨');
+            ? `Draft saved for ${assessmentLabel(sessionNumber) === 'Assessment' ? 'the first assessment' : assessmentLabel(sessionNumber)}. Finish it any time from Assess or the patient's record.`
+            : 'Assessment saved.');
         await loadAssessmentForSession();
+        return true;
     } catch (err) {
-        showToast('Failed to save unified assessment: ' + (err.message || err), 'error');
+        showToast('Could not save the assessment: ' + (err.message || err), 'error');
         console.error(err);
-    }
-}
-
-async function generateProfessionalPDF() {
-    const { jsPDF } = window.jspdf;
-    const doc = new jsPDF();
-    const patientId = document.getElementById('assessment-patient-id').value;
-    if (!patientId) {
-        showToast('Select a patient to generate report', 'error');
-        return;
-    }
-
-    showToast('Generating clinical report...', 'success');
-
-    try {
-        const profile = await API.getPatientProfile(patientId);
-        const p = profile.patient;
-        const appts = profile.appointments || [];
-
-        // HELPER: Professional Page Footer
-        const addFooter = (pageNum, total) => {
-            doc.setFontSize(8);
-            doc.setTextColor(150);
-            doc.text('CONFIDENTIAL MEDICAL RECORD - Dr. Sakhi', 105, 285, { align: 'center' });
-            doc.text(`Page ${pageNum} of ${total}`, 195, 285, { align: 'right' });
-        };
-
-        // HELPER: Section Header
-        const sectionHeader = (title, y) => {
-            doc.setFillColor(44, 62, 80);
-            doc.rect(15, y, 180, 8, 'F');
-            doc.setTextColor(255, 255, 255);
-            doc.setFontSize(10);
-            doc.setFont(undefined, 'bold');
-            doc.text(title.toUpperCase(), 20, y + 5.5);
-            return y + 15;
-        };
-
-        /* =========================================
-           PAGE 1: DEMOGRAPHICS & APPOINTMENTS
-           ========================================= */
-        // Branded Header
-        doc.setFillColor(44, 62, 80);
-        doc.rect(0, 0, 210, 42, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFontSize(24);
-        doc.setFont(undefined, 'bold');
-        doc.text('DR. SAKHI', 15, 25);
-        doc.setFontSize(10);
-        doc.setFont(undefined, 'normal');
-        doc.text('CLINICAL EVALUATION & PROGRESSION REPORT', 15, 34);
-
-        let y = 55;
-        y = sectionHeader('Patient Registration Profile', y);
-        
-        const demoData = [
-            ['Full Name:', p.full_name, 'Gender:', p.gender || 'N/A'],
-            ['Date of Birth:', p.dob || 'N/A', 'Contact:', p.phone || 'N/A'],
-            ['Occupation:', p.occupation || 'N/A', 'ID Number:', p.id_number || 'N/A'],
-            ['Address:', p.address || 'N/A', '', '']
-        ];
-
-        doc.autoTable({
-            startY: y,
-            body: demoData,
-            theme: 'plain',
-            styles: { fontSize: 9, cellPadding: 2, textColor: [44, 62, 80] },
-            columnStyles: { 0: { fontStyle: 'bold', width: 30 }, 2: { fontStyle: 'bold', width: 30 } }
-        });
-
-        y = doc.lastAutoTable.finalY + 12;
-        y = sectionHeader('Recent Appointment History', y);
-
-        const apptRows = appts.slice(0, 5).map(a => [
-            new Date(a.date).toLocaleDateString(),
-            a.time_slot,
-            a.status,
-            a.appointment_type || 'Follow-up'
-        ]);
-
-        doc.autoTable({
-            startY: y,
-            head: [['Date', 'Time Slot', 'Status', 'Session Type']],
-            body: apptRows.length > 0 ? apptRows : [['No prior appointments recorded', '--', '--', '--']],
-            theme: 'striped',
-            styles: { fontSize: 8 },
-            headStyles: { fillColor: [100, 100, 100] }
-        });
-
-        y = doc.lastAutoTable.finalY + 12;
-        y = sectionHeader('Clinical History & Context', y);
-
-        const medical = p.medical_history || {};
-        const medicalRows = [
-            ['Known Conditions:', medical["Known conditions (check all that apply)"]?.join(', ') || 'None reported'],
-            ['Medications:', medical["Current medications"] || 'None reported'],
-            ['Allergies:', medical["Allergies"] || 'Denies'],
-            ['Surgical History:', medical["Previous injuries or surgeries"] || 'None reported']
-        ];
-
-        doc.autoTable({
-            startY: y,
-            body: medicalRows,
-            theme: 'grid',
-            styles: { fontSize: 9, cellPadding: 4 },
-            columnStyles: { 0: { fontStyle: 'bold', width: 40, fillColor: [245, 245, 245] } }
-        });
-
-        addFooter(1, 4);
-
-        /* =========================================
-           PAGE 2: PHYSICAL EVALUATION
-           ========================================= */
-        doc.addPage();
-        y = 30;
-        y = sectionHeader('Primary Evaluation Findings', y);
-
-        doc.setTextColor(44, 62, 80);
-        doc.setFontSize(11);
-        doc.setFont(undefined, 'bold');
-        doc.text('Chief Complaint:', 15, y);
-        doc.setFont(undefined, 'normal');
-        doc.setFontSize(10);
-        const complaint = document.getElementById('as-complaint').value || 'N/A';
-        const splitComplaint = doc.splitTextToSize(complaint, 175);
-        doc.text(splitComplaint, 20, y + 7);
-        
-        y += 15 + (splitComplaint.length * 5);
-        
-        doc.setFont(undefined, 'bold');
-        doc.text('Onset of Symptoms:', 15, y);
-        doc.setFont(undefined, 'normal');
-        const onsetVal = document.querySelector('input[name="as-onset"]:checked')?.value;
-        doc.text(sanitizeClinicalText(onsetVal, 'as-onset-other-val'), 60, y);
-
-        y += 12;
-        y = sectionHeader('Pain Profile & Secondary Symptoms', y);
-        
-        doc.setFont(undefined, 'bold');
-        doc.text(`Current Pain Intensity: ${document.getElementById('as-pain-slider').value}/10`, 15, y);
-        
-        y += 10;
-        const painTypes = Array.from(document.querySelectorAll('input[name="as-pain-type"]:checked')).map(cb => cb.value);
-        doc.text('Quality of Pain:', 15, y);
-        doc.setFont(undefined, 'normal');
-        doc.text(sanitizeClinicalText(painTypes, 'as-pain-other-val'), 60, y);
-
-        y += 10;
-        const symptoms = Array.from(document.querySelectorAll('input[name="as-symptoms"]:checked')).map(cb => cb.value);
-        doc.setFont(undefined, 'bold');
-        doc.text('Assoc. Symptoms:', 15, y);
-        doc.setFont(undefined, 'normal');
-        doc.text(sanitizeClinicalText(symptoms, 'as-symptoms-other-val'), 60, y);
-
-        y += 10;
-        const posture = Array.from(document.querySelectorAll('input[name="as-posture"]:checked')).map(cb => cb.value);
-        doc.setFont(undefined, 'bold');
-        doc.text('Posture Findings:', 15, y);
-        doc.setFont(undefined, 'normal');
-        doc.text(sanitizeClinicalText(posture, 'as-posture-other-val'), 60, y);
-
-        addFooter(2, 4);
-
-        /* =========================================
-           PAGE 3: ROM ASSESSMENT
-           ========================================= */
-        doc.addPage();
-        y = 30;
-        y = sectionHeader('Range of Motion (ROM) Clinical Data', y);
-
-        const romRows = [];
-        document.querySelectorAll('#as-rom-tbody tr').forEach(tr => {
-            let name = tr.classList.contains('rom-fixed-row') ? tr.getAttribute('data-joint') : tr.querySelector('.rom-joint-name').value;
-            const active = tr.querySelector('.rom-active').value;
-            const passive = tr.querySelector('.rom-passive').value;
-            const pain = tr.querySelector('.rom-pain').value;
-            if (active || passive || (pain && pain !== 'No')) {
-                romRows.push([
-                    name, 
-                    formatClinicalMeasure(active), 
-                    formatClinicalMeasure(passive), 
-                    pain
-                ]);
-            }
-        });
-
-        doc.autoTable({
-            startY: y,
-            head: [['Joint / Segment', 'Active ROM', 'Passive ROM', 'Pain Level']],
-            body: romRows.length > 0 ? romRows : [['No significant restrictions recorded', '--', '--', '--']],
-            theme: 'striped',
-            headStyles: { fillColor: [44, 62, 80], halign: 'center' },
-            columnStyles: { 0: { fontStyle: 'bold' }, 1: { halign: 'center' }, 2: { halign: 'center' }, 3: { halign: 'center' } }
-        });
-
-        addFooter(3, 4);
-
-        /* =========================================
-           PAGE 4: FUNCTIONAL STATUS & SPECIAL TESTS
-           ========================================= */
-        doc.addPage();
-        y = 30;
-        y = sectionHeader('Functional Status & Special Tests', y);
-
-        doc.setFont(undefined, 'bold');
-        doc.text('Advanced Assessment Performance:', 15, y);
-        doc.setFont(undefined, 'normal');
-        const tests = document.getElementById('as-special-tests').value || 'None documented';
-        const splitTests = doc.splitTextToSize(tests, 140);
-        doc.text(splitTests, 60, y);
-
-        y += 12 + (splitTests.length * 4);
-        const functional = Array.from(document.querySelectorAll('input[name="as-functional"]:checked')).map(cb => cb.value);
-        const custom = Array.from(document.querySelectorAll('.as-custom-functional-val')).map(i => i.value).filter(v => v);
-        const limitations = [...functional, ...custom];
-        
-        doc.setFont(undefined, 'bold');
-        doc.text('Activity Limitations:', 15, y);
-        doc.setFont(undefined, 'normal');
-        const splitLimits = doc.splitTextToSize(sanitizeClinicalText(limitations, 'as-func-other-val'), 130);
-        doc.text(splitLimits, 60, y);
-
-        y += 20 + (splitLimits.length * 4);
-        doc.setFontSize(11);
-        doc.setFont(undefined, 'bold');
-        doc.text('Signature / Therapist Approval:', 15, y);
-        doc.line(15, y + 10, 80, y + 10);
-        doc.setFontSize(9);
-        doc.setFont(undefined, 'normal');
-        doc.text('Authorized Clinical Signature', 15, y + 15);
-        doc.text(`Date of Approval: ${new Date().toLocaleDateString()}`, 130, y + 15);
-
-        addFooter(4, 4);
-
-        doc.save(`ClinicalReport_${p.full_name.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.pdf`);
-        showToast('Hospital report generated successfully! 📑');
-    } catch (err) {
-        showToast('Error generating hospital report', 'error');
-        console.error(err);
+        return false;
     }
 }
 
@@ -2551,33 +2034,14 @@ function renderPatientView(data) {
     document.getElementById('vp-email').textContent = p.email || '--';
     document.getElementById('vp-address').textContent = p.address || '--';
     
-    // Medical History Rendering (Safe)
-    let mh = p.medical_history;
-    if (typeof mh === 'string' && mh.trim().startsWith('{')) {
-        try { mh = JSON.parse(mh); } catch(e) { mh = {}; }
-    }
-    mh = (mh && typeof mh === 'object') ? mh : {};
+    const medical = AssessmentFields.historyIn(p.medical_history);
+    document.getElementById('vp-history-conditions').innerHTML = medical.conditions
+        .map(c => `<span class="cond-badge" style="background:rgba(27, 58, 92, 0.05); padding:3px 10px; border-radius:12px; font-size:11px; margin-right:6px; display:inline-block; margin-bottom:6px; border:1px solid rgba(27, 58, 92, 0.1);">${escapeHtml(AssessmentFields.bare(c))}</span>`)
+        .join('') || '--';
+    document.getElementById('vp-history-meds').textContent = medical.medications || '--';
+    document.getElementById('vp-history-allergies').textContent = medical.allergies || '--';
+    document.getElementById('vp-history-injuries').textContent = medical.previous_injuries || '--';
 
-    const rawConds = mh["Known conditions (check all that apply)"];
-    const condList = Array.isArray(rawConds) ? rawConds : [];
-    const meds = mh["Current medications"] || '--';
-    const allergies = mh["Allergies"] || '--';
-    const injuries = mh["Previous injuries or surgeries"] || '--';
-    
-    // Fallback if medical_history is just a string (legacy)
-    if (typeof p.medical_history === 'string' && !p.medical_history.trim().startsWith('{')) {
-        document.getElementById('vp-history-conditions').textContent = p.medical_history || '--';
-    } else {
-        const condHtml = condList.length > 0 
-            ? condList.map(c => `<span class="cond-badge" style="background:rgba(27, 58, 92, 0.05); padding:3px 10px; border-radius:12px; font-size:11px; margin-right:6px; display:inline-block; margin-bottom:6px; border:1px solid rgba(27, 58, 92, 0.1);">${c}</span>`).join('') 
-            : '--';
-        document.getElementById('vp-history-conditions').innerHTML = condHtml;
-    }
-    
-    document.getElementById('vp-history-meds').textContent = meds;
-    document.getElementById('vp-history-allergies').textContent = allergies;
-    document.getElementById('vp-history-injuries').textContent = injuries;
-    
     renderPatientAssessments(p.id);
 
     // Session History
@@ -2603,16 +2067,6 @@ function renderPatientView(data) {
 // Patient panel: every saved assessment with its full details, editable right here.
 let vpAssessments = [];
 
-function asList(v) {
-    if (Array.isArray(v)) return v.filter(x => x !== null && x !== undefined && String(x).trim() !== '').map(String);
-    if (v === null || v === undefined || v === '') return [];
-    return String(v).split(/,\s*/).filter(Boolean);
-}
-
-function asRows(a) {
-    return (Array.isArray(a.rom) ? a.rom : []).filter(r => r && (r.active || r.passive || (r.pain && r.pain !== 'No')));
-}
-
 async function renderPatientAssessments(patientId) {
     const box = document.getElementById('vp-assessment-list');
     if (!box) return;
@@ -2633,34 +2087,19 @@ function vpAssessmentCard(a, open = false) {
     const when = a.updated_at ? new Date(a.updated_at).toLocaleDateString() : '';
     const how = { voice: '🎙️ Audio', scan: '📄 Scanned' }[a.entry_mode] || '✏️ Manual';
     const complaint = a.chief_complaint || a.complaint || (draft ? 'Not finished yet' : '--');
-    const pain = a.pain_intensity ?? a.pain_score;
-    const field = (label, value) => `<div class="vp-as-row"><div class="vp-field-lbl">${label}</div><div class="vp-field-val">${value ? escapeHtml(value) : '--'}</div></div>`;
-    const rom = asRows(a);
-    const romHtml = rom.length
-        ? `<table class="vp-as-rom"><tr><th>Joint</th><th>Active</th><th>Passive</th><th>Pain</th></tr>${rom.map(r =>
-            `<tr><td>${escapeHtml(r.joint)}</td><td>${escapeHtml(r.active || '-')}</td><td>${escapeHtml(r.passive || '-')}</td><td>${escapeHtml(r.pain || '-')}</td></tr>`).join('')}</table>`
-        : '--';
     return `
         <div class="vp-as-card" id="vp-as-${a.session_number}">
             <div class="vp-as-head" onclick="toggleVpAssessment(${a.session_number})">
                 <div class="vp-h-info">
-                    <div>Session ${a.session_number} · ${escapeHtml(complaint).slice(0, 80)}</div>
+                    <div>${assessmentLabel(a.session_number)} · ${escapeHtml(String(complaint).slice(0, 80))}</div>
                     <div>${how} · ${escapeHtml(when)}</div>
                 </div>
                 <span class="as-chip ${draft ? 'draft' : 'done'}">${draft ? 'Draft' : 'Done'}</span>
                 <span class="vp-as-caret">${open ? '▴' : '▾'}</span>
             </div>
             <div class="vp-as-body" style="display:${open ? 'block' : 'none'};">
-                ${field('Chief complaint', a.chief_complaint || a.complaint)}
-                ${field('Onset', a.onset)}
-                ${field('Pain intensity', (pain !== undefined && pain !== null && pain !== '') ? pain + '/10' : '')}
-                ${field('Pain type', asList(a.pain_types).join(', '))}
-                ${field('Associated symptoms', asList(a.associated_symptoms ?? a.symptoms).join(', '))}
-                ${field('Posture', asList(a.posture_observation).join(', '))}
-                <div class="vp-as-row"><div class="vp-field-lbl">Range of motion</div><div class="vp-field-val">${romHtml}</div></div>
-                ${field('Special tests', a.special_tests)}
-                ${field('Functional limitations', asList(a.functional_limitations).join(', '))}
-                ${a.transcript ? `<div class="vp-as-row"><div class="vp-field-lbl">${a.entry_mode === 'scan' ? 'Other notes' : 'Voice notes'}</div><div class="vp-field-val vp-as-notes">${escapeHtml(a.transcript)}</div></div>` : ''}
+                ${AssessmentForm.view(a)}
+                ${a.transcript ? `<div class="vp-as-sec">${a.entry_mode === 'scan' ? 'Other notes' : 'Voice notes'}</div><div class="vp-as-row"><div class="vp-field-val vp-as-notes">${escapeHtml(a.transcript)}</div></div>` : ''}
                 <div class="vp-as-actions">
                     <button class="a-btn" onclick="editVpAssessment(${a.session_number})">✏️ Edit here</button>
                     <button class="a-btn" onclick="addAssessmentFor('${a.patient_id}', ${a.session_number})">Open full form</button>
@@ -2681,50 +2120,37 @@ function toggleVpAssessment(sessionNumber) {
     card.querySelector('.vp-as-caret').textContent = open ? '▴' : '▾';
 }
 
+const vpForms = {};   // session number -> the form open in its card
+
 function editVpAssessment(sessionNumber) {
     const a = vpAssessments.find(x => x.session_number === sessionNumber);
     const card = document.getElementById('vp-as-' + sessionNumber);
     if (!a || !card) return;
     card.classList.add('editing');
-    const v = x => escapeHtml(x ?? '');
-    const pain = a.pain_intensity ?? a.pain_score ?? '';
-    const rom = asRows(a);
-    const romRow = r => `<tr class="vp-ed-rom-row">
-            <td><input class="reg-input vp-ed-joint" value="${v(r.joint)}" placeholder="Joint"></td>
-            <td><input class="reg-input vp-ed-active" value="${v(r.active)}" placeholder="°"></td>
-            <td><input class="reg-input vp-ed-passive" value="${v(r.passive)}" placeholder="°"></td>
-            <td><select class="reg-input vp-ed-pain">${['No', 'Mild', 'Mod', 'Severe'].concat(r.pain === 'Not noted' ? ['Not noted'] : []).map(o => `<option ${o === (r.pain || 'No') ? 'selected' : ''}>${o}</option>`).join('')}</select></td>
-            <td><button type="button" class="rom-delete-btn" onclick="this.closest('tr').remove()">×</button></td></tr>`;
-    const input = (id, label, value, ph = '') =>
-        `<label class="vp-ed-lbl">${label}<input id="${id}" class="reg-input" value="${v(value)}" placeholder="${ph}"></label>`;
-    card.querySelector('.vp-as-body').style.display = 'block';
-    card.querySelector('.vp-as-body').innerHTML = `
+    const body = card.querySelector('.vp-as-body');
+    body.style.display = 'block';
+    body.innerHTML = `
         <div class="vp-as-edit">
-            ${input('vp-ed-complaint', 'Chief complaint *', a.chief_complaint || a.complaint)}
-            ${input('vp-ed-onset', 'Onset', a.onset, 'Sudden, Gradual, Post-trauma...')}
-            <label class="vp-ed-lbl">Pain intensity (0-10)<input id="vp-ed-pain" class="reg-input" type="number" min="0" max="10" value="${v(pain)}"></label>
-            ${input('vp-ed-pain-types', 'Pain type (comma separated)', asList(a.pain_types).join(', '), 'Sharp, Dull...')}
-            ${input('vp-ed-symptoms', 'Associated symptoms (comma separated)', asList(a.associated_symptoms ?? a.symptoms).join(', '))}
-            ${input('vp-ed-posture', 'Posture (comma separated)', asList(a.posture_observation).join(', '))}
-            <div class="vp-ed-lbl">Range of motion
-                <table class="vp-as-rom vp-ed-rom"><tbody id="vp-ed-rom-${sessionNumber}">${(rom.length ? rom : [{}]).map(romRow).join('')}</tbody></table>
-                <button type="button" class="a-btn" onclick="document.getElementById('vp-ed-rom-${sessionNumber}').insertAdjacentHTML('beforeend', vpRomRowHtml())">+ Add joint</button>
+            <div class="vp-as-form"></div>
+            <div class="form-group">
+                <label for="vp-ed-notes">Voice notes</label>
+                <textarea id="vp-ed-notes" class="reg-input" rows="4">${escapeHtml(a.transcript)}</textarea>
             </div>
-            ${input('vp-ed-tests', 'Special tests', a.special_tests)}
-            ${input('vp-ed-functional', 'Functional limitations (comma separated)', asList(a.functional_limitations).join(', '))}
-            <label class="vp-ed-lbl">Voice / clinical notes<textarea id="vp-ed-notes" class="reg-input" rows="5">${v(a.transcript)}</textarea></label>
-            <label class="vp-ed-lbl">Status
+            <div class="form-group">
+                <label for="vp-ed-status">Status</label>
                 <select id="vp-ed-status" class="reg-input">
                     <option value="completed" ${assessmentStatus(a) === 'completed' ? 'selected' : ''}>Completed</option>
                     <option value="draft" ${assessmentStatus(a) === 'draft' ? 'selected' : ''}>Draft (finish later)</option>
                 </select>
-            </label>
+            </div>
             <div class="vp-as-actions">
                 <button class="btn btn-primary" id="vp-ed-save" onclick="saveVpAssessment(${sessionNumber})">Save changes</button>
                 <button class="a-btn" onclick="cancelVpAssessmentEdit(${sessionNumber})">Cancel</button>
             </div>
         </div>`;
-    window.vpRomRowHtml = () => romRow({});
+    // Medical history belongs to the patient, not to one assessment: it is under Edit
+    vpForms[sessionNumber] = AssessmentForm.create(body.querySelector('.vp-as-form'), { prefix: `vp-ed${sessionNumber}-`, only: f => !f.patient });
+    vpForms[sessionNumber].fill(a);
 }
 
 function cancelVpAssessmentEdit(sessionNumber) {
@@ -2738,39 +2164,17 @@ async function saveVpAssessment(sessionNumber) {
     if (!a) return;
     const val = id => (document.getElementById(id)?.value || '').trim();
     const status = val('vp-ed-status') === 'draft' ? 'draft' : 'completed';
-    if (status === 'completed' && !val('vp-ed-complaint')) {
+    const form = vpForms[sessionNumber].read();
+    if (status === 'completed' && !form.chief_complaint) {
         showToast('Add the chief complaint, or set the status to Draft.', 'warning');
-        document.getElementById('vp-ed-complaint').focus();
+        document.getElementById(`vp-ed${sessionNumber}-chief_complaint`).focus();
         return;
     }
-    const painRaw = val('vp-ed-pain');
-    const pain = painRaw === '' ? '' : Math.min(10, Math.max(0, parseInt(painRaw, 10) || 0));
-    const split = id => val(id).split(/,\s*/).map(x => x.trim()).filter(Boolean);
-    const rom = Array.from(document.querySelectorAll(`#vp-ed-rom-${sessionNumber} tr`)).map(tr => ({
-        joint: tr.querySelector('.vp-ed-joint').value.trim(),
-        active: tr.querySelector('.vp-ed-active').value.trim(),
-        passive: tr.querySelector('.vp-ed-passive').value.trim(),
-        pain: tr.querySelector('.vp-ed-pain').value,
-    })).filter(r => r.joint && (r.active || r.passive || r.pain !== 'No'));
-
     // Keep everything already saved (extra fields from the full form), change only what was edited here
     const data = { ...a };
     ['id', 'created_at', 'updated_at', 'updated_by', 'created_by', 'extra'].forEach(k => delete data[k]);
-    Object.assign(data, {
-        chief_complaint: val('vp-ed-complaint'), complaint: val('vp-ed-complaint'),
-        onset: val('vp-ed-onset'),
-        pain_intensity: pain, pain_score: pain === '' ? 0 : pain,
-        pain_types: split('vp-ed-pain-types'),
-        associated_symptoms: split('vp-ed-symptoms'),
-        posture_observation: split('vp-ed-posture'),
-        rom,
-        special_tests: val('vp-ed-tests'),
-        functional_limitations: split('vp-ed-functional'),
-        transcript: document.getElementById('vp-ed-notes').value.trim(),
-        needs_check: pain === '' ? a.needs_check : undefined,
-        status,
-        entry_mode: a.entry_mode || 'manual',
-    });
+    ['complaint', 'pain_score', 'symptoms', 'range_of_motion', 'needs_check'].forEach(k => delete data[k]);   // now under the form's own names
+    Object.assign(data, form, { transcript: val('vp-ed-notes'), status, entry_mode: a.entry_mode || 'manual' });
     const btn = document.getElementById('vp-ed-save');
     if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
     try {
@@ -2778,7 +2182,7 @@ async function saveVpAssessment(sessionNumber) {
         const i = vpAssessments.findIndex(x => x.session_number === sessionNumber);
         vpAssessments[i] = saved;
         document.getElementById('vp-as-' + sessionNumber).outerHTML = vpAssessmentCard(saved, true);
-        showToast(`Session ${sessionNumber} assessment updated ✅`, 'success');
+        showToast('Assessment updated.', 'success');
         // If the Assessment screen shows this patient and session, show the new values there too
         if (document.getElementById('assessment-patient-id')?.value === a.patient_id) loadAssessmentForSession();
     } catch (err) {
@@ -2793,6 +2197,12 @@ function closeViewPanel(e) {
     
     document.getElementById('view-overlay').classList.remove('open');
     currentViewPatientId = null;
+}
+
+let vpHistoryForm = null;
+function vpHistory() {
+    if (!vpHistoryForm) vpHistoryForm = AssessmentForm.create(document.getElementById('vp-history-form'), { prefix: 'vp-', plain: true, only: f => f.patient });
+    return vpHistoryForm;
 }
 
 function togglePatientEdit(enable) {
@@ -2811,55 +2221,7 @@ function togglePatientEdit(enable) {
         document.getElementById('vp-medical-view').style.display = 'none';
         document.getElementById('vp-medical-edit').style.display = 'block';
 
-        // Toggle logic for Other in Edit mode (Safely)
-        const otherCheck = document.getElementById('vp-edit-cond-other-check');
-        const otherWrapper = document.getElementById('vp-edit-cond-other-wrapper');
-        
-        if (otherCheck && otherWrapper) {
-            if (!otherCheck.hasAttribute('data-listener')) {
-                otherCheck.addEventListener('change', (e) => {
-                    otherWrapper.style.display = e.target.checked ? 'block' : 'none';
-                    if (!e.target.checked) document.getElementById('vp-edit-cond-other-val').value = '';
-                });
-                otherCheck.setAttribute('data-listener', 'true');
-            }
-        }
-
-        // Set Medical History Edit Values (Safe)
-        let mh = currentPatientData?.medical_history;
-        if (typeof mh === 'string' && mh.trim().startsWith('{')) {
-            try { mh = JSON.parse(mh); } catch(e) { mh = {}; }
-        }
-        mh = (mh && typeof mh === 'object') ? mh : {};
-        
-        const rawConds = mh["Known conditions (check all that apply)"];
-        const condList = Array.isArray(rawConds) ? rawConds : [];
-        
-        // Reset all checkboxes first
-        const checks = document.querySelectorAll('input[name="edit-condition"]');
-        checks.forEach(cb => {
-            cb.checked = false;
-            // Match condition name
-            if (condList.includes(cb.value)) cb.checked = true;
-            
-            // Special handling for Other
-            if (cb.value === 'Other' && condList.some(c => c.startsWith('Other:'))) {
-                cb.checked = true;
-                const otherVal = condList.find(c => c.startsWith('Other:')).replace('Other: ', '');
-                document.getElementById('vp-edit-cond-other-val').value = otherVal;
-                document.getElementById('vp-edit-cond-other-wrapper').style.display = 'block';
-            }
-        });
-
-        // Hide Other wrapper if not checked
-        if (!document.getElementById('vp-edit-cond-other-check').checked) {
-            document.getElementById('vp-edit-cond-other-wrapper').style.display = 'none';
-        }
-
-        document.getElementById('vp-edit-meds').value = mh["Current medications"] || '';
-        document.getElementById('vp-edit-allergies').value = mh["Allergies"] || '';
-        document.getElementById('vp-edit-injuries').value = mh["Previous injuries or surgeries"] || '';
-
+        vpHistory().fill(AssessmentFields.historyIn(currentPatientData?.medical_history));
     } else {
         // Switch to View Mode
         editBtn.style.display = 'block';
@@ -2880,23 +2242,7 @@ async function savePatientProfile() {
         saveBtn.innerText = "Saving...";
         saveBtn.disabled = true;
         
-        // Collect Edit Mode Conditions
-        const selectedConditions = [];
-        document.querySelectorAll('input[name="edit-condition"]:checked').forEach(cb => {
-            if (cb.value === 'Other') {
-                const otherVal = document.getElementById('vp-edit-cond-other-val').value.trim();
-                if (otherVal) selectedConditions.push(`Other: ${otherVal}`);
-            } else {
-                selectedConditions.push(cb.value);
-            }
-        });
-
-        const medicalHistory = {
-            "Known conditions (check all that apply)": selectedConditions,
-            "Current medications": document.getElementById('vp-edit-meds').value.trim(),
-            "Allergies": document.getElementById('vp-edit-allergies').value.trim(),
-            "Previous injuries or surgeries": document.getElementById('vp-edit-injuries').value.trim()
-        };
+        const medicalHistory = AssessmentFields.historyOut(currentPatientData?.medical_history, vpHistory().read());
 
         const details = editFields.read();
         const updateData = { ...details, contact_number: details.phone, medical_history: medicalHistory };

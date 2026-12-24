@@ -658,16 +658,15 @@
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; align-items: flex-end;">
                         <!-- PATIENT & SESSION SELECT -->
                         <div class="form-group" style="position: relative; margin-bottom: 0;">
-                            <label class="as-step-indicator" for="assessment-patient-search"><span>1</span> Patient &amp; session <button type="button" class="ds-info" data-tip="Search by name or phone. The session number links this assessment to that visit; pick an existing one or type a new number." aria-label="About patient and session"><span data-ds-icon="info" data-size="15"></span></button></label>
-                            <div style="display: grid; grid-template-columns: 1fr 110px; gap: 10px;">
+                            <label class="as-step-indicator" for="assessment-patient-search"><span>1</span> Patient &amp; session <button type="button" class="ds-info" data-tip="Search by name or phone. Choose Assessment for the first visit, or the session at which you assess the patient again." aria-label="About patient and session"><span data-ds-icon="info" data-size="15"></span></button></label>
+                            <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, 38%); gap: 10px;">
                                 <div class="searchable-select-wrapper">
                                     <input type="text" id="assessment-patient-search" placeholder="Type name or phone to search..." class="reg-input" autocomplete="off" style="padding: 12px 16px; border-radius: 8px;">
                                     <ul id="assessment-search-results" class="search-results-list"></ul>
                                     <input type="hidden" id="assessment-patient-id">
                                 </div>
                                 <div>
-                                    <input type="number" id="assessment-session-select" list="assessment-sessions-list" class="reg-input" style="padding: 12px; border-radius: 8px; font-weight: 600;" placeholder="Sess #" aria-label="Session number">
-                                    <datalist id="assessment-sessions-list"></datalist>
+                                    <select id="assessment-session-select" class="reg-input" style="padding: 12px; border-radius: 8px; font-weight: 600;" aria-label="Session"></select>
                                 </div>
                             </div>
                         </div>
@@ -685,7 +684,7 @@
                                 <div id="mode-btn-manual" class="mode-option-v2" role="button" tabindex="0" onclick="selectAssessmentMode('manual')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
                                     <span id="dot-manual" class="status-dot"></span>
                                     <span class="ds-mode-ic" data-ds-icon="pencil" data-size="20"></span>
-                                    <span class="ds-mode-t"><b>Fill the form</b><small>Tap through the clinical fields</small></span>
+                                    <span class="ds-mode-t"><b>Fill the form</b><small>All sections of the evaluation form</small></span>
                                 </div>
                                 <div id="mode-btn-audio" class="mode-option-v2" role="button" tabindex="0" onclick="selectAssessmentMode('audio')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
                                     <span id="dot-audio" class="status-dot"></span>
@@ -725,194 +724,20 @@
                             .vp-as-rom{width:100%;border-collapse:collapse;font-size:12px}
                             .vp-as-rom th,.vp-as-rom td{border:1px solid #edf2f7;padding:4px 6px;text-align:left}
                             .vp-as-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-                            .vp-as-edit{display:flex;flex-direction:column;gap:10px;padding-top:10px}
-                            .vp-ed-lbl{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#4a5568}
-                            .vp-ed-lbl .reg-input,.vp-ed-rom .reg-input{font-weight:400;padding:10px;border:1px solid #cbd5e0;border-radius:8px;font-size:14px;background:#fff;box-sizing:border-box;width:100%}
-                            .vp-ed-rom td:nth-child(4){min-width:78px}
-                            .vp-ed-rom td{padding:3px}
-                            .vp-ed-rom input,.vp-ed-rom select{min-width:0;width:100%;padding:6px!important;min-height:36px!important;font-size:13px!important}
                         </style>
                     </div>
                 </div>
 
-                <div id="as-main-content-area" class="assessment-container" style="display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start;">
+                <div id="as-main-content-area" class="assessment-container">
                     
-                    <!-- LEFT COLUMN -->
-                    <div class="assessment-col" id="as-manual-col-left" style="position: relative; transition: all 0.3s ease;">
-                        <h4 class="ds-as-h"><span data-ds-icon="activity" data-size="18"></span>Chief complaint &amp; pain</h4>
-                        
-                        <div class="form-group">
-                            <label>Chief complaint</label>
-                            <textarea id="as-complaint" placeholder="Describe the primary complaint in patient's words" class="reg-input" style="height: 100px; padding: 12px;"></textarea>
-                        </div>
+                    <!-- Sections 2 to 9 of the paper form, drawn by js/assessment-form.js -->
+                    <div id="as-form"></div>
 
-                        <div class="form-group">
-                            <label>Onset of symptoms</label>
-                            <div class="radio-group" style="display:flex; flex-wrap: wrap; gap: 15px;">
-                                <label class="radio-item"><input type="radio" name="as-onset" value="Sudden" onchange="toggleAsOther('as-onset-other-wrapper', false)"> Sudden</label>
-                                <label class="radio-item"><input type="radio" name="as-onset" value="Gradual" onchange="toggleAsOther('as-onset-other-wrapper', false)"> Gradual</label>
-                                <label class="radio-item"><input type="radio" name="as-onset" value="Post-trauma" onchange="toggleAsOther('as-onset-other-wrapper', false)"> Post-trauma</label>
-                                <label class="radio-item"><input type="radio" name="as-onset" id="as-onset-other-radio" value="Other" onchange="toggleAsOther('as-onset-other-wrapper', true)"> Other</label>
-                            </div>
-                            <div id="as-onset-other-wrapper" style="display:none; margin-top:10px;">
-                                <input type="text" id="as-onset-other-val" placeholder="Briefly describe onset..." class="reg-input" style="font-size:12px; padding:8px;">
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <label>Pain intensity (0–10) — <span id="pain-val-display" style="color:var(--color-primary); font-weight:700;">5/10</span></label>
-                            <input type="range" id="as-pain-slider" min="0" max="10" value="5" class="modern-slider" oninput="document.getElementById('pain-val-display').textContent = this.value + '/10'">
-                            <div id="as-pain-check" class="scan-pain-check" style="display:none;"></div>
-                        </div>
-
-                        <div class="form-group">
-                            <label>Pain type</label>
-                            <div class="check-grid-mini" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px;">
-                                <label class="check-item-mini"><input type="checkbox" name="as-pain-type" value="Sharp"> Sharp</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-pain-type" value="Dull"> Dull</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-pain-type" value="Burning"> Burning</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-pain-type" value="Throbbing"> Throbbing</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-pain-type" value="Radiating"> Radiating</label>
-                                <label class="check-item-mini"><input type="checkbox" id="as-pain-other-check" name="as-pain-type" value="Other" onchange="toggleAsOther('as-pain-other-wrapper', this.checked)"> Other</label>
-                            </div>
-                            <div id="as-pain-other-wrapper" style="display:none; margin-top:10px;">
-                                <input type="text" id="as-pain-other-val" placeholder="Briefly describe pain type..." class="reg-input" style="font-size:12px; padding:8px;">
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <label>Associated symptoms</label>
-                            <div class="check-grid-mini" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px;">
-                                <label class="check-item-mini"><input type="checkbox" name="as-symptoms" value="Tingling"> Tingling</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-symptoms" value="Numbness"> Numbness</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-symptoms" value="Weakness"> Weakness</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-symptoms" value="Swelling"> Swelling</label>
-                                <label class="check-item-mini"><input type="checkbox" id="as-symptoms-other-check" name="as-symptoms" value="Other" onchange="toggleAsOther('as-symptoms-other-wrapper', this.checked)"> Other</label>
-                            </div>
-                            <div id="as-symptoms-other-wrapper" style="display:none; margin-top:10px;">
-                                <input type="text" id="as-symptoms-other-val" placeholder="Briefly describe other symptoms..." class="reg-input" style="font-size:12px; padding:8px;">
-                            </div>
-                        </div>
+                    <div class="assessment-footer ds-as-footer" style="display:flex; align-items:center; gap: 20px;">
+                        <button class="btn btn-primary" onclick="saveAssessment()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save assessment</button>
+                        <button type="button" class="btn btn-primary btn-draft" onclick="saveAssessment('draft')" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save as draft</button>
+                        <button type="button" id="as-generate-plan" class="btn btn-primary txp-gen-btn" style="display:none; padding: 14px 30px; font-size: 14px; font-weight: 700;" onclick="openTreatmentPlanFromAssessment()"><span data-ds-icon="sparkles" data-size="18"></span> Generate Treatment Plan</button>
                     </div>
-
-                    <!-- RIGHT COLUMN -->
-                    <div class="assessment-col" id="as-manual-col-right" style="position: relative; transition: all 0.3s ease;">
-                        <h4 class="ds-as-h"><span data-ds-icon="bone" data-size="18"></span>Range of motion &amp; posture</h4>
-                        
-                        <div class="form-group">
-                            <label>Posture observation</label>
-                            <div class="check-grid-mini" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px;">
-                                <label class="check-item-mini"><input type="checkbox" name="as-posture" value="Normal"> Normal</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-posture" value="Forward head"> Forward head</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-posture" value="Rounded shoulders"> Rounded shoulders</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-posture" value="Kyphosis"> Kyphosis</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-posture" value="Pelvic tilt"> Pelvic tilt</label>
-                                <label class="check-item-mini"><input type="checkbox" id="as-posture-other-check" name="as-posture" value="Other" onchange="toggleAsOther('as-posture-other-wrapper', this.checked)"> Other</label>
-                            </div>
-                            <div id="as-posture-other-wrapper" style="display:none; margin-top:10px;">
-                                <input type="text" id="as-posture-other-val" placeholder="Briefly describe posture findings..." class="reg-input" style="font-size:12px; padding:8px;">
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                                <label style="margin-bottom:0;">ROM assessment</label>
-                                <button type="button" class="add-row-btn" onclick="addAsROMRow()" style="font-size:11px; background:none; border:1px solid #ddd; color:var(--color-primary); padding:2px 8px; border-radius:4px; cursor:pointer;">+ Add Joint</button>
-                            </div>
-                            <div class="rom-table-wrapper" style="background: #fff; border: 1px solid #eee; border-radius: 8px; overflow: hidden;">
-                                <table class="rom-table" style="width: 100%; border-collapse: collapse; font-size: 12px;">
-                                    <thead style="background: #fdfdfd; border-bottom: 1px solid #eee;">
-                                        <tr>
-                                            <th style="padding: 10px; text-align: left;">Joint</th>
-                                            <th style="padding: 10px; text-align: center;">Active ROM</th>
-                                            <th style="padding: 10px; text-align: center;">Passive ROM</th>
-                                            <th style="padding: 10px; text-align: center;">Pain</th>
-                                            <th style="padding: 10px;"></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="as-rom-tbody">
-                                        <!-- Fixed Rows -->
-                                        <tr class="rom-fixed-row" data-joint="Neck">
-                                            <td style="padding: 10px; font-weight:600;">Neck</td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-active" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-passive" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;">
-                                                <select class="rom-pain" style="font-size: 11px; padding: 4px; border: 1px solid #eee; border-radius:4px;">
-                                                    <option>No</option><option>Mild</option><option>Mod</option><option>Severe</option>
-                                                </select>
-                                            </td>
-                                            <td></td>
-                                        </tr>
-                                        <tr class="rom-fixed-row" data-joint="Shoulder">
-                                            <td style="padding: 10px; font-weight:600;">Shoulder</td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-active" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-passive" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;">
-                                                <select class="rom-pain" style="font-size: 11px; padding: 4px; border: 1px solid #eee; border-radius:4px;">
-                                                    <option>No</option><option>Mild</option><option>Mod</option><option>Severe</option>
-                                                </select>
-                                            </td>
-                                            <td></td>
-                                        </tr>
-                                        <tr class="rom-fixed-row" data-joint="Hip">
-                                            <td style="padding: 10px; font-weight:600;">Hip</td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-active" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-passive" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;">
-                                                <select class="rom-pain" style="font-size: 11px; padding: 4px; border: 1px solid #eee; border-radius:4px;">
-                                                    <option>No</option><option>Mild</option><option>Mod</option><option>Severe</option>
-                                                </select>
-                                            </td>
-                                            <td></td>
-                                        </tr>
-                                        <tr class="rom-fixed-row" data-joint="Knee">
-                                            <td style="padding: 10px; font-weight:600;">Knee</td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-active" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-passive" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;">
-                                                <select class="rom-pain" style="font-size: 11px; padding: 4px; border: 1px solid #eee; border-radius:4px;">
-                                                    <option>No</option><option>Mild</option><option>Mod</option><option>Severe</option>
-                                                </select>
-                                            </td>
-                                            <td></td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <label>Special tests used</label>
-                            <input type="text" id="as-special-tests" placeholder="e.g. Lasegue's, McMurray's, Neer's..." class="reg-input">
-                        </div>
-
-                        <div class="form-group">
-                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                                <label style="margin-bottom:0;">Functional limitations</label>
-                                <button type="button" class="add-row-btn" onclick="addAsFunctionalRow()" style="font-size:11px; background:none; border:1px solid #ddd; color:var(--color-primary); padding:2px 8px; border-radius:4px; cursor:pointer;">+ Add Record</button>
-                            </div>
-                            <div id="as-functional-group" class="check-grid-mini" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px;">
-                                <label class="check-item-mini"><input type="checkbox" name="as-functional" value="Walking"> Walking</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-functional" value="Sitting"> Sitting</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-functional" value="Standing"> Standing</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-functional" value="Bending"> Bending</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-functional" value="Lifting"> Lifting</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-functional" value="Sleeping"> Sleeping</label>
-                                <label class="check-item-mini"><input type="checkbox" id="as-func-other-check" name="as-functional" value="Other" onchange="toggleAsOther('as-func-other-wrapper', this.checked)"> Other</label>
-                            </div>
-                            <div id="as-custom-functional-container" style="display:flex; flex-direction:column; gap:8px; margin-top:10px;"></div>
-                            <div id="as-func-other-wrapper" style="display:none; margin-top:10px;">
-                                <input type="text" id="as-func-other-val" placeholder="Briefly describe other limitations..." class="reg-input" style="font-size:12px; padding:8px;">
-                            </div>
-                        </div>
-
-                        <div class="assessment-footer ds-as-footer" style="margin-top: 40px; display:flex; align-items:center; gap: 20px;">
-                            <button class="btn btn-primary" onclick="saveAssessment()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save assessment</button>
-                            <button type="button" class="btn btn-primary btn-draft" onclick="saveAssessment('draft')" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save as draft</button>
-                            <button type="button" id="as-generate-plan" class="btn btn-primary txp-gen-btn" style="display:none; padding: 14px 30px; font-size: 14px; font-weight: 700;" onclick="openTreatmentPlanFromAssessment()"><span data-ds-icon="sparkles" data-size="18"></span> Generate Treatment Plan</button>
-                        </div>
-                    </div>
-
                 </div>
             </div>
 
@@ -931,7 +756,7 @@
 
                         <div class="form-group" style="position:relative;">
                             <label>Patient & Session</label>
-                            <div style="display: grid; grid-template-columns: 1fr 110px; gap: 10px;">
+                            <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, 38%); gap: 10px;">
                                 <div class="searchable-select-wrapper">
                                     <input type="text" id="tp-patient-search" placeholder="Type name to search..." class="reg-input" autocomplete="off">
                                     <ul id="tp-search-results" class="search-results-list"></ul>
@@ -1116,6 +941,7 @@
                     <div id="record-glow" style="display:none;"></div>
                 </div>
 
+                <div id="pt-filled" class="pt-filled" hidden></div>
                 <div id="pt-panel-actions" style="margin-top: 15px; display:flex; gap:12px;">
                     <button type="button" class="btn btn-primary" onclick="saveAudioAssessment()" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding: 12px; font-weight: 700;">
                         <span>💾</span> Save assessment
@@ -1224,35 +1050,8 @@
 
                     <!-- EDIT MODE -->
                     <div id="vp-medical-edit" style="display:none; padding: 10px 0;">
-                        <label style="font-size:12px; margin-bottom:8px; display:block; color:var(--color-text-secondary);">Known conditions (check all that apply)</label>
-                        <div class="conditions-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
-                            <label class="check-item"><input type="checkbox" name="edit-condition" value="Hypertension"> Hypertension</label>
-                            <label class="check-item"><input type="checkbox" name="edit-condition" value="Diabetes"> Diabetes</label>
-                            <label class="check-item"><input type="checkbox" name="edit-condition" value="Heart Disease"> Heart Disease</label>
-                            <label class="check-item"><input type="checkbox" name="edit-condition" value="Asthma/COPD"> Asthma/COPD</label>
-                            <label class="check-item"><input type="checkbox" name="edit-condition" value="Arthritis"> Arthritis</label>
-                            <label class="check-item"><input type="checkbox" name="edit-condition" value="Neurological"> Neurological</label>
-                            <label class="check-item"><input type="checkbox" name="edit-condition" value="Thyroid"> Thyroid</label>
-                            <label class="check-item"><input type="checkbox" name="edit-condition" id="vp-edit-cond-other-check" value="Other"> Other</label>
-                        </div>
-                        <div id="vp-edit-cond-other-wrapper" style="display:none; margin-bottom:12px;">
-                            <input type="text" id="vp-edit-cond-other-val" placeholder="Mention other condition" class="reg-input" style="font-size:12px; padding:8px;">
-                        </div>
-
-                        <div class="vp-grid">
-                            <div class="vp-field">
-                                <div class="vp-field-lbl">Current medications</div>
-                                <input type="text" id="vp-edit-meds" class="reg-input" style="width:100%">
-                            </div>
-                            <div class="vp-field">
-                                <div class="vp-field-lbl">Allergies</div>
-                                <input type="text" id="vp-edit-allergies" class="reg-input" style="width:100%">
-                            </div>
-                        </div>
-                        <div class="vp-field" style="margin-top:10px;">
-                            <div class="vp-field-lbl">Previous injuries or surgeries</div>
-                            <textarea id="vp-edit-injuries" class="reg-input" style="width:100%; min-height:60px;"></textarea>
-                        </div>
+                        <!-- The same fields as on the Assess page, drawn by js/assessment-form.js -->
+                        <div id="vp-history-form"></div>
                     </div>
                 </div>
 
@@ -1361,19 +1160,21 @@
     <div id="auth-toast" class="auth-toast" role="status" aria-live="polite"></div>
     <script src="js/errorMessages.js?v=2"></script>
     <script src="js/auth.js?v=10"></script>
-    <script src="js/api.js?v=1007"></script>
-    <script src="js/app.js?v=1010"></script>
+    <script src="js/api.js?v=1008"></script>
+    <script src="js/assessment-fields.js?v=1"></script>
+    <script src="js/assessment-form.js?v=1"></script>
+    <script src="js/app.js?v=1011"></script>
     <script src="js/ui-kit.js?v=3"></script>
     <script src="js/ui-enhance.js?v=1"></script>
     <script src="js/scheduler-fix.js?v=1001"></script>
     <script src="js/android.js?v=1009"></script>
     <script src="js/clinic-profile.js?v=5"></script>
     <script src="js/account.js?v=1"></script>
-    <script src="js/treatment-ai.js?v=4"></script>
-    <script src="js/scan-parse.js?v=1"></script>
-    <script src="js/assessment-scan.js?v=2"></script>
+    <script src="js/treatment-ai.js?v=5"></script>
+    <script src="js/scan-parse.js?v=2"></script>
+    <script src="js/assessment-scan.js?v=3"></script>
     <script src="js/billing.js?v=2"></script>
-    <script src="js/tour.js?v=8"></script>
+    <script src="js/tour.js?v=9"></script>
 
     <!-- TRASH BIN FAB -->
     <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 2 months">
@@ -1421,8 +1222,8 @@
         </div>
     </div>
     <!-- Design system: loaded last so it layers over the older styles -->
-    <link rel="stylesheet" href="css/premium.css?v=8">
-    <link rel="stylesheet" href="css/scan.css?v=2">
+    <link rel="stylesheet" href="css/premium.css?v=9">
+    <link rel="stylesheet" href="css/scan.css?v=3">
     <link rel="stylesheet" href="css/billing.css?v=1">
     <link rel="stylesheet" href="css/webview-fix.css?v=1">
     <script>

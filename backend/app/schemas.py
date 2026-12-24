@@ -296,7 +296,7 @@ class AssessmentIn(BaseModel):
     session_number: int = Field(default=1, ge=1, le=999)
     version: Optional[int] = Field(default=None, description="The version you loaded; 409 stale_version if it changed")
     chief_complaint: str = Field(default="", max_length=2000)
-    pain_score: int = Field(default=0, ge=0, le=10)
+    pain_score: Optional[int] = Field(default=None, ge=0, le=10, description="null = not recorded")
     onset: str = Field(default="", max_length=500)
     pain_types: List[str] = []
     symptoms: str = Field(default="", max_length=2000)
@@ -375,6 +375,7 @@ class VoiceNote(BaseModel):
     session_number: int
     transcript: str
     clinical_notes: str = ""
+    fields: dict = Field(default={}, description="Answers for the assessment form, only right after recording")
     file_name: str = ""
     content_type: str = ""
     size_bytes: int = 0

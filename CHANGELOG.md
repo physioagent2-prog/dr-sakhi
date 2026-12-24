@@ -21,6 +21,15 @@ First structured version.
   the appointment back at its old time if that is free; otherwise pick a new time or restore without one. API:
   `trash_days` on `/api/clinic/profile`, `GET /api/appointments/{id}/cancel-preview`; restoring to the old time now
   gives status Confirmed instead of Pending.
+- Assessment: the form now has every section of the clinic's paper evaluation form except the treatment plan (diagnosis
+  and referral, medical history, present complaint, function, posture and gait, range of motion, muscle strength, special
+  tests, sensation and reflexes, findings and problem list), plus what doctors write beside the boxes: affected side, blood
+  pressure, pain at its worst, other observations, reports and scans, and doctor's notes. Pain starts empty instead of
+  5/10, and "not recorded" is saved as such (`pain_score` can be null). Medical history is kept once, in the patient's
+  record. Scan paper reads the same sections, also muscle strength tables and joined-up printed words, leaves the treatment
+  plan out and says so. Voice notes return the same fields (`fields` on `POST /api/patients/{id}/voice-notes`) and fill
+  the form without replacing what the doctor wrote. The patient's record and the AI plan use the new sections; the
+  referring doctor's name is not sent to the AI planner. Sessions are named Assessment, Session 2, Session 3.
 - Dashboard: Pending Appointments is now New patients, with age, gender, phone and problem, and Schedule and Start
   assessment buttons. The problem fills the chief complaint of the first assessment. Saving that assessment books a
   waiting patient for today at the current time, so they move to the Appointments list. No new Android version needed.

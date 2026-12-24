@@ -294,10 +294,12 @@
       'To open a patient, tap View on any appointment. You\'ll see details, medical history, assessments, past sessions and the recovery journey.',
       'Tap Edit profile in the patient panel to change details or medical history, then Save changes.'] },
     { id: 'assessment', icon: 'clipboard-list', t: 'Recording an assessment', s: 'Scan paper, fill the form or use voice notes', clinical: true, steps: [
-      'Open Assess and search the patient by name or phone. Pick the session number.',
+      'Open Assess and search the patient by name or phone. Pick Assessment for the first visit, or the session at which you assess again.',
       'Tap Scan paper assessment and hold the phone over the sheet. Each page is captured by itself when it is clear, or tap the round button. You can also upload a PDF or photo.',
       'Tap Continue, check what was read against the page, then Fill the form and save as usual. The original pages are kept with the session.',
-      'Or choose Fill the form, or Voice notes to record or upload audio that fills the form for you to review.',
+      'Or choose Fill the form: it has every section of the paper evaluation form, from diagnosis and medical history to the problem list, plus Reports and Doctor\'s notes. Leave what you did not check empty; tap a chosen answer again to take it back.',
+      'Or choose Voice notes and speak or upload audio. What you said is put into the same sections; press Check the form before you save.',
+      'Medical history is saved in the patient\'s record, so it is already filled next time. The treatment plan is made on the Plan page.',
       'Save as draft to finish later, or Save assessment to complete it. Chips show which sessions already have one.',
       'Once completed, Generate Treatment Plan takes you straight to AI planning for that assessment.'] },
     { id: 'treatment-plan', icon: 'sparkles', t: 'AI treatment planning', s: 'Generate, edit and approve', clinical: true, steps: [

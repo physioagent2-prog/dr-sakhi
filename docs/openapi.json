@@ -6012,11 +6012,18 @@
             "default": ""
           },
           "pain_score": {
-            "type": "integer",
-            "maximum": 10.0,
-            "minimum": 0.0,
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Pain Score",
-            "default": 0
+            "description": "null = not recorded"
           },
           "onset": {
             "type": "string",
@@ -10207,6 +10214,13 @@
             "type": "string",
             "title": "Clinical Notes",
             "default": ""
+          },
+          "fields": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Fields",
+            "description": "Answers for the assessment form, only right after recording",
+            "default": {}
           },
           "file_name": {
             "type": "string",

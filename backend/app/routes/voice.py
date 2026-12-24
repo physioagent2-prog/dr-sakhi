@@ -66,7 +66,7 @@ async def create_voice_note(
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many recordings this hour. Please try again later.")
 
     try:
-        transcript, notes = voice.process(audio, ext)
+        transcript, notes, fields = voice.process(audio, ext)
     except voice.VoiceUnavailable as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
     except voice.VoiceBusy as exc:
@@ -89,7 +89,8 @@ async def create_voice_note(
         ctx.user_id,
     )
     ctx.audit("voice_note.create", "patient", patient_id, session_number=session_number, note_id=note["id"])
-    return note
+    # The answers for the form go back once; the doctor checks them and saves them with the assessment.
+    return {**note, "fields": fields}
 
 
 @router.get("/{patient_id}/voice-notes", response_model=List[VoiceNote])
