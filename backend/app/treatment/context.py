@@ -88,6 +88,15 @@ def _age(dob: Optional[str]) -> Optional[int]:
     return t.year - d.year - ((t.month, t.day) < (d.month, d.day))
 
 
+def _patient_age(patient: dict) -> Optional[int]:
+    """From the date of birth, or the age typed at registration plus the years since then."""
+    extra = patient.get("extra") if isinstance(patient.get("extra"), dict) else {}
+    age = _age(patient.get("date_of_birth"))
+    if age is None and str(extra.get("age", "")).isdigit():
+        age = int(extra["age"]) + max(0, _age(extra.get("age_on")) or 0)
+    return age
+
+
 def _done(a: dict) -> bool:
     return (a.get("status") or "completed") == "completed"
 
@@ -170,7 +179,7 @@ def patient_context(repo, patient_id: str, assessment_session: Optional[int] = N
         "patient": {
             "id": patient.get("id"),
             "full_name": patient.get("full_name", ""),
-            "age": _age(patient.get("date_of_birth")),
+            "age": _patient_age(patient),
             "date_of_birth": patient.get("date_of_birth"),
             "gender": patient.get("gender", ""),
             "phone": patient.get("phone", ""),

@@ -1,5 +1,7 @@
 """AI treatment planning, end to end with the mocked model (AI_MOCK=true, no AWS, no cost)."""
 
+from datetime import date
+
 import pytest
 
 from app.config import get_settings
@@ -454,3 +456,13 @@ def test_medical_history_json_reads_as_text():
     assert "{" not in text and "\t" not in text and "•" not in text
     assert cx.parse_history("Type 2 diabetes")[1] == "Type 2 diabetes"
     assert cx.parse_history("")[0] == []
+
+
+def test_age_typed_at_registration_is_used_without_a_date_of_birth():
+    today = date.today()
+    three_years_ago = today.replace(year=today.year - 3, day=min(today.day, 28)).isoformat()
+    assert cx._patient_age({"extra": {"age": 40, "age_on": today.isoformat()}}) == 40
+    assert cx._patient_age({"extra": {"age": 40, "age_on": three_years_ago}}) == 43
+    assert cx._patient_age({"date_of_birth": f"{today.year - 30}-01-01", "extra": {"age": 40}}) == 30
+    assert cx._patient_age({"extra": {"age": None}}) is None
+    assert cx._patient_age({}) is None

@@ -38,7 +38,7 @@ window.openSchedulerModal = async function () {
         if (hSub) hSub.textContent = 'Choose date and time for this patient.';
         schedSelectedStatus = 'Pending';
     } else {
-        if (sName) sName.textContent = pendingPatientData ? pendingPatientData.full_name : '--';
+        if (sName) sName.textContent = '--';
         if (hTitle) hTitle.textContent = 'Schedule Patient Appointment';
         if (hSub) hSub.textContent = 'Choose date and available session time.';
         schedSelectedStatus = 'Confirmed';
@@ -95,7 +95,6 @@ window.closeSchedulerModal = function () {
     }
     document.body.style.overflow = '';
 
-    pendingPatientData = null;
     pendingBookingPatientId = null;
     pendingBookingPatientName = null;
     pendingBookingApptId = null;

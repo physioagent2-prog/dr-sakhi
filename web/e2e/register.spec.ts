@@ -1,0 +1,145 @@
+/// <reference lib="dom" />
+import { expect, test, type Cookie, type Page } from "@playwright/test";
+
+// Registering a patient in the clinic app (frontend/, served at /app/) and the dashboard's New patients list.
+const APP = "http://127.0.0.1:8001/app/";
+const API = "http://127.0.0.1:8001/api";
+const SHOTS = process.env.REG_SHOTS;
+
+test.describe.configure({ timeout: 90_000 });
+
+const shot = async (page: Page, name: string) => {
+  if (!SHOTS) return;
+  await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png`, fullPage: true, style: "#toast-container { display: none }" });
+};
+const newPhone = () => `9${String(Date.now()).slice(-9)}`;
+const yearsAgo = (n: number) => { const d = new Date(); return `${d.getFullYear() - n}-01-01`; };
+
+// One sign-in for the whole file (the server allows ten in 15 minutes); each test hands its session on to the next.
+let signedIn: Cookie[] | null = null;
+test.afterEach(async ({ context }) => { const c = await context.cookies(); if (c.length) signedIn = c; });
+
+async function open(page: Page) {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  if (signedIn) await page.context().addCookies(signedIn);
+  const signIn = signedIn ? await page.request.post(`${API}/auth/refresh`, { headers: { "X-Requested-With": "drsakhi" } })
+    : await page.request.post(`${API}/auth/login`, { data: { email: "demo@example.com", password: "Demo1234" } });
+  expect(signIn.ok(), await signIn.text()).toBe(true);
+  const headers = { Authorization: `Bearer ${(await signIn.json()).access_token}` };
+  const call = async (path: string, method = "GET", data?: object) => {
+    const r = await page.request.fetch(API + path, { method, headers, data });
+    expect(r.ok(), `${path}: ${await r.text()}`).toBe(true);
+    return r.json();
+  };
+  const profile = await call("/clinic/profile", "PUT", {
+    clinic: { name: "Sakhi Physio", type: "Physiotherapy clinic", address: "12 MG Road", city: "Surat", state: "Gujarat", pincode: "395001", phone: "+91 98765 43210", working_days: ["Mon"], opening_time: "09:00", closing_time: "19:00" },
+    services: { selected: ["Orthopaedic"], custom: [] }, infrastructure: { treatment_rooms: 1, amenities: [] }, equipment: [], staff_counts: { physiotherapists: 1 }, staff: [],
+    home_visit: { available: false }, capacity: { patients_per_day: 10, session_duration_mins: 45 } });
+  expect(profile).toBeTruthy();
+  await call("/auth/me", "PATCH", { onboarding: { status: "skipped", step: 0, tips_seen: ["dashboard", "register", "assessment", "treatment-plan", "billing", "admin"], updated_at: new Date().toISOString() } });
+  await page.goto(APP);
+  await page.waitForSelector("#app-section", { state: "visible" });
+  await page.locator('#a-nav [data-go="register"]').click();
+  await expect(page.locator("#reg-name")).toBeVisible();
+  return { errors, call, name: `Meena ${test.info().project.name} ${Date.now() % 1e6}` };
+}
+const fill = async (page: Page, name: string, phone: string) => {
+  await page.fill("#reg-name", name); await page.fill("#reg-dob", yearsAgo(34));
+  await page.selectOption("#reg-gender", "Female"); await page.fill("#reg-phone", phone);
+};
+const row = (page: Page, name: string) => page.locator(".np-row", { hasText: name });
+const find = async (call: (p: string) => Promise<any>, name: string) => (await call("/patients")).filter((p: any) => p.full_name === name);
+
+test("required fields, age from the date of birth and a ten-digit number", async ({ page }) => {
+  const c = await open(page);
+  await expect(page.locator("#register")).not.toContainText("Medical history");
+  await page.click("#reg-save");
+  for (const f of ["name", "age", "gender", "phone"]) await expect(page.locator(`#reg-${f}-err`)).not.toBeEmpty();
+  await shot(page, "1-required");
+  await page.fill("#reg-dob", yearsAgo(34));
+  await expect(page.locator("#reg-age")).toHaveValue("34");
+  await expect(page.locator("#reg-age")).toHaveJSProperty("readOnly", true);
+  await page.fill("#reg-dob", "");
+  await expect(page.locator("#reg-age")).toHaveValue("");
+  await page.fill("#reg-dob", `${new Date().getFullYear() + 1}-01-01`);
+  await page.locator("#reg-dob").blur();
+  await expect(page.locator("#reg-dob-err")).toContainText("future");
+  await page.fill("#reg-phone", "98765"); await page.locator("#reg-phone").blur();
+  await expect(page.locator("#reg-phone-err")).toContainText("10 digits");
+  await page.fill("#reg-phone", "+91 98765 43210");
+  await expect(page.locator("#reg-phone")).toHaveValue("9876543210");
+  await expect(page.locator("#reg-phone-err")).toBeEmpty();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  expect(c.errors).toEqual([]);
+});
+
+test("save, see them under New patients, then start the assessment", async ({ page }) => {
+  const c = await open(page), phone = newPhone();
+  await fill(page, c.name, phone);
+  await page.fill("#reg-problem", "Knee pain <b>for</b> 2 weeks"); await page.fill("#reg-occupation", "Teacher"); await page.fill("#reg-address", "4 Ring Road, Surat");
+  await shot(page, "2-filled");
+  await page.click("#reg-save");
+  await expect(page.locator("#reg-done-title")).toHaveText(`${c.name} is saved`);
+  await shot(page, "3-saved");
+  await page.click("#reg-again");
+  await expect(page.locator("#reg-name")).toHaveValue("");
+
+  await page.locator('#a-nav [data-go="dashboard"]').click();
+  await expect(row(page, c.name)).toContainText(`34 y · Female · +91 ${phone}`);
+  await expect(row(page, c.name)).toContainText("Knee pain <b>for</b> 2 weeks");
+  await shot(page, "4-dashboard");
+  await row(page, c.name).locator('[data-np="view"]').click();
+  await expect(page.locator("#vp-occ")).toHaveText("Teacher");
+  await expect(page.locator("#vp-problem")).toContainText("Knee pain");
+  await page.evaluate(() => (window as any).closeViewPanel());
+
+  await row(page, c.name).locator('[data-np="assess"]').click();
+  await expect(page.locator("#as-complaint")).toHaveValue("Knee pain <b>for</b> 2 weeks");
+  await page.evaluate(() => (window as any).selectAssessmentMode("manual"));
+  await page.evaluate(() => (window as any).saveAssessment("draft"));
+  const [p] = await find(c.call, c.name);
+  await expect.poll(async () => (await c.call(`/patients/${p.id}/profile`)).appointments.map((a: any) => a.status)).toEqual(["Confirmed"]);
+  await page.locator('#a-nav [data-go="dashboard"]').click();
+  await expect(row(page, c.name)).toHaveCount(0);
+  await expect(page.locator("#appointments-board-list")).toContainText(c.name);
+  expect(c.errors).toEqual([]);
+});
+
+test("typed age, a shared number, booking right after saving, and editing", async ({ page }) => {
+  const c = await open(page), phone = newPhone();
+  await fill(page, c.name, phone);
+  await page.fill("#reg-dob", ""); await page.fill("#reg-age", "61");
+  await page.click("#reg-save");
+  await page.click("#reg-again");
+  const second = `${c.name} son`;
+  await fill(page, second, phone);
+  await page.click("#reg-save");
+  await expect(page.locator("#reg-dup")).toContainText(c.name);
+  await expect(page.locator("#reg-dup")).toContainText("61 y");
+  await shot(page, "5-same-number");
+  expect(await find(c.call, second)).toHaveLength(0);
+  await page.click("#reg-dup [data-anyway]");
+  await expect(page.locator("#reg-done-title")).toHaveText(`${second} is saved`);
+
+  await page.click("#reg-book");
+  await expect(page.locator("#s-name")).toHaveText(second);
+  await expect(page.locator("#status-pill-row .active")).toContainText("Confirmed");
+  await page.evaluate(() => (window as any).changeMonth(1));
+  await page.locator("#cal-grid .cal-date:not(.disabled):not(.empty)").nth(test.info().project.name === "mobile" ? 11 : 10).click();
+  await page.locator("#time-slot-grid .time-pill:not(.booked)").first().click();
+  await page.click("#sched-done-btn");
+  await expect(row(page, second)).toHaveCount(0);
+  await expect(row(page, c.name)).toHaveCount(1);
+  expect((await find(c.call, second)).length).toBe(1);
+
+  await row(page, c.name).locator('[data-np="view"]').click();
+  await expect(page.locator("#vp-age")).toHaveText("61");
+  await page.click("#vp-edit-btn");
+  await expect(page.locator("#vp-edit-occ")).toHaveValue("");
+  await page.fill("#vp-edit-problem", "Back pain"); await page.locator("#vp-edit-actions .done-btn").click();
+  await expect(page.locator("#vp-problem")).toHaveText("Back pain");
+  const [saved] = await find(c.call, c.name);
+  expect([saved.occupation, saved.address, saved.extra.age, saved.extra.problem]).toEqual(["", "", 61, "Back pain"]);
+  expect(c.errors).toEqual([]);
+});

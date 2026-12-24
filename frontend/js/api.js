@@ -507,8 +507,10 @@ const API = {
         const key = `${pid}:${session}`;
         const seen = Versions.get('assessment', key);
         if (seen !== undefined) body.version = seen;
-        return V1.recordIn(await this._versioned('assessment', key,
+        const saved = V1.recordIn(await this._versioned('assessment', key,
             () => this._fetch(`/patients/${pid}/assessments`, 'PUT', body)));
+        markVisitStarted(pid, session);  // app.js; every way of saving (form, voice, scan) comes through here
+        return saved;
     },
 
     // Every saved assessment of a patient (one per session), oldest session first.
@@ -597,14 +599,8 @@ const API = {
             this._fetch('/dashboard/stats', 'GET'),
             this.getTrash().catch(() => null),
         ]);
-        const pending = (s.pending || []).map(V1.apptIn);
         return {
             ...s,
-            // Registrations waiting for a date/time (Dashboard "pending" list) and the trash bin
-            pending_patients: pending.map(a => ({
-                id: a.patient_id, full_name: a.patient_name || 'Patient', phone: a.phone || a.contact_number || '',
-                created_at: a.created_at, appointment_id: a.id,
-            })),
             cancelled_list: trash,
             patients_count: s.total_patients,
             todays_appointments: s.today_appointments,

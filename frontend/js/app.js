@@ -26,6 +26,8 @@ function show(id, btn) {
         loadPatientSelects();
     }
 
+    if (id === 'register') showRegForm();
+
     if (id === 'assessment') {
         initAssessmentUI();
     }
@@ -37,30 +39,16 @@ function show(id, btn) {
  */
 
 function getPatientSnapshot() {
-    const selectedConditions = [];
-    document.querySelectorAll('input[name="reg-condition"]:checked').forEach(cb => {
-        if (cb.value === 'Other') {
-            const otherVal = document.getElementById('reg-cond-other-val').value.trim();
-            if (otherVal) selectedConditions.push(`Other: ${otherVal}`);
-        } else {
-            selectedConditions.push(cb.value);
-        }
-    });
-
     return {
         "Patient Profile": {
             "Full Name": document.getElementById('reg-name').value,
             "Date of Birth": document.getElementById('reg-dob').value,
+            "Age": document.getElementById('reg-age').value,
             "Gender": document.getElementById('reg-gender').value,
             "Contact Number": document.getElementById('reg-phone').value,
             "Address": document.getElementById('reg-address').value,
+            "Problem": document.getElementById('reg-problem').value,
             "Occupation": document.getElementById('reg-occupation').value
-        },
-        "Medical History": {
-            "Known Conditions": selectedConditions,
-            "Current Medications": document.getElementById('reg-meds').value.trim(),
-            "Allergies": document.getElementById('reg-allergies').value.trim(),
-            "Previous Injuries or Surgeries": document.getElementById('reg-injuries').value.trim()
         }
     };
 }
@@ -234,49 +222,74 @@ async function loadDashboard() {
         // Populate selection dropdowns (also gives the pending list its phone numbers)
         await loadPatientSelects();
 
-        // Populate Pending Patients Panel
-        if (stats.pending_patients) {
-            renderPendingPatients(stats.pending_patients);
-        }
+        renderNewPatients(schedAllAppointments.filter(a => a.status === 'Pending'));
     } catch (err) {
         console.error("Dashboard stats failed", err);
     }
 }
 
-function renderPendingPatients(patients) {
+/** The dashboard's New patients list: appointments without a time yet, newest registration first. */
+function renderNewPatients(waiting) {
     const container = document.getElementById('pending-patients-list');
-    const badge = document.getElementById('pending-count-badge');
     if (!container) return;
-    
-    badge.textContent = patients.length;
-    
-    if (patients.length === 0) {
-        container.innerHTML = window.DS
-            ? DS.empty({ icon: 'circle-check', title: 'Everyone is scheduled', text: 'New registrations that still need a session time will appear here.' })
-            : '<div style="text-align:center;padding:40px 10px;font-size:13px;">All patients are scheduled!</div>';
+    document.getElementById('pending-count-badge').textContent = waiting.length;
+    if (!waiting.length) {
+        container.innerHTML = DS.empty({ icon: 'circle-check', title: 'No one is waiting', text: 'Patients saved from Register appear here until they are booked or assessed.' });
         return;
     }
-
-    let html = '';
-    patients.forEach((p, i) => {
-        const initials = p.full_name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
-        const regDate = new Date(p.created_at);
-        const timeAgo = getTimeAgo(regDate);
-        const phone = p.phone || (allPatientsRaw.find(x => x.id === p.id) || {}).phone || 'No phone';
-
-        html += `
-        <div class="pending-patient-row ds-prow${i === 0 ? ' first' : ''}" style="animation-delay:${Math.min(i, 8) * 40}ms">
-            <div class="ds-prow-av">${initials}</div>
+    const rows = waiting.map(a => {
+        const p = allPatientsRaw.find(x => x.id === a.patient_id) || { id: a.patient_id, full_name: a.patient_name || 'Patient' };
+        return { a, p, since: p.created_at || a.created_at };
+    }).sort((x, y) => String(y.since).localeCompare(String(x.since)));
+    container.innerHTML = rows.map(({ a, p, since }, i) => {
+        const initials = p.full_name.trim().split(/\s+/).map(n => n[0]).join('').toUpperCase().slice(0, 2);
+        return `
+        <div class="pending-patient-row ds-prow np-row${i === 0 ? ' first' : ''}" style="animation-delay:${Math.min(i, 8) * 40}ms">
+            <div class="ds-prow-av">${escapeHtml(initials)}</div>
             <div class="ds-prow-info">
-                <div class="ds-prow-name">${p.full_name}</div>
-                <div class="ds-prow-sub">${phone} · ${timeAgo}</div>
+                <button type="button" class="ds-prow-name np-name" data-np="view">${escapeHtml(p.full_name)}</button>
+                <div class="ds-prow-sub">${escapeHtml(patientLine(p) || 'No phone')}</div>
+                ${p.problem ? `<div class="np-problem">${escapeHtml(p.problem)}</div>` : ''}
+                <div class="ds-prow-sub">Registered ${escapeHtml(getTimeAgo(new Date(since)).toLowerCase())}${a.session_number > 1 ? ` · Waiting for session ${Number(a.session_number)}` : ''}</div>
             </div>
-            <button class="ds-prow-btn" onclick="navigateToBooking('${p.id}', '${p.full_name}', '${p.appointment_id || ''}')">Schedule</button>
-        </div>
-        `;
-    });
-    
-    container.innerHTML = html;
+            <div class="np-actions">
+                <button type="button" class="ds-prow-btn" data-np="schedule">Schedule</button>
+                <button type="button" class="ds-prow-btn" data-np="assess">Start assessment</button>
+            </div>
+        </div>`;
+    }).join('');
+    container.querySelectorAll('.np-row').forEach((row, i) => row.addEventListener('click', e => {
+        const { a, p } = rows[i], action = e.target.closest('[data-np]')?.dataset.np;
+        if (action === 'view') openViewPanel(p.id);
+        if (action === 'schedule') navigateToBooking(p.id, p.full_name, a.id);
+        if (action === 'assess') addAssessmentFor(p.id, a.session_number || 1);
+    }));
+}
+
+/**
+ * The first save of an assessment for a patient still waiting for a time means the visit is happening now:
+ * their appointment gets today's date and time, so they move from New patients to the Appointments list.
+ */
+async function markVisitStarted(patientId, sessionNumber) {
+    try {
+        const waiting = (await API.getAppointments()).find(a => a.patient_id === patientId && a.status === 'Pending'
+            && !a.date && a.session_number === sessionNumber);
+        if (!waiting) return;
+        const now = new Date();
+        let minute = now.getHours() * 60 + now.getMinutes();
+        for (let tries = 0; tries < 10 && minute < 1440; tries++, minute++) {  // two patients can't share a minute
+            const time = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+            try {
+                await API.updateAppointment(waiting.id, { date: localToday(), time, status: 'Confirmed' });
+                break;
+            } catch (err) {
+                if (err.status !== 409) throw err;
+            }
+        }
+        loadDashboard();
+    } catch (err) {
+        console.error('The appointment stays under New patients', err);  // the assessment itself is saved
+    }
 }
 
 function getTimeAgo(date) {
@@ -299,8 +312,8 @@ function navigateToBooking(patientId, patientName, appointmentId) {
     pendingBookingPatientId = patientId;
     pendingBookingPatientName = patientName;
     pendingBookingApptId = appointmentId || null;  // existing appointment to PATCH
-    pendingPatientData = null;
     openSchedulerModal();
+    selectStatus('Confirmed');  // booking a time is why they came here; Pending stays one tap away
 }
 
 
@@ -559,6 +572,9 @@ async function loadAssessmentForSession() {
     }
     loadedAssessment = patientAssessments.find(a => a.session_number === sessionNumber) || null;
     fillAssessmentForm(loadedAssessment);
+    if (!loadedAssessment && sessionNumber === 1) {  // what the front desk wrote down starts the first assessment
+        document.getElementById('as-complaint').value = allPatientsRaw.find(p => p.id === patientId)?.problem || '';
+    }
     renderAssessmentBanner(sessionNumber);
     if (window.AssessmentScan) AssessmentScan.onSession(patientId, sessionNumber, loadedAssessment);
 }
@@ -667,83 +683,186 @@ function setupAssessmentSearch() {
    ========================================= */
 
 // PATIENT REGISTRATION
-function triggerRegistrationScheduler(e) {
-    if (e) e.preventDefault();
+const regVal = id => document.getElementById(id).value.trim();
+const localToday = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
-    const nameEl = document.getElementById('reg-name');
-    const dobEl = document.getElementById('reg-dob');
-    const genderEl = document.getElementById('reg-gender');
-    const phoneEl = document.getElementById('reg-phone');
+/** Whole years from a YYYY-MM-DD date until today. */
+function yearsSince(day) {
+    const [y, m, d] = day.split('-').map(Number), now = new Date();
+    return now.getFullYear() - y - (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d) ? 1 : 0);
+}
 
-    const fullName = nameEl ? nameEl.value.trim() : '';
-    const phone = phoneEl ? phoneEl.value.trim() : '';
+/** Age from the date of birth, or the age staff typed plus the years since then. '' when neither is known. */
+function patientAge(p) {
+    if (p.dob) return yearsSince(p.dob);
+    if (p.age === undefined || p.age === null || p.age === '') return '';
+    return Number(p.age) + (p.age_on ? Math.max(0, yearsSince(p.age_on)) : 0);
+}
 
-    if (!fullName) {
-        showToast('Please enter patient Full Name first!', 'warning');
-        if (nameEl) nameEl.focus();
+/** The ten digits of an Indian number, also when pasted as "+91 98765 43210" or "098765 43210". */
+function tenDigits(text) {
+    let d = String(text || '').replace(/\D/g, '');
+    if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+    else if (d.length === 11 && d[0] === '0') d = d.slice(1);
+    return d;
+}
+
+function ageProblem(age) {
+    if (!age) return 'Enter the age, or the date of birth.';
+    return /^\d{1,3}$/.test(age) && Number(age) <= 120 ? '' : 'Enter the age in years, from 0 to 120.';
+}
+
+const REG_CHECKS = {
+    'reg-name': v => (v ? '' : 'Enter the patient\'s full name.'),
+    'reg-dob': v => {
+        if (!v) return document.getElementById('reg-dob').validity.badInput ? 'Enter the full date, or clear it.' : '';
+        if (v > localToday()) return 'Date of birth can\'t be in the future.';
+        return yearsSince(v) > 120 ? 'Check the year of birth.' : '';
+    },
+    'reg-age': ageProblem,
+    'reg-gender': v => (v ? '' : 'Select the gender.'),
+    'reg-phone': v => (!v ? 'Enter the contact number.' : v.length === 10 ? '' : `Enter 10 digits. This has ${v.length}.`),
+    'reg-email': v => (!v || V1.EMAIL.test(v) ? '' : 'Use an address like name@example.com, or leave it empty.')
+};
+
+function checkRegField(id) {
+    const problem = REG_CHECKS[id](regVal(id));
+    document.getElementById(id + '-err').textContent = problem;
+    document.getElementById(id).setAttribute('aria-invalid', problem ? 'true' : 'false');
+    return !problem;
+}
+
+/** The date of birth decides the age; without one, staff type the age. */
+function syncRegAge() {
+    const age = document.getElementById('reg-age'), dob = regVal('reg-dob');
+    const known = !!dob && !REG_CHECKS['reg-dob'](dob);
+    if (known) age.value = yearsSince(dob);
+    else if (age.readOnly) age.value = '';
+    age.readOnly = known;
+    if (known) checkRegField('reg-age');
+}
+
+function hideRegDuplicates() {
+    const box = document.getElementById('reg-dup');
+    box.hidden = true;
+    box.innerHTML = '';
+}
+
+/** Families often share a number, so this only warns: open the existing patient, or carry on. */
+function showRegDuplicates(matches) {
+    const box = document.getElementById('reg-dup');
+    box.innerHTML = `<b>This number is already registered</b>
+        <p>Open the patient if it is the same person. If a family member shares the number, save them as new.</p>
+        ${matches.slice(0, 5).map(p => `<div class="reg-dup-row"><span>${escapeHtml(p.full_name)}<small>${escapeHtml(patientLine(p))}</small></span>
+            <button type="button" class="ds-btn" data-open="${escapeHtml(p.id)}">Open</button></div>`).join('')}
+        ${matches.length > 5 ? `<p>and ${matches.length - 5} more</p>` : ''}
+        <button type="button" class="ds-btn ds-btn-soft" data-anyway>Save as a new patient</button>`;
+    box.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => openViewPanel(b.dataset.open)));
+    box.querySelector('[data-anyway]').addEventListener('click', () => saveNewPatient(true));
+    box.hidden = false;
+    box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+/** "34 y · Female · +91 9876543210" */
+function patientLine(p) {
+    const age = patientAge(p);
+    return [age === '' ? '' : `${age} y`, p.gender, p.phone].filter(Boolean).join(' · ');
+}
+
+let regBusy = false;
+
+async function saveNewPatient(numberChecked = false) {
+    if (regBusy) return;
+    const bad = Object.keys(REG_CHECKS).filter(id => !checkRegField(id));
+    if (bad.length) {
+        document.getElementById(bad[0]).focus();
         return;
     }
-    if (!phone) {
-        showToast('Please enter Contact Number first!', 'warning');
-        if (phoneEl) phoneEl.focus();
-        return;
-    }
-
-    // Collect Known Conditions
-    const selectedConditions = [];
-    document.querySelectorAll('input[name="reg-condition"]:checked').forEach(cb => {
-        if (cb.value === 'Other') {
-            const otherVal = document.getElementById('reg-cond-other-val')?.value.trim();
-            if (otherVal) selectedConditions.push(`Other: ${otherVal}`);
-        } else {
-            selectedConditions.push(cb.value);
+    hideRegDuplicates();
+    const btn = document.getElementById('reg-save');
+    regBusy = btn.disabled = true;
+    btn.textContent = 'Saving…';
+    try {
+        const phone = regVal('reg-phone');
+        if (!numberChecked) {
+            // A failed check must never stop a registration
+            const all = await API.getPatients().catch(() => []);
+            const matches = all.filter(p => tenDigits(p.phone) === phone);
+            if (matches.length) {
+                showRegDuplicates(matches);
+                return;
+            }
         }
-    });
+        const data = {
+            full_name: regVal('reg-name'), dob: regVal('reg-dob'), gender: regVal('reg-gender'), phone: `+91 ${phone}`,
+            email: regVal('reg-email'), address: regVal('reg-address'), occupation: regVal('reg-occupation'),
+            problem: regVal('reg-problem'), clinical_snapshot: getPatientSnapshot()
+        };
+        if (!data.dob) Object.assign(data, { age: Number(regVal('reg-age')), age_on: localToday() });
+        const patient = await API.registerPatient(data);
+        // An appointment without a time is what puts the patient under New patients on the dashboard
+        const waiting = await API.bookAppointment({
+            patient_id: patient.id, session_type: 'Initial Assessment', session_number: 1, status: 'Pending'
+        }).catch(err => { console.error(err); return null; });
+        showRegDone(patient, waiting);
+        loadDashboard();
+    } catch (err) {
+        showToast('The patient could not be saved: ' + escapeHtml(err.message), 'warning');
+    } finally {
+        regBusy = btn.disabled = false;
+        btn.textContent = 'Save patient';
+    }
+}
 
-    const medicalHistory = {
-        "Known conditions (check all that apply)": selectedConditions,
-        "Current medications": document.getElementById('reg-meds')?.value.trim() || '',
-        "Allergies": document.getElementById('reg-allergies')?.value.trim() || '',
-        "Previous injuries or surgeries": document.getElementById('reg-injuries')?.value.trim() || ''
+/** The patient is saved from here on, so the form is cleared: saving again can't create them twice. */
+function showRegDone(patient, waiting) {
+    const form = document.getElementById('patient-reg-form');
+    form.reset();
+    form.hidden = true;
+    document.getElementById('reg-done').hidden = false;
+    document.getElementById('reg-done-title').textContent = `${patient.full_name} is saved`;
+    document.getElementById('reg-done-text').textContent = waiting
+        ? 'They are now under New patients on the dashboard.'
+        : 'They could not be added to New patients on the dashboard. Book the appointment now so they are not missed.';
+    document.getElementById('reg-book').onclick = () => {
+        DSShell.go('dashboard');
+        navigateToBooking(patient.id, patient.full_name, waiting ? waiting.id : '');
     };
+    window.scrollTo(0, 0);
+    document.getElementById('reg-done-title').focus({ preventScroll: true });
+}
 
-    pendingPatientData = {
-        full_name: fullName,
-        dob: dobEl ? dobEl.value : '',
-        gender: genderEl ? genderEl.value : 'Male',
-        phone: phone,
-        email: document.getElementById('reg-email')?.value.trim() || '',
-        address: document.getElementById('reg-address')?.value.trim() || '',
-        occupation: document.getElementById('reg-occupation')?.value.trim() || '',
-        medical_history: medicalHistory
-    };
-
-    // Reset other scheduling states so new registration mode runs cleanly
-    pendingBookingPatientId = null;
-    pendingBookingPatientName = null;
-    pendingBookingApptId = null;
-    reschedulingApptId = null;
-    
-    openSchedulerModal();
+function showRegForm() {
+    document.getElementById('reg-done').hidden = true;
+    document.getElementById('patient-reg-form').hidden = false;
 }
 
 const regForm = document.getElementById('patient-reg-form');
 if (regForm) {
-    // Toggle Other condition input (Safely)
-    const otherCheckReg = document.getElementById('reg-cond-other-check');
-    const otherWrapperReg = document.getElementById('reg-cond-other-wrapper');
-    if (otherCheckReg && otherWrapperReg) {
-        otherCheckReg.addEventListener('change', (e) => {
-            otherWrapperReg.style.display = e.target.checked ? 'block' : 'none';
-            if (!e.target.checked) {
-                const otherInput = document.getElementById('reg-cond-other-val');
-                if (otherInput) otherInput.value = '';
-            }
+    const dob = document.getElementById('reg-dob'), phone = document.getElementById('reg-phone');
+    dob.max = localToday();
+    dob.addEventListener('input', syncRegAge);
+    phone.addEventListener('input', () => {
+        const digits = tenDigits(phone.value).slice(0, 10);
+        if (phone.value !== digits) phone.value = digits;
+        hideRegDuplicates();
+    });
+    Object.keys(REG_CHECKS).forEach(id => {
+        const el = document.getElementById(id);
+        el.addEventListener('blur', () => { if (el.value.trim()) checkRegField(id); });
+        // Once a problem is shown, clear it as soon as it is fixed
+        el.addEventListener('input', () => { if (el.getAttribute('aria-invalid') === 'true') checkRegField(id); });
+    });
+    regForm.addEventListener('submit', e => { e.preventDefault(); saveNewPatient(); });
+    regForm.addEventListener('reset', () => {
+        hideRegDuplicates();
+        document.getElementById('reg-age').readOnly = false;
+        Object.keys(REG_CHECKS).forEach(id => {
+            document.getElementById(id + '-err').textContent = '';
+            document.getElementById(id).removeAttribute('aria-invalid');
         });
-    }
-
-    regForm.addEventListener('submit', triggerRegistrationScheduler);
-
+    });
+    document.getElementById('reg-again').addEventListener('click', () => { showRegForm(); document.getElementById('reg-name').focus(); });
 }
 
 
@@ -766,7 +885,6 @@ if (apptForm) {
         pendingBookingPatientId = patientId;
         pendingBookingPatientName = patientName;
         pendingBookingApptId = null; 
-        pendingPatientData = null; 
 
         // Pre-fill date/time from form if user already picked them
         const preDate = document.getElementById('appt-date').value;
@@ -1799,7 +1917,6 @@ checkSession();
    SCHEDULER MODAL & TOAST LOGIC
    ========================================= */
 
-let pendingPatientData = null;
 let pendingBookingPatientId = null;
 let pendingBookingPatientName = null;
 let pendingBookingApptId = null;  // existing appointment ID for pending patients
@@ -1863,7 +1980,7 @@ async function openSchedulerModal() {
         if (hSub) hSub.textContent = 'Choose date and time for this patient.';
         schedSelectedStatus = 'Pending';
     } else {
-        if (sName) sName.textContent = pendingPatientData ? pendingPatientData.full_name : '--';
+        if (sName) sName.textContent = '--';
         if (hTitle) hTitle.textContent = 'Schedule Patient Appointment';
         if (hSub) hSub.textContent = 'Choose date and available session time.';
         schedSelectedStatus = 'Confirmed';
@@ -1904,7 +2021,6 @@ function closeSchedulerModal() {
         overlay.removeAttribute('style');
     }
 
-    pendingPatientData = null;
     pendingBookingPatientId = null;
     pendingBookingPatientName = null;
     pendingBookingApptId = null;
@@ -2171,23 +2287,15 @@ async function handleSchedDone() {
                 });
                 closeSchedulerModal();
                 showToast('Patient remains in pending list.', 'warning');
-            } else if (pendingPatientData) {
-                // Registration + Pending
-                const pSnapshot = getPatientSnapshot();
-                const aSnapshot = getAppointmentSnapshot(pendingPatientData.full_name);
-                const newPatient = await API.registerPatient({ ...pendingPatientData, clinical_snapshot: pSnapshot });
+            } else if (pendingBookingPatientId) {
+                // Patient saved but not booked yet
                 await API.bookAppointment({
-                    patient_id: newPatient.id,
-                    session_type: sessionType,
-                    session_number: sessionNumber,
-                    status: 'Pending',
-                    clinical_snapshot: aSnapshot
+                    patient_id: pendingBookingPatientId, session_type: sessionType, session_number: sessionNumber,
+                    status: 'Pending', clinical_snapshot: getAppointmentSnapshot(pendingBookingPatientName)
                 });
                 closeSchedulerModal();
-                const rForm = document.getElementById('patient-reg-form');
-                if (rForm) rForm.reset();
                 loadDashboard();
-                showToast('Patient registered as pending.', 'success');
+                showToast('Patient added to the pending list.', 'success');
             }
             return;
         }
@@ -2242,24 +2350,6 @@ async function handleSchedDone() {
             loadDashboard();
             showToast(`Appointment confirmed for ${pendingBookingPatientName}.`, 'success');
             
-        } else if (pendingPatientData) {
-            const pSnapshot = getPatientSnapshot();
-            const aSnapshot = getAppointmentSnapshot(pendingPatientData.full_name);
-            const newPatient = await API.registerPatient({ ...pendingPatientData, clinical_snapshot: pSnapshot });
-            await API.bookAppointment({
-                patient_id: newPatient.id,
-                date: schedSelectedDate,
-                time: schedSelectedTime,
-                session_type: sessionType,
-                session_number: sessionNumber,
-                status: 'Confirmed',
-                clinical_snapshot: aSnapshot
-            });
-            closeSchedulerModal();
-            const rForm = document.getElementById('patient-reg-form');
-            if (rForm) rForm.reset();
-            loadDashboard(); 
-            showToast('Patient registered and appointment confirmed.', 'success');
         }
         
     } catch (err) {
@@ -2269,29 +2359,7 @@ async function handleSchedDone() {
     }
 }
 
-async function handleSchedBack() {
-    // If this is a new registration, register patient as Pending
-    if (pendingPatientData) {
-        try {
-            const pSnapshot = getPatientSnapshot();
-            const aSnapshot = getAppointmentSnapshot(pendingPatientData.full_name);
-            const sessionNumber = parseInt(document.getElementById('sched-session-number').value) || 1;
-            const newPatient = await API.registerPatient({ ...pendingPatientData, clinical_snapshot: pSnapshot });
-            await API.bookAppointment({
-                patient_id: newPatient.id,
-                session_type: sessionNumber === 1 ? 'Initial Assessment' : `Session ${sessionNumber}`,
-                session_number: sessionNumber,
-                status: 'Pending',
-                clinical_snapshot: aSnapshot
-            });
-            showToast(`${pendingPatientData.full_name} registered as pending.`, 'success');
-            const rForm = document.getElementById('patient-reg-form');
-            if (rForm) rForm.reset();
-        } catch (err) {
-            showToast('Registration failed: ' + err.message, 'warning');
-        }
-    }
-    
+function handleSchedBack() {
     closeSchedulerModal();
     loadDashboard();
     const dashboardBtn = document.querySelectorAll('.nav-btn')[0];
@@ -2488,11 +2556,14 @@ function renderPatientView(data) {
     const initials = p.full_name.split(' ').map(n => n[0]).join('').toUpperCase();
     document.getElementById('vp-avatar').textContent = initials;
     document.getElementById('vp-name').textContent = p.full_name;
-    document.getElementById('vp-meta').textContent = `${p.gender} | Registered ${new Date(p.created_at).toLocaleDateString()}`;
+    document.getElementById('vp-meta').textContent = [p.gender, `Registered ${new Date(p.created_at).toLocaleDateString()}`].filter(Boolean).join(' | ');
     
     // Grid Details
     document.getElementById('vp-dob').textContent = p.dob || '--';
+    document.getElementById('vp-age').textContent = patientAge(p) === '' ? '--' : patientAge(p);
     document.getElementById('vp-gender').textContent = p.gender || '--';
+    document.getElementById('vp-occ').textContent = p.occupation || '--';
+    document.getElementById('vp-problem').textContent = p.problem || '--';
     document.getElementById('vp-phone').textContent = p.phone || '--';
     document.getElementById('vp-email').textContent = p.email || '--';
     document.getElementById('vp-address').textContent = p.address || '--';
@@ -2745,6 +2816,8 @@ function togglePatientEdit(enable) {
     const vals = document.querySelectorAll('.vp-field-val');
     const inputs = [
         document.getElementById('vp-edit-dob'),
+        document.getElementById('vp-edit-age'),
+        document.getElementById('vp-edit-problem'),
         document.getElementById('vp-edit-gender'),
         document.getElementById('vp-edit-phone'),
         document.getElementById('vp-edit-email'),
@@ -2761,12 +2834,23 @@ function togglePatientEdit(enable) {
         inputs.forEach(i => i.style.display = 'block');
         
         // Match input values to current text
-        document.getElementById('vp-edit-dob').value = document.getElementById('vp-dob').textContent;
-        document.getElementById('vp-edit-gender').value = document.getElementById('vp-gender').textContent;
-        document.getElementById('vp-edit-phone').value = document.getElementById('vp-phone').textContent;
+        document.getElementById('vp-edit-dob').value = currentPatientData?.dob || '';
+        const dobEdit = document.getElementById('vp-edit-dob'), ageEdit = document.getElementById('vp-edit-age');
+        const syncAge = () => {
+            const known = dobEdit.value && dobEdit.value <= localToday();
+            if (known) ageEdit.value = yearsSince(dobEdit.value);
+            ageEdit.readOnly = !!known;
+        };
+        ageEdit.value = patientAge(currentPatientData || {});
+        dobEdit.max = localToday();
+        dobEdit.oninput = syncAge;
+        syncAge();
+        document.getElementById('vp-edit-problem').value = currentPatientData?.problem || '';
+        document.getElementById('vp-edit-gender').value = currentPatientData?.gender || '';
+        document.getElementById('vp-edit-phone').value = currentPatientData?.phone || '';
         document.getElementById('vp-edit-email').value = currentPatientData?.email || '';
-        document.getElementById('vp-edit-occ').value = document.getElementById('vp-occ').textContent;
-        document.getElementById('vp-edit-address').value = document.getElementById('vp-address').textContent;
+        document.getElementById('vp-edit-occ').value = currentPatientData?.occupation || '';
+        document.getElementById('vp-edit-address').value = currentPatientData?.address || '';
         
         editBtn.style.display = 'none';
         actionRow.style.display = 'flex';
@@ -2841,6 +2925,15 @@ async function savePatientProfile() {
         showToast('Please enter a valid email address, or leave it empty.', 'warning');
         return;
     }
+    const dob = document.getElementById('vp-edit-dob').value, age = document.getElementById('vp-edit-age').value.trim();
+    if (dob > localToday()) {
+        showToast('Date of birth can\'t be in the future.', 'warning');
+        return;
+    }
+    if (age && ageProblem(age)) {
+        showToast(ageProblem(age), 'warning');
+        return;
+    }
     
     const saveBtn = document.querySelector('#vp-edit-actions .done-btn');
     const originalText = saveBtn.innerText;
@@ -2868,7 +2961,9 @@ async function savePatientProfile() {
         };
 
         const updateData = {
-            date_of_birth: document.getElementById('vp-edit-dob').value,
+            // With a date of birth the age is worked out from it; otherwise keep the typed age and when it was typed
+            dob, date_of_birth: dob, age: dob || !age ? null : Number(age), age_on: dob || !age ? null : localToday(),
+            problem: document.getElementById('vp-edit-problem').value.trim(),
             gender: document.getElementById('vp-edit-gender').value,
             contact_number: document.getElementById('vp-edit-phone').value,
             email: email,
@@ -2918,7 +3013,6 @@ function openEditModal(apptId) {
     schedSelectedTime = target.time ? target.time.substring(0, 5) : null;
 
     // 3. Reset other flows
-    pendingPatientData = null;
     pendingBookingPatientId = null;
     pendingBookingApptId = null;
 
@@ -3031,7 +3125,6 @@ async function openRestoreScheduler(apptId, reason) {
     restoringAppt = item;
     reschedulingApptId = apptId;
     reschedulingPatientName = item.patient_name || 'Patient';
-    pendingPatientData = null;
     pendingBookingPatientId = null;
     pendingBookingApptId = null;
     schedSelectedDate = null;
