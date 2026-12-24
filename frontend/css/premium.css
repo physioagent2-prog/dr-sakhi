@@ -708,7 +708,8 @@ html body.in-app .af-score .check-item-mini:has(input:checked) { background: var
 html body.in-app .af-table.af-table td, html body.in-app .af-table.af-table tbody th { padding: 3px !important; border: 0 !important; background: none !important; vertical-align: middle; } html body.in-app .af-table.af-table thead th { background: none !important; padding: 0 4px 6px !important; border: 0 !important; }
 html body.in-app .af-table.af-table tbody th { text-align: left; font-weight: 600; color: var(--ds-ink); }
 .af-table th:last-child, .af-table td.af-x { width: 30px; padding: 0; text-align: center; }
-.af-rom-table th:first-child { width: 29%; } .af-rom-table th:nth-child(4) { width: 18%; } .af-rom-table th:nth-child(5) { width: 22%; } .af-mmt-table th:first-child { width: 40%; }
+.af-rom-table th:first-child { width: 25%; } .af-rom-table th:nth-child(4) { width: 17%; } .af-rom-table th:nth-child(5) { width: 21%; }
+@media (min-width: 601px) { html body.in-app .af-table .rom-active, html body.in-app .af-table .rom-passive, html body.in-app .af-table .rom-pain { padding: 6px 5px !important; } } .af-mmt-table th:first-child { width: 40%; }
 html body.in-app .af-table input, html body.in-app .af-table select { width: 100% !important; min-width: 0; min-height: 40px !important; height: 40px; padding: 6px 8px !important; border: 1px solid var(--ds-line) !important; border-radius: 10px !important; background: #fff; font: inherit; font-size: 13.5px; color: var(--ds-ink); box-sizing: border-box; }
 .af-table input::-webkit-calendar-picker-indicator { display: none !important; }
 html body.in-app .af-table.af-table tbody th { font-size: 13.5px !important; }
