@@ -12,6 +12,15 @@ First structured version.
   age (required; from the date of birth, or typed), a short description of the problem, and a fixed +91 with exactly ten
   digits. Gender is required and no longer starts on Male. A number that is already registered gives a warning.
   Edit Profile can change the full name too and follows the same rules.
+- Scheduling: an appointment is either Scheduled or Cancelled; Pending is gone from the screens. Anyone still waiting for
+  a time, including older Pending appointments, is under New patients. The session list is Assessment, Session 1,
+  Session 2 and so on (an earlier "Session 1 — Initial Assessment" shows as Assessment). Cancelling the only thing a
+  patient has now warns that their details go to Trash too, with the date they are deleted.
+- Trash: cancelled appointments are kept for 2 months instead of 7 days, and each clinic can choose 7 days to 6 months
+  in its clinic details (More > Clinic Profile). A change applies to appointments cancelled from then on. Restore puts
+  the appointment back at its old time if that is free; otherwise pick a new time or restore without one. API:
+  `trash_days` on `/api/clinic/profile`, `GET /api/appointments/{id}/cancel-preview`; restoring to the old time now
+  gives status Confirmed instead of Pending.
 - Dashboard: Pending Appointments is now New patients, with age, gender, phone and problem, and Schedule and Start
   assessment buttons. The problem fills the chief complaint of the first assessment. Saving that assessment books a
   waiting patient for today at the current time, so they move to the Appointments list. No new Android version needed.

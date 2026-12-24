@@ -82,6 +82,11 @@ def _check_can_edit(ctx: Context) -> None:
         )
 
 
+def _profile_data(body: ClinicProfileIn) -> dict:
+    left_out = {"trash_days"} - body.model_fields_set
+    return body.model_dump(mode="json", exclude={"onboarding_step", "version"} | left_out)
+
+
 @router.get("/profile", response_model=Optional[ClinicProfile])
 def get_profile(ctx: Context = Depends(get_context)):
     return ctx.repo.get_clinic_profile(ctx.role)
@@ -96,7 +101,7 @@ def save_draft(body: ClinicDraftIn, ctx: Context = Depends(get_context), user: d
             status.HTTP_409_CONFLICT,
             {"code": "clinic_completed", "message": "Your clinic profile is already saved. Use Edit Profile to change it."},
         )
-    data = body.model_dump(mode="json", exclude={"onboarding_step", "version"})
+    data = _profile_data(body)
     try:
         saved = ctx.repo.save_clinic_profile(user, ctx.role, data, "draft", body.onboarding_step, body.version)
     except repository.StaleVersion as exc:
@@ -114,8 +119,8 @@ def save_profile(body: ClinicProfileIn, ctx: Context = Depends(get_context), use
             {"code": "clinic_incomplete", "message": missing[0]["message"], "missing": missing},
         )
     try:
-        saved = ctx.repo.save_clinic_profile(user, ctx.role, body.model_dump(mode="json", exclude={"version"}),
-                                             "completed", expected_version=body.version)
+        saved = ctx.repo.save_clinic_profile(user, ctx.role, _profile_data(body), "completed",
+                                             expected_version=body.version)
     except repository.StaleVersion as exc:
         raise stale(exc) from None
     ctx.audit("clinic.profile_saved", "clinic", ctx.clinic_id)

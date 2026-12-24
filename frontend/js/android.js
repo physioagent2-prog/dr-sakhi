@@ -157,6 +157,8 @@
     if (A && A.addListener) {
       A.addListener('backButton', function () {
         if (sheetOpen()) return closeSheet();
+        var dialog = $('dialog[open]');
+        if (dialog) return dialog.close();
         var panel = $$('.pt-panel.open,.pt-panel.active,.view-overlay.open,.view-overlay.active,.view-overlay.show,#sched-overlay.open,#sched-overlay.active,#sched-overlay.show')[0];
         if (panel) { var ov = panel.classList.contains('pt-panel') ? $('#pt-overlay') : panel; if (ov) ov.click(); return; }
         if (activeId() !== 'dashboard' && getComputedStyle(app).display !== 'none') return go('dashboard');

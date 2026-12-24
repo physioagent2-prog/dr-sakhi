@@ -177,6 +177,8 @@ class ClinicProfileIn(_Base):
     emergency: Emergency = Emergency()
     home_visit: HomeVisit = HomeVisit()
     capacity: Capacity = Capacity()
+    trash_days: Literal[7, 15, 30, 60, 90, 180] = Field(
+        default=60, description="Days a cancelled appointment stays in the trash before it is deleted for good")
     # The version you loaded; a save over someone else's newer save gets 409 stale_version
     version: Optional[int] = Field(default=None, ge=0)
 

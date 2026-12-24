@@ -528,8 +528,7 @@
                         
                         <div class="b-mini-stats">
                             <div class="m-stat" data-s="total"><div class="m-stat-val" id="ms-total">0</div><div class="m-stat-lbl">Total</div></div>
-                            <div class="m-stat" data-s="ok"><div class="m-stat-val" id="ms-confirmed">0</div><div class="m-stat-lbl">Confirmed</div></div>
-                            <div class="m-stat" data-s="warn"><div class="m-stat-val" id="ms-pending">0</div><div class="m-stat-lbl">Pending</div></div>
+                            <div class="m-stat" data-s="ok"><div class="m-stat-val" id="ms-confirmed">0</div><div class="m-stat-lbl">Scheduled</div></div>
                             <div class="m-stat" data-s="info"><div class="m-stat-val" id="ms-completed">0</div><div class="m-stat-lbl">Completed</div></div>
                         </div>
 
@@ -1277,7 +1276,7 @@
     <div class="sched-overlay" id="sched-overlay">
         <div class="sched-modal">
             <div class="sched-header">
-                <h2 id="sched-header-title">Schedule Patient Appointment</h2>
+                <h2 id="sched-header-title">Schedule appointment</h2>
                 <p id="sched-header-sub">Choose date and available session time.</p>
             </div>
             <div class="sched-body">
@@ -1301,26 +1300,16 @@
                 <div>
                     <div class="sched-section-title">3. Set Status</div>
                     <div class="status-pill-row" id="status-pill-row">
-                        <div class="status-pill confirmed active" onclick="selectStatus('Confirmed')">✔ Confirmed</div>
-                        <div class="status-pill pending" onclick="selectStatus('Pending')">⏳ Pending</div>
-                        <div class="status-pill cancelled" onclick="selectStatus('Cancelled')">✖ Cancelled</div>
+                        <button type="button" class="status-pill confirmed" data-status="Confirmed" onclick="selectStatus('Confirmed')">✔ Scheduled</button>
+                        <button type="button" class="status-pill cancelled" data-status="Cancelled" onclick="selectStatus('Cancelled')">✖ Cancelled</button>
+                        <button type="button" class="status-pill pending" data-status="NoTime" onclick="selectStatus('NoTime')" hidden>Restore without a time</button>
                     </div>
                     <div id="status-hint" style="font-size:11px; color:var(--color-text-secondary); margin-top:8px; min-height:16px;"></div>
                 </div>
 
                 <div>
-                    <div class="sched-section-title">4. Session Number</div>
-                    <select id="sched-session-number" onchange="updateSummary()" class="reg-input" style="width:100%; margin-top:6px; padding:10px; border-radius:8px; border:1px solid var(--color-border-tertiary); font-size:13px;">
-                        <option value="1">Session 1 — Initial Assessment</option>
-                        <option value="2">Session 2</option>
-                        <option value="3">Session 3</option>
-                        <option value="4">Session 4</option>
-                        <option value="5">Session 5</option>
-                        <option value="6">Session 6</option>
-                        <option value="7">Session 7</option>
-                        <option value="8">Session 8</option>
-                        <option value="9">Session 9</option>
-                        <option value="10">Session 10</option>
+                    <div class="sched-section-title">4. Session</div>
+                    <select id="sched-session-number" aria-label="Session" onchange="updateSummary()" class="reg-input" style="width:100%; margin-top:6px; padding:10px; border-radius:8px; border:1px solid var(--color-border-tertiary); font-size:13px;">
                     </select>
                 </div>
 
@@ -1338,6 +1327,19 @@
             </div>
         </div>
     </div>
+
+    <!-- Shown before cancelling the only thing a patient has -->
+    <dialog id="cancel-warning" class="ds-dialog" aria-labelledby="cancel-warning-t">
+        <form method="dialog">
+            <h2 id="cancel-warning-t">Cancel this appointment?</h2>
+            <p><b id="cancel-warning-name"></b> has no other appointments or records, so their details move to Trash too.</p>
+            <p>You can restore them until <b id="cancel-warning-date"></b>. After that they are permanently deleted.</p>
+            <div class="ds-dialog-acts">
+                <button value="keep" class="ds-btn ds-btn-soft" autofocus>Keep appointment</button>
+                <button value="cancel" class="ds-btn ds-btn-danger">Cancel appointment</button>
+            </div>
+        </form>
+    </dialog>
 
     <!-- TOAST NOTIFICATIONS -->
     <div class="toast-container" id="toast-container"></div>
@@ -1359,22 +1361,22 @@
     <div id="auth-toast" class="auth-toast" role="status" aria-live="polite"></div>
     <script src="js/errorMessages.js?v=2"></script>
     <script src="js/auth.js?v=10"></script>
-    <script src="js/api.js?v=1006"></script>
-    <script src="js/app.js?v=1009"></script>
+    <script src="js/api.js?v=1007"></script>
+    <script src="js/app.js?v=1010"></script>
     <script src="js/ui-kit.js?v=3"></script>
     <script src="js/ui-enhance.js?v=1"></script>
-    <script src="js/scheduler-fix.js?v=1000"></script>
-    <script src="js/android.js?v=1008"></script>
-    <script src="js/clinic-profile.js?v=4"></script>
+    <script src="js/scheduler-fix.js?v=1001"></script>
+    <script src="js/android.js?v=1009"></script>
+    <script src="js/clinic-profile.js?v=5"></script>
     <script src="js/account.js?v=1"></script>
     <script src="js/treatment-ai.js?v=4"></script>
     <script src="js/scan-parse.js?v=1"></script>
     <script src="js/assessment-scan.js?v=2"></script>
-    <script src="js/billing.js?v=1"></script>
-    <script src="js/tour.js?v=7"></script>
+    <script src="js/billing.js?v=2"></script>
+    <script src="js/tour.js?v=8"></script>
 
     <!-- TRASH BIN FAB -->
-    <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 7 days">
+    <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 2 months">
         <span class="trash-icon" data-ds-icon="trash-2" data-size="22" aria-hidden="true">🗑️</span>
         <div id="trash-badge" class="trash-badge">0</div>
     </div>
@@ -1386,14 +1388,14 @@
                 <div class="view-avatar" style="background: rgba(255,255,255,0.15);">🗑️</div>
                 <div class="view-patient-info">
                     <h2>Trash Bin</h2>
-                    <p>Cancelled sessions and registrations. Restore within 7 days; after that they are deleted for good.</p>
+                    <p>Cancelled sessions and registrations. Restore within <span data-trash-time>2 months</span>; after that they are deleted for good.</p>
                 </div>
                 <button class="view-close-btn" onclick="closeTrashDrawer()">✕</button>
             </div>
             <div class="view-panel-body">
                 <div id="trash-list-container">
                     <!-- Cancelled items will be rendered here -->
-                    <div class="ds-empty"><div class="ds-empty-ic" data-ds-icon="trash-2" data-size="24"></div><div class="ds-empty-t">Trash is empty</div><div class="ds-empty-s">Cancelled sessions and registrations stay here for 7 days so you can restore them.</div></div>
+                    <div class="ds-empty"><div class="ds-empty-ic" data-ds-icon="trash-2" data-size="24"></div><div class="ds-empty-t">Trash is empty</div><div class="ds-empty-s">Cancelled sessions and registrations stay here for <span data-trash-time>2 months</span> so you can restore them.</div></div>
                 </div>
             </div>
             
@@ -1419,7 +1421,7 @@
         </div>
     </div>
     <!-- Design system: loaded last so it layers over the older styles -->
-    <link rel="stylesheet" href="css/premium.css?v=7">
+    <link rel="stylesheet" href="css/premium.css?v=8">
     <link rel="stylesheet" href="css/scan.css?v=2">
     <link rel="stylesheet" href="css/billing.css?v=1">
     <link rel="stylesheet" href="css/webview-fix.css?v=1">

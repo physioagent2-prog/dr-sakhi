@@ -351,7 +351,7 @@
     $('#ed-sessions').innerHTML = (open.length ? `
       ${prices.length ? field('Price for the sessions you add', select('ed-price', prices.map(s => [s.id, `${s.name} (${rs(s.rate_paise)})`]), ed.price)) : `<p class="bil-hint">No session price in your price list yet, so type the rate on each line${canEdit() ? ', or add one under Prices' : ''}.</p>`}
       ${todo.length ? btn('all-sessions', `Add ${todo.length} completed session${todo.length === 1 ? '' : 's'}`, 'check', 'ds-btn-soft') : ''}
-      <div class="bil-sessions">${open.slice().reverse().map(s => `<label class="bil-check"><input type="checkbox" data-ref="${E(s.ref)}" ${on.has(s.ref) ? 'checked' : ''}><span><b>${day(s.date)}</b> ${E(s.title)}${s.session_number ? ` (session ${E(s.session_number)})` : ''}<small>${s.completed ? 'Completed' : 'Booked, not marked completed'}</small></span></label>`).join('')}</div>`
+      <div class="bil-sessions">${open.slice().reverse().map(s => `<label class="bil-check"><input type="checkbox" data-ref="${E(s.ref)}" ${on.has(s.ref) ? 'checked' : ''}><span><b>${day(s.date)}</b> ${E(s.title)}${s.session_number && !/^(Session \d|Assessment)/.test(s.title) ? ` (session ${E(s.session_number)})` : ''}<small>${s.completed ? 'Completed' : 'Booked, not marked completed'}</small></span></label>`).join('')}</div>`
       : '<p class="bil-muted">No sessions waiting to be billed. You can still add charges below.</p>') + (billed ? `<p class="bil-muted">${billed} session${billed === 1 ? ' is' : 's are'} already on an invoice.</p>` : '');
   }
   function linesHtml() {

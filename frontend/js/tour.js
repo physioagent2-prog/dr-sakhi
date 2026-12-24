@@ -285,9 +285,9 @@
     { id: 'dashboard', icon: 'house', t: 'Dashboard', s: 'Understand today at a glance', steps: [
       'The greeting card shows today\'s appointment count and quick actions.',
       'The four cards count active patients, new patients, today\'s sessions and sessions this week. Tap the (i) for what each counts.',
-      'Appointments: switch Today / Tomorrow / This Week / Pick Date. View opens the patient; Reschedule changes date, time or status.',
-      'New patients lists saved patients without a time. Tap Schedule to book them, or Start assessment if they are here now.',
-      'The trash button (bottom right) holds cancelled items for 7 days so you can restore them.'] },
+      'Appointments: switch Today / Tomorrow / This Week / Pick Date. View opens the patient; Reschedule changes the date and time or cancels it.',
+      'New patients lists saved patients without a time. Tap Schedule, pick the date, time and session (Assessment, Session 1, Session 2...), or Start assessment if they are here now.',
+      'The trash button (bottom right) holds cancelled items for {trash} so you can restore them. The owner or an admin can change this time in Clinic Profile.'] },
     { id: 'register', icon: 'user-plus', t: 'Registering and managing patients', s: 'Add, find, view and edit patients', steps: [
       'Open Register, enter the name, age, gender and phone (required), the problem in a few words and any other details.',
       'Tap Save patient, then Book appointment. If there is no time yet, find them later under New patients on the dashboard.',
@@ -325,14 +325,15 @@
       'Record each payment as you receive it. Part payments are fine; every payment has its own receipt.',
       'A mistake? The owner or an admin cancels the invoice, which makes a credit note, then makes a corrected one.'] },
     { id: 'admin', icon: 'building-2', t: 'Clinic profile and settings', s: 'Clinic details, team, security', steps: [
-      'More → Clinic Profile: hours, services, rooms and equipment. The AI only suggests equipment you have.',
+      'More → Clinic Profile: hours, services, rooms, equipment and how long cancelled appointments are kept. The AI only suggests equipment you have.',
       'More → Team: invite colleagues by email and set their role (Admin, Doctor, Front desk).',
       'More → Devices & security: see signed-in devices, sign them out, change your password.'] }
   ];
   var FAQ = [
     ['Is the AI plan used automatically?', 'No. Everything the AI writes is a draft. You edit it and only an approved version is used for sessions and the PDF.'],
     ['Why is Generate Treatment Plan greyed out?', 'The assessment must be completed (not a draft), and AI must be switched on for your clinic. Finish the assessment and try again.'],
-    ['How do I restore a cancelled appointment?', 'Open the trash button on the Dashboard. Cancelled items stay there for 7 days; tap restore and pick a new time.'],
+    ['How do I restore a cancelled appointment?', 'Open the trash button on the Dashboard. Cancelled items stay there for {trash}. Tap Restore: the old time comes back if it is still free, otherwise pick a new time or restore without a time.'],
+    ['Can I change how long cancelled appointments are kept?', 'Yes. The owner or an admin opens More → Clinic Profile → Edit and picks a time under "Delete cancelled appointments after". It applies to appointments cancelled from then on.'],
     ['Who can see my patients?', 'Only people in your clinic\'s team. Each clinic\'s data is kept separate, and you can sign out any device from Devices & security.'],
     ['What can front-desk staff do?', 'Register patients, manage appointments, make invoices and record payments. Assessments, treatment plans and AI chat are for owners, admins and doctors.'],
     ['Can I use voice instead of typing?', 'Yes. In Assess choose Voice notes, record or upload audio, and the form is filled for you to review before saving.'],
@@ -356,10 +357,10 @@
       '<h3 class="ds-help-h">Quick guides</h3><div class="ds-guides">' +
       g.map(function (x) {
         return '<details class="ds-guide" data-k="' + x.id + '"' + (x.id === focus ? ' open' : '') + '><summary><span class="ds-guide-ic">' + I(x.icon, 18) + '</span><span><b>' + E(x.t) + '</b><small>' + E(x.s) + '</small></span>' + I('chevron-right', 18, 'ds-guide-chev') + '</summary>' +
-          '<ol>' + x.steps.map(function (s) { return '<li>' + E(s) + '</li>'; }).join('') + '</ol></details>';
+          '<ol>' + x.steps.map(function (s) { return '<li>' + E(s.replace('{trash}', trashTime())) + '</li>'; }).join('') + '</ol></details>';
       }).join('') + '</div>' +
       '<h3 class="ds-help-h">Frequently asked questions</h3><div class="ds-faq">' +
-      FAQ.map(function (q) { return '<details class="ds-guide ds-q"><summary><span><b>' + E(q[0]) + '</b></span>' + I('chevron-right', 18, 'ds-guide-chev') + '</summary><p>' + E(q[1]) + '</p></details>'; }).join('') +
+      FAQ.map(function (q) { return '<details class="ds-guide ds-q"><summary><span><b>' + E(q[0]) + '</b></span>' + I('chevron-right', 18, 'ds-guide-chev') + '</summary><p>' + E(q[1].replace('{trash}', trashTime())) + '</p></details>'; }).join('') +
       '</div><p class="ds-help-none" hidden>No guides match. Try another word.</p>' +
       '<p class="ds-help-foot">Signed in as ' + E(user().full_name || user().email || '') + (role() ? ' · ' + E({ owner: 'Owner', admin: 'Admin', doctor: 'Doctor', staff: 'Front desk' }[role()] || role()) : '') + '</p>' +
       '</div></div>';

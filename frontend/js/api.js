@@ -352,7 +352,7 @@ const API = {
             patient_id: String(apptData.patient_id),
             date: scheduled ? date : null,
             time: scheduled ? time : null,
-            session_type: V1.str(apptData.session_type || 'Initial Assessment').slice(0, 80),
+            session_type: V1.str(apptData.session_type || 'Assessment').slice(0, 80),
             session_number: parseInt(apptData.session_number || 1, 10) || 1,
             status: scheduled && wantsConfirmed ? 'Confirmed' : 'Pending',
             notes: V1.str(apptData.notes).slice(0, 2000),
@@ -383,8 +383,13 @@ const API = {
         return V1.apptIn(await this._versioned('appt', apptId, () => this._fetch(`/appointments/${apptId}`, 'PATCH', body)));
     },
 
+    // What cancelling would do: { patient_goes_too, expires_at }. Changes nothing.
+    async cancelPreview(apptId) {
+        return this._fetch(`/appointments/${apptId}/cancel-preview`, 'GET');
+    },
+
     async deleteAppointment(apptId) {
-        // Moves it to the trash; it can be restored for 7 days, then it is deleted for good.
+        // Moves it to the trash; it can be restored until its expires_at, then it is deleted for good.
         return V1.apptIn(await this._fetch(`/appointments/${apptId}`, 'DELETE'));
     },
 
@@ -392,9 +397,9 @@ const API = {
         return ((await this._fetch('/appointments/trash', 'GET')) || []).map(a => V1.apptIn(Versions.note('appt', a.id, a)));
     },
 
-    // body: none = old slot; { date, time } = new slot; { unschedule: true } = back to pending with no time.
+    // body: none = old slot; { date, time } = new slot; { unschedule: true } = no time, back under New patients.
     async restoreAppointment(apptId, body = null) {
-        return V1.apptIn(await this._fetch(`/appointments/${apptId}/restore`, 'POST', body));
+        return V1.apptIn(Versions.note('appt', apptId, await this._fetch(`/appointments/${apptId}/restore`, 'POST', body)));
     },
 
     // AUDIO UPLOADS

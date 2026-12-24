@@ -124,12 +124,12 @@ test("typed age, a shared number, booking right after saving, and editing", asyn
 
   await page.click("#reg-book");
   await expect(page.locator("#s-name")).toHaveText(second);
-  await expect(page.locator("#status-pill-row .active")).toContainText("Confirmed");
+  await expect(page.locator("#status-pill-row .active")).toContainText("Scheduled");
   await page.evaluate(() => (window as any).changeMonth(1));
   await page.locator("#cal-grid .cal-date:not(.disabled):not(.empty)").nth(test.info().project.name === "mobile" ? 11 : 10).click();
   await page.locator("#time-slot-grid .time-pill:not(.booked)").first().click();
   await page.click("#sched-done-btn");
-  await expect(page.locator("#toast-container")).toContainText(`Appointment confirmed for ${second}.`);
+  await expect(page.locator("#toast-container")).toContainText(`Appointment scheduled for ${second}.`);
   await expect(row(page, second)).toHaveCount(0);
   await expect(row(page, c.name)).toHaveCount(1);
   expect((await find(c.call, second)).length).toBe(1);

@@ -35,10 +35,10 @@ from . import tenancy
 from .db import get_table
 
 KEY_FIELDS = {"PK", "SK", "GSI1PK", "GSI1SK", "GSI2PK", "GSI2SK", "type"}
-# Cancelled appointments stay in the trash for 7 days, then DynamoDB's TTL deletes them for good (free).
+# Cancelled appointments stay in the trash for the time the clinic chose in its profile (`trash_days`, 2 months
+# unless changed), then DynamoDB's TTL deletes them for good (free).
 # A patient whose only record was that appointment goes to the trash with it and is deleted with it.
-TRASH_RETENTION_DAYS = 7
-CANCELLED_RETENTION_SECONDS = TRASH_RETENTION_DAYS * 24 * 60 * 60
+DEFAULT_TRASH_DAYS = 60
 CLINICAL_KINDS = {"assessment": "ASSESSMENT", "session_plan": "SESSIONPLAN", "treatment_plan": "TREATMENTPLAN"}
 
 # Clinic roles, from most to least access
@@ -397,6 +397,19 @@ class ClinicRepo:
         items = self.t.query_partition("PK", self._patient_pk(patient_id), ProjectionExpression="SK", Limit=5)
         return any(i["SK"] != "PROFILE" for i in items)
 
+    def trash_days(self) -> int:
+        """How long this clinic keeps cancelled appointments before they are deleted for good."""
+        profile = _clean(self._get(self.p, "PROFILE")) or {}
+        return profile.get("trash_days") or DEFAULT_TRASH_DAYS
+
+    def trash_expiry(self) -> int:
+        return int(time.time()) + self.trash_days() * 24 * 60 * 60
+
+    def cancel_preview(self, appt: dict) -> dict:
+        """What cancelling this appointment would do, so the app can warn first."""
+        return {"patient_goes_too": not self._patient_has_other_records(appt["patient_id"], appt["id"]),
+                "expires_at": self.trash_expiry()}
+
     def _set_patient_expiry(self, patient_id: str, expires_at: Optional[int]) -> None:
         """Puts a patient in the trash (expires_at = when DynamoDB deletes it) or takes it out (None)."""
         key = {"PK": self._patient_pk(patient_id), "SK": "PROFILE"}
@@ -559,7 +572,8 @@ class ClinicRepo:
         appt = {**old, **changes}
         if appt["status"] == "Cancelled":
             appt.setdefault("cancelled_at", now_iso())
-            appt["expires_at"] = int(time.time()) + CANCELLED_RETENTION_SECONDS
+            if not appt.get("expires_at"):  # already in the trash: its delete date never moves
+                appt["expires_at"] = self.trash_expiry()
         else:
             appt.pop("expires_at", None)
             appt.pop("cancelled_at", None)
@@ -722,6 +736,8 @@ class ClinicRepo:
         raw_existing = _clean(self._get(self.p, "PROFILE", consistent=True))
         if existing and not existing.get("legacy"):
             self._check_expected(existing, expected_version)
+        if "trash_days" not in data:  # sent by an app page opened before this setting existed: keep the choice
+            data = {**data, "trash_days": (existing or {}).get("trash_days") or DEFAULT_TRASH_DAYS}
         now = now_iso()
         created = bool(existing) and not existing.get("legacy")
         old_version = (raw_existing or {}).get("version")

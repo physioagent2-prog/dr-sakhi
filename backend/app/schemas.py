@@ -250,8 +250,9 @@ class AppointmentUpdate(BaseModel):
 
 class AppointmentRestore(BaseModel):
     """Optional body for restoring from the trash. Empty = back to its old date and time.
+    It is scheduled again, or waits for a time if it never had one.
     date + time = restore into a new slot (when the old one is taken or past).
-    unschedule = restore as a pending request with no date/time."""
+    unschedule = restore without a date and time, so the patient waits for one."""
 
     date: Optional[Date] = None
     time: Optional[str] = Field(default=None, pattern=TIME_PATTERN)
@@ -273,10 +274,15 @@ class Appointment(BaseModel):
     created_at: str
     updated_at: str
     cancelled_at: Optional[str] = None
-    # Unix time when a cancelled appointment is deleted for good (7 days after cancelling)
+    # Unix time when a cancelled appointment is deleted for good (the clinic's trash_days after cancelling)
     expires_at: Optional[int] = None
     extra: Optional[dict] = None
     version: int = 0
+
+
+class CancelPreview(BaseModel):
+    patient_goes_too: bool = Field(description="The patient has nothing else, so their details go to the trash as well")
+    expires_at: int = Field(description="Unix time when it would be deleted for good if cancelled now")
 
 
 class PatientProfile(BaseModel):
@@ -349,6 +355,7 @@ class DashboardStats(BaseModel):
     sessions_this_week: int
     today_schedule: List[Appointment]
     pending: List[Appointment]
+    trash_days: int = Field(description="Days a cancelled appointment stays in the trash")
 
 
 # ---------- AI ----------

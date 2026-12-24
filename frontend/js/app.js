@@ -63,17 +63,13 @@ function getAppointmentSnapshot(patientName) {
         displayTime = `${String(h12).padStart(2,'0')}:${m} ${ampm}`;
     }
 
-    const sessEl = document.getElementById('sched-session-number');
-    const sessVal = sessEl ? sessEl.value : '1';
-    const sessionText = sessVal === '1' ? 'Session 1 — Initial Assessment' : `Session ${sessVal}`;
-
     return {
         "Appointment Details": {
             "Patient Name": patientName || document.getElementById('s-name').textContent,
             "Date": schedSelectedDate || "--",
             "Time Slot": displayTime,
-            "Status": schedSelectedStatus,
-            "Session": sessionText
+            "Status": statusLabel(schedSelectedStatus),
+            "Session": schedSession().session_type
         }
     };
 }
@@ -224,6 +220,7 @@ async function loadDashboard() {
         }
         
         // Populate Trash Bin
+        setTrashDays(stats.trash_days);
         if (stats.cancelled_list) {
             renderTrashList(stats.cancelled_list);
         }
@@ -237,7 +234,7 @@ async function loadDashboard() {
     }
 }
 
-/** The dashboard's New patients list: appointments without a time yet, newest registration first. */
+/** The dashboard's New patients list: everyone waiting to be scheduled, newest registration first. */
 function renderNewPatients(waiting) {
     const container = document.getElementById('pending-patients-list');
     if (!container) return;
@@ -259,7 +256,7 @@ function renderNewPatients(waiting) {
                 <button type="button" class="ds-prow-name np-name" data-np="view">${escapeHtml(p.full_name)}</button>
                 <div class="ds-prow-sub">${escapeHtml(patientLine(p) || 'No phone')}</div>
                 ${p.problem ? `<div class="np-problem">${escapeHtml(p.problem)}</div>` : ''}
-                <div class="ds-prow-sub">Registered ${escapeHtml(getTimeAgo(new Date(since)).toLowerCase())}${a.session_number > 1 ? ` · Waiting for session ${Number(a.session_number)}` : ''}</div>
+                <div class="ds-prow-sub">Registered ${escapeHtml(getTimeAgo(new Date(since)).toLowerCase())}${sessionLabel(a) === 'Assessment' ? '' : ` · Waiting for ${escapeHtml(sessionLabel(a))}`}${a.date ? ` · Asked for ${escapeHtml(shortDate(a.date))}` : ''}</div>
             </div>
             <div class="np-actions">
                 <button type="button" class="ds-prow-btn" data-np="schedule">Schedule</button>
@@ -282,7 +279,7 @@ function renderNewPatients(waiting) {
 async function markVisitStarted(patientId, sessionNumber) {
     try {
         const waiting = (await API.getAppointments()).find(a => a.patient_id === patientId && a.status === 'Pending'
-            && !a.date && a.session_number === sessionNumber);
+            && a.session_number === sessionNumber);
         if (!waiting) return;
         const now = new Date();
         let minute = now.getHours() * 60 + now.getMinutes();
@@ -317,12 +314,16 @@ function getTimeAgo(date) {
 }
 
 function navigateToBooking(patientId, patientName, appointmentId) {
-    // Open scheduler modal in "pending booking" mode
     pendingBookingPatientId = patientId;
     pendingBookingPatientName = patientName;
     pendingBookingApptId = appointmentId || null;  // existing appointment to PATCH
+    const waiting = schedAllAppointments.find(a => a.id === appointmentId);
+    setSchedSession(waiting);
+    if (waiting && waiting.date >= localToday()) {  // the time they asked for, still held for them
+        schedSelectedDate = waiting.date;
+        schedSelectedTime = (waiting.time || '').substring(0, 5) || null;
+    }
     openSchedulerModal();
-    selectStatus('Confirmed');  // booking a time is why they came here; Pending stays one tap away
 }
 
 
@@ -864,7 +865,7 @@ async function saveNewPatient(numberChecked = false) {
         const patient = await API.registerPatient({ ...regFields.read(), clinical_snapshot: getPatientSnapshot() });
         // An appointment without a time is what puts the patient under New patients on the dashboard
         const waiting = await API.bookAppointment({
-            patient_id: patient.id, session_type: 'Initial Assessment', session_number: 1, status: 'Pending'
+            patient_id: patient.id, session_type: 'Assessment', session_number: 1, status: 'Pending'
         }).catch(err => { console.error(err); return null; });
         showRegDone(patient, waiting);
         loadDashboard();
@@ -1979,7 +1980,61 @@ let schedSelectedDate = null;
 let schedSelectedTime = null; 
 let schedSelectedStatus = 'Confirmed';
 let schedAllAppointments = [];
+let schedSessionBefore = null;  // the session the open appointment already has
 const ALL_TIME_SLOTS = ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30"];
+
+/* The words staff see. In the database a scheduled appointment is "Confirmed" and one still waiting for a time is "Pending". */
+function statusLabel(status) {
+    return { Confirmed: 'Scheduled', Pending: 'Not scheduled yet', NoTime: 'Restore without a time' }[status] || status || 'Scheduled';
+}
+
+function sessionLabel(appt) {
+    const type = String(appt.session_type || '').trim();
+    if (/^(initial )?assessment$/i.test(type)) return 'Assessment';
+    return type || `Session ${Number(appt.session_number) || 1}`;
+}
+
+function shortDate(value) {
+    const d = typeof value === 'number' ? new Date(value * 1000) : new Date(value + 'T00:00:00');
+    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/* How long the clinic keeps cancelled appointments (More > Clinic Profile). Every text that mentions it uses this. */
+let trashDays = 60;
+
+function trashTime(days = trashDays) {
+    return { 30: '1 month', 60: '2 months', 90: '3 months', 180: '6 months' }[days] || `${days} days`;
+}
+
+function setTrashDays(days) {
+    trashDays = Number(days) || trashDays;
+    document.querySelectorAll('[data-trash-time]').forEach(el => { el.textContent = trashTime(); });
+    document.getElementById('trash-fab')?.setAttribute('data-tip', `Trash: restore cancelled items within ${trashTime()}`);
+}
+window.addEventListener('clinicProfileUpdated', e => setTrashDays(e.detail && e.detail.trash_days));
+
+/* Session choice in the scheduler: Assessment, Session 1, Session 2 ... An assessment is recorded before
+   session 1 under the same number, so numbers saved earlier keep their meaning. */
+function schedSession() {
+    const value = document.getElementById('sched-session-number').value;
+    return value === 'assessment' ? { session_type: 'Assessment', session_number: 1 }
+        : { session_type: `Session ${value}`, session_number: Number(value) };
+}
+
+function setSchedSession(appt) {
+    const select = document.getElementById('sched-session-number');
+    const number = appt ? Number(appt.session_number) || 1 : 1;
+    const last = Math.max(30, number);
+    select.innerHTML = '<option value="assessment">Assessment</option>'
+        + Array.from({ length: last }, (_, i) => `<option value="${i + 1}">Session ${i + 1}</option>`).join('');
+    select.value = !appt || sessionLabel(appt) === 'Assessment' ? 'assessment' : String(number);
+    schedSessionBefore = appt ? select.value : null;
+}
+
+/** The session fields to save: none if the choice is still the one the appointment already has. */
+function changedSession() {
+    return document.getElementById('sched-session-number').value === schedSessionBefore ? {} : schedSession();
+}
 
 function showToast(message, type = 'success') {
     const container = document.getElementById('toast-container');
@@ -2004,75 +2059,38 @@ function showToast(message, type = 'success') {
 }
 
 async function openSchedulerModal() {
-    window.scrollTo(0, 0);
-
     const overlay = document.getElementById('sched-overlay');
-    if (!overlay) {
-        console.error('sched-overlay not found');
-        return;
-    }
-    if (overlay.parentElement !== document.body) {
-        document.body.appendChild(overlay);
-    }
-    overlay.removeAttribute('style');      // purana inline styles saaf
+    if (overlay.parentElement !== document.body) document.body.appendChild(overlay);
+
+    const moving = Boolean(reschedulingApptId);
+    document.getElementById('s-name').textContent = (moving ? reschedulingPatientName : pendingBookingPatientName) || '--';
+    document.getElementById('sched-header-title').textContent = moving ? 'Reschedule appointment' : 'Schedule appointment';
+    document.getElementById('sched-header-sub').textContent = moving ? 'Pick a new date and time, or cancel it.' : 'Pick a date and time for this patient.';
+    document.getElementById('sched-summary').style.display = 'block';
+
+    if (!schedSelectedDate) schedSelectedTime = null;
+    schedCurrentDate = schedSelectedDate ? new Date(schedSelectedDate) : new Date();
+
     overlay.classList.add('open');
+    overlay.scrollTop = 0;
+    document.body.style.overflow = 'hidden';
+    selectStatus('Confirmed');
+    renderCalendar();
+    renderTimeSlots();
 
-    const sName = document.getElementById('s-name');
-    const hTitle = document.getElementById('sched-header-title');
-    const hSub = document.getElementById('sched-header-sub');
-
-    if (reschedulingApptId) {
-        if (sName) sName.textContent = reschedulingPatientName;
-        if (hTitle) hTitle.textContent = 'Reschedule Session';
-        if (hSub) hSub.textContent = 'Modify time slot for this session.';
-        schedSelectedStatus = 'Confirmed';
-    } else if (pendingBookingPatientId) {
-        if (sName) sName.textContent = pendingBookingPatientName;
-        if (hTitle) hTitle.textContent = 'Schedule Pending Appointment';
-        if (hSub) hSub.textContent = 'Choose date and time for this patient.';
-        schedSelectedStatus = 'Pending';
-    } else {
-        if (sName) sName.textContent = '--';
-        if (hTitle) hTitle.textContent = 'Schedule Patient Appointment';
-        if (hSub) hSub.textContent = 'Choose date and available session time.';
-        schedSelectedStatus = 'Confirmed';
-    }
-
-    try { renderStatusPills(); } catch (e) { console.error(e); }
-
-    const summaryEl = document.getElementById('sched-summary');
-    if (summaryEl) summaryEl.style.display = 'block';
-
-    if (!schedSelectedDate) {
-        schedSelectedTime = null;
-        schedCurrentDate = new Date();
-    } else {
-        schedCurrentDate = new Date(schedSelectedDate);
-    }
-
-    // Pehla calendar dekhaado, pachhi live data load karo
-    try { renderCalendar(); } catch (e) { console.error(e); }
-    try { renderTimeSlots(); } catch (e) { console.error(e); }
-    try { updateSummary(); } catch (e) { console.error(e); }
-    try { checkDoneBtn(); } catch (e) { console.error(e); }
-
+    // The calendar is on screen already; refresh it with the newest bookings
     try {
         schedAllAppointments = await API.getAppointments();
     } catch (err) {
         console.error('Failed to fetch live schedule', err);
-        schedAllAppointments = [];
     }
-    try { renderCalendar(); } catch (e) { console.error(e); }
-    try { renderTimeSlots(); } catch (e) { console.error(e); }
+    renderCalendar();
+    renderTimeSlots();
 }
 
 function closeSchedulerModal() {
-    const overlay = document.getElementById('sched-overlay');
-    if (overlay) {
-        overlay.classList.remove('open');
-        overlay.removeAttribute('style');
-    }
-
+    document.getElementById('sched-overlay').classList.remove('open');
+    document.body.style.overflow = '';
     pendingBookingPatientId = null;
     pendingBookingPatientName = null;
     pendingBookingApptId = null;
@@ -2082,16 +2100,7 @@ function closeSchedulerModal() {
     schedSelectedDate = null;
     schedSelectedTime = null;
     schedSelectedStatus = 'Confirmed';
-    
-    const btn = document.getElementById('sched-done-btn');
-    if (btn) {
-        btn.disabled = false;
-        btn.innerText = "Done";
-    }
-    
-    // Reset session number
-    const sessEl = document.getElementById('sched-session-number');
-    if (sessEl) sessEl.value = '1';
+    setSchedSession(null);
 }
 
 function updateSummary() {
@@ -2109,21 +2118,13 @@ function updateSummary() {
     const st = document.getElementById('s-status');
     const ss = document.getElementById('s-session');
     if (dt) dt.textContent = dtStr;
-    if (st) st.textContent = schedSelectedStatus;
-
-    const sessEl = document.getElementById('sched-session-number');
-    const sessVal = sessEl ? sessEl.value : '1';
-    if (ss) ss.textContent = sessVal === '1' ? 'Session 1 — Initial Assessment' : `Session ${sessVal}`;
+    if (st) st.textContent = statusLabel(schedSelectedStatus);
+    if (ss) ss.textContent = schedSession().session_type;
 }
 
 function checkDoneBtn() {
-    if (schedSelectedStatus === 'Pending' || schedSelectedStatus === 'Cancelled') {
-        // For Pending/Cancelled, no date/time needed
-        document.getElementById('sched-done-btn').disabled = false;
-    } else {
-        // For Confirmed, require date + time
-        document.getElementById('sched-done-btn').disabled = !(schedSelectedDate && schedSelectedTime);
-    }
+    // Only a scheduled appointment needs a date and time
+    document.getElementById('sched-done-btn').disabled = schedSelectedStatus === 'Confirmed' && !(schedSelectedDate && schedSelectedTime);
 }
 
 // Status Selection
@@ -2135,23 +2136,18 @@ function selectStatus(status) {
 }
 
 function renderStatusPills() {
-    const pills = document.querySelectorAll('#status-pill-row .status-pill');
-    pills.forEach(p => p.classList.remove('active'));
-    
-    pills.forEach(p => {
-        if (p.textContent.includes(schedSelectedStatus)) {
-            p.classList.add('active');
-        }
+    document.querySelectorAll('#status-pill-row .status-pill').forEach(p => {
+        const on = p.dataset.status === schedSelectedStatus;
+        p.classList.toggle('active', on);
+        p.setAttribute('aria-pressed', on);
+        // A cancelled appointment being restored has other choices than cancelling it again
+        if (p.dataset.status !== 'Confirmed') p.hidden = (p.dataset.status === 'NoTime') !== Boolean(restoringAppt);
     });
-    
-    const hint = document.getElementById('status-hint');
-    if (schedSelectedStatus === 'Confirmed') {
-        hint.textContent = 'Patient will be allocated the selected time slot.';
-    } else if (schedSelectedStatus === 'Pending') {
-        hint.textContent = 'Patient will be moved to the pending appointments list.';
-    } else if (schedSelectedStatus === 'Cancelled') {
-        hint.textContent = 'This appointment will be permanently removed.';
-    }
+    document.getElementById('status-hint').textContent = {
+        Confirmed: 'The patient gets the date and time you pick.',
+        Cancelled: `The appointment moves to Trash. You can restore it for ${trashTime()}.`,
+        NoTime: 'The patient goes to New patients, so you can give them a time later.',
+    }[schedSelectedStatus];
 }
 
 // Calendar Logic
@@ -2250,7 +2246,7 @@ function renderTimeSlots() {
     
     // Filter database appointments for this specific date
     const bookedForDate = schedAllAppointments.filter(
-        a => a.date === schedSelectedDate && a.status !== 'Cancelled' && a.id !== reschedulingApptId
+        a => a.date === schedSelectedDate && a.status !== 'Cancelled' && a.id !== reschedulingApptId && a.id !== pendingBookingApptId
     );
     
     let html = '';
@@ -2290,126 +2286,60 @@ function selectTime(time24) {
 async function handleSchedDone() {
     const btn = document.getElementById('sched-done-btn');
     btn.disabled = true;
-    btn.innerText = "Processing...";
-    
-    const sessionNumber = parseInt(document.getElementById('sched-session-number').value) || 1;
-    const sessionType = sessionNumber === 1 ? 'Initial Assessment' : `Session ${sessionNumber}`;
-    
+    btn.innerText = 'Processing...';
     try {
-        // === RESTORING FROM THE TRASH INTO A NEW SLOT ===
-        if (restoringAppt) {
-            await finishRestoreFromScheduler(btn);
-            return;
-        }
-
-        // === CANCELLED STATUS ===
-        if (schedSelectedStatus === 'Cancelled') {
-            if (reschedulingApptId) {
-                await API.deleteAppointment(reschedulingApptId);
-                closeSchedulerModal();
-                loadDashboard();
-                showToast('Appointment cancelled.', 'success');
-            } else if (pendingBookingApptId) {
-                await API.deleteAppointment(pendingBookingApptId);
-                closeSchedulerModal();
-                loadDashboard();
-                showToast('Pending appointment cancelled.', 'success');
-            } else {
-                closeSchedulerModal();
-                showToast('Scheduling cancelled.', 'warning');
-            }
-            return;
-        }
-        
-        // === PENDING STATUS ===
-        if (schedSelectedStatus === 'Pending') {
-            if (reschedulingApptId) {
-                await API.updateAppointment(reschedulingApptId, { 
-                    status: 'Pending', 
-                    session_number: sessionNumber,
-                    clinical_snapshot: getAppointmentSnapshot(reschedulingPatientName) 
-                });
-                closeSchedulerModal();
-                loadDashboard();
-                showToast('Appointment set to pending.', 'success');
-            } else if (pendingBookingApptId) {
-                await API.updateAppointment(pendingBookingApptId, { 
-                    session_number: sessionNumber,
-                    clinical_snapshot: getAppointmentSnapshot(pendingBookingPatientName) 
-                });
-                closeSchedulerModal();
-                showToast('Patient remains in pending list.', 'warning');
-            } else if (pendingBookingPatientId) {
-                // Patient saved but not booked yet
-                await API.bookAppointment({
-                    patient_id: pendingBookingPatientId, session_type: sessionType, session_number: sessionNumber,
-                    status: 'Pending', clinical_snapshot: getAppointmentSnapshot(pendingBookingPatientName)
-                });
-                closeSchedulerModal();
-                loadDashboard();
-                showToast('Patient added to the pending list.', 'success');
-            }
-            return;
-        }
-        
-        // === CONFIRMED STATUS (requires date + time) ===
-        if (!schedSelectedDate || !schedSelectedTime) {
-            showToast('Please select a date and time for Confirmed status.', 'warning');
-            btn.disabled = false;
-            btn.innerText = "Done";
-            return;
-        }
-        
-        if (reschedulingApptId) {
-            const payload = {
-                status: 'Confirmed',
-                session_number: sessionNumber,
-                session_type: sessionType,
-                clinical_snapshot: getAppointmentSnapshot(reschedulingPatientName)
-            };
-            if (schedSelectedDate) payload.date = schedSelectedDate.split('T')[0];
-            if (schedSelectedTime) payload.time = schedSelectedTime.substring(0, 5);
-            
-            await API.updateAppointment(reschedulingApptId, payload);
-            closeSchedulerModal();
-            loadDashboard();
-            showToast('Appointment rescheduled successfully.', 'success');
-
-        } else if (pendingBookingPatientId) {
-            const bookedName = pendingBookingPatientName;  // closing the scheduler clears it
-            const snapshot = getAppointmentSnapshot(bookedName);
-            if (pendingBookingApptId) {
-                // PATCH existing pending appointment
-                await API.updateAppointment(pendingBookingApptId, {
-                    date: schedSelectedDate,
-                    time: schedSelectedTime,
-                    status: 'Confirmed',
-                    session_number: sessionNumber,
-                    session_type: sessionType,
-                    clinical_snapshot: snapshot
-                });
-            } else {
-                await API.bookAppointment({
-                    patient_id: pendingBookingPatientId,
-                    date: schedSelectedDate,
-                    time: schedSelectedTime,
-                    session_type: sessionType,
-                    session_number: sessionNumber,
-                    status: 'Confirmed',
-                    clinical_snapshot: snapshot
-                });
-            }
-            closeSchedulerModal();
-            loadDashboard();
-            showToast(`Appointment confirmed for ${escapeHtml(bookedName)}.`, 'success');
-            
-        }
-        
+        if (restoringAppt) await finishRestoreFromScheduler();
+        else if (schedSelectedStatus === 'Cancelled') await cancelFromScheduler();
+        else await scheduleFromScheduler();
     } catch (err) {
-        showToast('Action Failed: ' + err.message, 'warning');
-        btn.disabled = false;
-        btn.innerText = "Done";
+        showToast('Action Failed: ' + escapeHtml(err.message), 'warning');
+    } finally {
+        btn.innerText = 'Done';
+        checkDoneBtn();
     }
+}
+
+async function scheduleFromScheduler() {
+    const moving = Boolean(reschedulingApptId);
+    const id = reschedulingApptId || pendingBookingApptId;
+    const name = moving ? reschedulingPatientName : pendingBookingPatientName;  // closing the scheduler clears it
+    const details = {
+        date: schedSelectedDate,
+        time: schedSelectedTime,
+        status: 'Confirmed',
+        clinical_snapshot: getAppointmentSnapshot(name)
+    };
+    if (id) await API.updateAppointment(id, { ...details, ...changedSession() });
+    else await API.bookAppointment({ ...details, ...schedSession(), patient_id: pendingBookingPatientId });
+    closeSchedulerModal();
+    loadDashboard();
+    showToast(moving ? 'Appointment rescheduled successfully.' : `Appointment scheduled for ${escapeHtml(name)}.`, 'success');
+}
+
+async function cancelFromScheduler() {
+    const id = reschedulingApptId || pendingBookingApptId;
+    if (!id) {
+        closeSchedulerModal();
+        showToast('Nothing was booked.', 'warning');
+        return;
+    }
+    const name = reschedulingPatientName || pendingBookingPatientName;
+    const result = await API.cancelPreview(id);
+    if (result.patient_goes_too && !(await confirmCancel(name, result.expires_at))) return;
+    const cancelled = await API.deleteAppointment(id);
+    closeSchedulerModal();
+    loadDashboard();
+    showToast(`Appointment cancelled. You can restore it from Trash until ${shortDate(cancelled.expires_at)}.`, 'success');
+}
+
+/** Warns that a patient with nothing else goes to the trash too. Resolves to true only for "Cancel appointment". */
+function confirmCancel(name, expiresAt) {
+    const dialog = document.getElementById('cancel-warning');
+    document.getElementById('cancel-warning-name').textContent = name;
+    document.getElementById('cancel-warning-date').textContent = shortDate(expiresAt);
+    dialog.returnValue = '';
+    dialog.showModal();
+    return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'cancel'), { once: true }));
 }
 
 function handleSchedBack() {
@@ -2500,15 +2430,15 @@ function renderAppointmentsBoard() {
         filteredList = schedAllAppointments.filter(a => String(a.date).substring(0, 10) === activeBoardPickedDate);
     }
     
+    filteredList = filteredList.filter(a => a.status !== 'Pending');  // still waiting: listed under New patients
+
     // Update Mini-stats
     const tTotal = filteredList.length;
     const tConf = filteredList.filter(a => a.status === 'Confirmed').length;
-    const tPend = filteredList.filter(a => a.status === 'Pending').length;
     const tComp = filteredList.filter(a => a.status === 'Completed').length;
     
     document.getElementById('ms-total').innerText = tTotal;
     document.getElementById('ms-confirmed').innerText = tConf;
-    document.getElementById('ms-pending').innerText = tPend;
     document.getElementById('ms-completed').innerText = tComp;
     
     // Render Rows
@@ -2554,10 +2484,10 @@ function renderAppointmentsBoard() {
             <div class="a-details">
                 <div class="ds-arow-av" aria-hidden="true">${pInitials}</div>
                 <div class="a-name">${pName}</div>
-                <div class="a-type">${appt.session_type || 'Regular therapy session'}</div>
+                <div class="a-type">${escapeHtml(sessionLabel(appt))}</div>
             </div>
             <div class="a-status">
-                <div class="a-badge ${badgeClass}">${appt.status || 'Confirmed'}</div>
+                <div class="a-badge ${badgeClass}">${statusLabel(appt.status)}</div>
             </div>
             <div class="a-actions">
                 <button class="a-btn" onclick="openViewPanel('${appt.patient_id}')">View</button>
@@ -2658,12 +2588,12 @@ function renderPatientView(data) {
         list.innerHTML = history.map(h => `
             <div class="vp-history-item">
                 <div class="vp-h-info">
-                    <div>${h.session_type || 'Physiotherapy Session'}</div>
+                    <div>${escapeHtml(sessionLabel(h))}</div>
                     <div>${h.date ? h.date + (h.time ? " at " + h.time.substring(0,5) : "") : "Date not set yet"}</div>
                 </div>
                 <div class="vp-h-status badge-${h.status ? h.status.toLowerCase() : 'confirmed'}" 
                      style="color: var(--mb-navy); opacity: 0.8;">
-                    ${h.status || 'Confirmed'}
+                    ${statusLabel(h.status)}
                 </div>
             </div>
         `).join('');
@@ -3016,10 +2946,7 @@ function openEditModal(apptId) {
     pendingBookingApptId = null;
 
     // 4. Pre-fill session number
-    const sessEl = document.getElementById('sched-session-number');
-    if (sessEl && target.session_number) {
-        sessEl.value = String(target.session_number);
-    }
+    setSchedSession(target);
 
     // 5. Open the modal
     openSchedulerModal();
@@ -3058,7 +2985,7 @@ function renderTrashList(cancelled) {
 
     if (cancelled.length === 0) {
         container.innerHTML = window.DS
-            ? DS.empty({ icon: 'trash-2', title: 'Trash is empty', text: 'Cancelled sessions and registrations stay here for 7 days so you can restore them.' })
+            ? DS.empty({ icon: 'trash-2', title: 'Trash is empty', text: `Cancelled sessions and registrations stay here for ${trashTime()} so you can restore them.` })
             : '<div style="text-align:center;padding:40px 10px;font-size:13px;">Trash is empty.</div>';
         return;
     }
@@ -3078,7 +3005,7 @@ function renderTrashList(cancelled) {
             <div class="trash-list-item">
                 <div class="trash-item-info">
                     <div class="item-name">${escapeHtml(item.patient_name)}</div>
-                    <div class="item-meta">Session ${item.session_number}${when} · Cancelled ${timeAgo}${left}</div>
+                    <div class="item-meta">${escapeHtml(sessionLabel(item))}${when} · Cancelled ${timeAgo}${left}</div>
                 </div>
                 <button class="trash-undo-btn" onclick="undoCancellation('${item.id}', this)">
                     <span>Restore</span>
@@ -3095,9 +3022,9 @@ async function undoCancellation(apptId, btn = null) {
         btn.disabled = true;
     }
     try {
-        // Restores the appointment (back to Pending) and the patient's profile if it was in the trash too
-        await API.restoreAppointment(apptId);
-        showToast("Restored. The patient is back in Pending.", "success");
+        // Restores the appointment to its old time, and the patient's profile if it was in the trash too
+        const back = await API.restoreAppointment(apptId);
+        showToast(back.date ? `Restored and scheduled for ${shortDate(back.date)}.` : 'Restored. The patient is back under New patients.', 'success');
         await loadDashboard(); // Refresh all stats and lists
     } catch (err) {
         if (btn) {
@@ -3116,7 +3043,7 @@ async function undoCancellation(apptId, btn = null) {
     }
 }
 
-// Opens the scheduler to restore a trash item into a new date and time, or as Pending (no time).
+// Opens the scheduler to restore a trash item into a new date and time, or without a time.
 async function openRestoreScheduler(apptId, reason) {
     const item = lastTrashList.find(a => a.id === apptId);
     if (!item) { await loadDashboard(); return; }
@@ -3128,41 +3055,26 @@ async function openRestoreScheduler(apptId, reason) {
     pendingBookingApptId = null;
     schedSelectedDate = null;
     schedSelectedTime = null;
-    const sessEl = document.getElementById('sched-session-number');
-    if (sessEl && item.session_number) sessEl.value = String(item.session_number);
-    await openSchedulerModal();
-    const hTitle = document.getElementById('sched-header-title');
-    const hSub = document.getElementById('sched-header-sub');
-    if (hTitle) hTitle.textContent = 'Restore: pick a new time';
-    if (hSub) hSub.textContent = (reason || 'The old time is not available.') + ' Or choose Pending to restore without a time.';
-    showToast(reason || 'The old time is not available. Pick a new one.', 'warning');
+    setSchedSession(item);
+    const opened = openSchedulerModal();
+    document.getElementById('sched-header-title').textContent = 'Restore: pick a new time';
+    document.getElementById('sched-header-sub').textContent = `${reason} You can also restore without a time.`;
+    await opened;
 }
 
-async function finishRestoreFromScheduler(btn) {
+async function finishRestoreFromScheduler() {
     const id = restoringAppt.id;
-    const name = restoringAppt.patient_name || 'Patient';
-    if (schedSelectedStatus === 'Cancelled') {
-        closeSchedulerModal();
-        showToast('Left in the trash bin.', 'info');
-        return;
-    }
-    if (schedSelectedStatus === 'Pending') {
-        await API.restoreAppointment(id, { unschedule: true });
-        closeSchedulerModal();
-        await loadDashboard();
-        showToast(`${name} restored to Pending. Schedule a time any time.`, 'success');
-        return;
-    }
-    if (!schedSelectedDate || !schedSelectedTime) {
-        showToast('Pick a free date and time, or choose Pending.', 'warning');
-        btn.disabled = false;
-        btn.innerText = "Done";
-        return;
-    }
-    await API.restoreAppointment(id, { date: schedSelectedDate.split('T')[0], time: schedSelectedTime.substring(0, 5), status: 'Confirmed' });
+    const name = escapeHtml(restoringAppt.patient_name || 'Patient');
+    const noTime = schedSelectedStatus === 'NoTime';
+    const session = changedSession();
+    const back = await API.restoreAppointment(id, noTime ? { unschedule: true } : { date: schedSelectedDate, time: schedSelectedTime });
     closeSchedulerModal();
-    await loadDashboard();
-    showToast(`${name} restored and booked for ${schedSelectedDate} ${schedSelectedTime}.`, 'success');
+    try {
+        if (session.session_type) await API.updateAppointment(id, session);
+    } finally {
+        await loadDashboard();
+    }
+    showToast(noTime ? `${name} is restored and back under New patients.` : `${name} is restored and scheduled for ${shortDate(back.date)}.`, 'success');
 }
 
 /* =========================================

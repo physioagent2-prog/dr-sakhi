@@ -46,6 +46,7 @@
     ['admin_staff', 'Administrative staff', '🗂️', '']
   ];
   var ROLES = ['Physiotherapist', 'Doctor', 'Rehabilitation assistant', 'Support staff', 'Receptionist', 'Administrative staff', 'Other'];
+  var TRASH = [[7, '7 days'], [15, '15 days'], [30, '1 month'], [60, '2 months'], [90, '3 months'], [180, '6 months']];
   var STEPS = [
     { t: 'Clinic', h: 'Clinic information', p: 'The basics patients and your team will see. You can change these later from Profile.' },
     { t: 'Services', h: 'Clinical services', p: 'Pick the services you offer, add your own, and set home visits and daily capacity.' },
@@ -83,7 +84,8 @@
       credentials: { registration_number: '', registration_authority: '', owner_qualification: '', council_registration: '', established_year: 0, gst_number: '' },
       emergency: { first_aid_kit: true, fire_extinguisher: false, oxygen_cylinder: false, aed: false, cpr_trained_staff: false, emergency_contact: '', nearest_hospital: '' },
       home_visit: { available: false, radius_km: 0, fee: 0 },
-      capacity: { patients_per_day: 20, session_duration_mins: 45, concurrent_patients: 2 }
+      capacity: { patients_per_day: 20, session_duration_mins: 45, concurrent_patients: 2 },
+      trash_days: 60
     };
   }
 
@@ -94,6 +96,7 @@
     ['clinic', 'services', 'infrastructure', 'staff_counts', 'credentials', 'emergency', 'home_visit', 'capacity'].forEach(function (k) {
       if (p[k]) Object.keys(p[k]).forEach(function (f) { if (p[k][f] !== null && p[k][f] !== undefined) d[k][f] = p[k][f]; });
     });
+    if (p.trash_days) d.trash_days = p.trash_days;
     d.equipment = (p.equipment || []).map(function (e) { return { name: e.name, category: e.category || '', quantity: e.quantity, custom: !!e.custom }; });
     d.staff = (p.staff || []).map(function (m) { return Object.assign({ name: '', role: 'Physiotherapist', qualification: '', phone: '', email: '', experience_years: 0 }, m); });
     return d;
@@ -192,9 +195,12 @@
   }
   function select(path, label, options, opts) {
     var v = getPath(path);
-    var html = '<select id="cp-' + path.replace(/\./g, '-') + '" data-path="' + path + '">' +
+    var html = '<select id="cp-' + path.replace(/\./g, '-') + '" data-path="' + path + '"' + (opts && opts.int ? ' data-type="int"' : '') + '>' +
       (opts && opts.empty ? '<option value="">' + esc(opts.empty) + '</option>' : '') +
-      options.map(function (o) { return '<option' + (o === v ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+      options.map(function (o) {
+        var value = Array.isArray(o) ? o[0] : o;
+        return '<option value="' + esc(value) + '"' + (value === v ? ' selected' : '') + '>' + esc(Array.isArray(o) ? o[1] : o) + '</option>';
+      }).join('') + '</select>';
     return field(path, label, html, opts);
   }
   function stepper(path, max) {
@@ -250,6 +256,9 @@
         input('clinic.closing_time', 'Closes at', 'time', { req: 1 }) +
         input('clinic.break_start', 'Break from', 'time', { hint: 'Optional, e.g. lunch' }) +
         input('clinic.break_end', 'Break until', 'time', {}) + '</div>') +
+      card('Cancelled appointments', '', '<div class="cp-grid">' +
+        select('trash_days', 'Delete cancelled appointments after', TRASH, { int: 1, full: 1,
+          hint: 'Until then you can restore them from Trash. After that they are deleted for good. A change applies to appointments cancelled from now on.' }) + '</div>') +
       optional('cred', 'Registration & professional credentials', '<div class="cp-grid">' +
         input('credentials.registration_number', 'Clinic registration number', 'text', { max: 80 }) +
         input('credentials.registration_authority', 'Registered with', 'text', { ph: 'e.g. Municipal Corporation', max: 120 }) +
@@ -651,6 +660,7 @@
           '</b><span>Treatment rooms</span></div><div class="cp-stat"><b>' + eqTotal + '</b><span>Equipment items</span></div><div class="cp-stat"><b>' + staffTotal + '</b><span>Team members</span></div></div>' +
         section('Clinic information', 1, dl([['Clinic type', c.type], ['Contact number', c.phone], ['Email', c.email], ['Website', c.website],
           ['Address', [c.address, c.city, c.state, c.pincode].filter(Boolean).join(', '), 1], ['Working days', daysText(c.working_days)], ['Hours', hours]])) +
+        section('Cancelled appointments', 1, dl([['Deleted for good after', TRASH.filter(function (t) { return t[0] === d.trash_days; })[0][1]]])) +
         section('Registration & credentials', 1, dl([['Registration number', d.credentials.registration_number], ['Registered with', d.credentials.registration_authority],
           ['Qualification', d.credentials.owner_qualification], ['Council registration', d.credentials.council_registration],
           ['Established', d.credentials.established_year || ''], ['GST number', d.credentials.gst_number]])) +
