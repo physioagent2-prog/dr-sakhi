@@ -653,7 +653,7 @@
             <div id="assessment" class="section">
                 <div class="assessment-header-banner ds-page-head">
                     <span class="ds-ph-ic" data-ds-icon="clipboard-list" data-size="22"></span>
-                    <div><h2>Physiotherapy assessment</h2><p>Pick the patient and session, then scan your paper sheet. You can also fill the form or dictate. Save as draft anytime.</p></div>
+                    <div><h2>Physiotherapy assessment</h2><p>Pick the patient, then scan, speak or fill the form.</p></div>
                     <span class="ds-as-art" data-ds-art="knee" aria-hidden="true"></span>
                 </div>
 
@@ -681,7 +681,7 @@
                             <!-- Scanning the paper sheet is the main way; the form and voice stay one tap away. -->
                             <button type="button" id="mode-btn-scan" class="scan-primary" onclick="AssessmentScan.open()">
                                 <span class="scan-primary-ic" data-ds-icon="scan-text" data-size="26"></span>
-                                <span class="scan-primary-t"><b>Scan paper assessment</b><small>Photograph the sheet, or upload a PDF or photo. It is read into the form for you to check.</small></span>
+                                <span class="scan-primary-t"><b>Scan paper assessment</b><small>Take a photo or upload. You get neat notes.</small></span>
                                 <span class="scan-primary-go" data-ds-icon="chevron-right" data-size="20"></span>
                             </button>
                             <div class="scan-other" style="display: flex; gap: 15px; margin-top: 10px;">
@@ -690,10 +690,10 @@
                                     <span class="ds-mode-ic" data-ds-icon="pencil" data-size="20"></span>
                                     <span class="ds-mode-t"><b>Fill the form</b><small>All sections of the evaluation form</small></span>
                                 </div>
-                                <div id="mode-btn-audio" class="mode-option-v2" role="button" tabindex="0" onclick="selectAssessmentMode('audio')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+                                <div id="mode-btn-audio" class="mode-option-v2" role="button" tabindex="0" onclick="selectAssessmentMode('audio'); document.getElementById('an-voice').scrollIntoView({ behavior: 'smooth', block: 'center' })" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
                                     <span id="dot-audio" class="status-dot"></span>
                                     <span class="ds-mode-ic" data-ds-icon="mic" data-size="20"></span>
-                                    <span class="ds-mode-t"><b>Voice notes</b><small>Dictate; AI fills the form for review</small></span>
+                                    <span class="ds-mode-t"><b>Voice notes</b><small>Speak. You get neat notes.</small></span>
                                 </div>
                             </div>
                             <!-- Saved assessment for this session (draft or completed) and the patient's other sessions -->
@@ -736,6 +736,21 @@
                     
                     <!-- Sections 2 to 9 of the paper form, drawn by js/assessment-form.js -->
                     <div id="as-form"></div>
+
+                    <!-- Notes from a recording or a scanned sheet (js/assessment-note.js). The form is not filled from them. -->
+                    <div id="as-note" hidden>
+                        <div id="an-voice" class="an-voice" hidden>
+                            <button type="button" id="inline-record-btn" onclick="toggleInlineRecording()" aria-label="Record"><span data-ds-icon="mic" data-size="28"></span><i></i></button>
+                            <div class="an-voice-t">
+                                <b id="an-voice-title">Tap to record</b>
+                                <div id="pt-record-status" hidden><span id="inline-record-timer">00:00</span><canvas id="waveform-canvas" height="24"></canvas></div>
+                                <button type="button" id="an-upload" class="an-link" onclick="document.getElementById('pt-audio-file').click()">or upload a recording</button>
+                                <input type="file" id="pt-audio-file" accept="audio/*,.mp3,.m4a,.wav,.webm,.ogg" hidden onchange="handlePTAudioUpload(this)">
+                            </div>
+                        </div>
+                        <p id="pt-audio-status" class="an-status" role="status" hidden></p>
+                        <div id="as-note-body"></div>
+                    </div>
 
                     <div class="assessment-footer ds-as-footer" style="display:flex; align-items:center; gap: 20px;">
                         <button class="btn btn-primary" onclick="saveAssessment()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save assessment</button>
@@ -887,77 +902,6 @@
         </div>
     </div>
 
-    <!-- PT PANEL (Same as before) -->
-    <div class="pt-panel-overlay" id="pt-overlay" onclick="closePTPanel()"></div>
-    <div class="pt-panel" id="pt-panel">
-        <div class="pt-panel-header" style="background: #2c3e50; color: white; display:flex; justify-content:space-between; align-items:center; padding: 16px 20px;">
-            <div style="display:flex; align-items:center; gap:10px;">
-                <span data-ds-icon="mic" data-size="20" aria-hidden="true"></span>
-                <h2 style="font-size:16px; margin:0;">Voice notes assistant</h2>
-            </div>
-            <button class="pt-panel-close" onclick="closePTPanel()" style="background:none; border:none; color:white; font-size:24px; cursor:pointer;">&times;</button>
-        </div>
-        <div class="pt-panel-body" style="background: #f8f9fa; padding: 20px;">
-            
-            <!-- SECTION: AUDIO INPUT -->
-            <div class="pt-section-card" style="background: white; border-radius:12px; border:1px solid #edf2f7; padding:15px; margin-bottom:20px; box-shadow: 0 2px 4px rgba(0,0,0,0.02);">
-                <div style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:#4a5568; margin-bottom:12px;">
-                    <span>🎙️</span> Audio Input
-                </div>
-                <div id="audio-mode-upload" class="audio-mode-content active">
-                    <div class="pt-upload-zone" onclick="document.getElementById('pt-audio-file').click()" style="border: 2px dashed #e2e8f0; border-radius:12px; padding:30px; text-align:center; cursor:pointer; background:#f9fafb; transition:all 0.2s;">
-                        <div style="font-size:32px; margin-bottom:10px;">📂</div>
-                        <div style="font-size:13px; font-weight:600; color:#2d3748;">Click to upload audio file</div>
-                        <div style="font-size:11px; color:#a0aec0; margin-top:4px;">Supports MP3, WAV, M4A, WEBM — max 4 MB (about 15 min)</div>
-                    </div>
-                    <input type="file" id="pt-audio-file" accept="audio/*,.mp3,.m4a,.wav,.webm,.ogg" style="display:none" onchange="handlePTAudioUpload(this)">
-                </div>
-                <div id="pt-audio-status" style="display:none; margin-top:12px; padding:10px; background:#f0fff4; border:1px solid #c6f6d5; border-radius:8px; color:#22543d; font-size:12px; font-weight:600; display:flex; align-items:center; gap:8px;">
-                    <span>✅</span> <span id="pt-audio-name">File ready</span>
-                </div>
-            </div>
-
-            <!-- SECTION: SPEECH-TO-NOTES -->
-            <div class="pt-section-card" style="background: white; border-radius:12px; border:1px solid #edf2f7; padding:15px; margin-bottom:20px; box-shadow: 0 2px 4px rgba(0,0,0,0.02);">
-                <div style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:#4a5568; margin-bottom:12px;">
-                    <span>📝</span> Speech-to-Notes Conversion
-                </div>
-                <!-- Integrated Speech-to-Notes Box -->
-                <div class="pt-notes-container" style="position: relative; margin-top: 10px;">
-                    <textarea id="pt-notes" style="font-size:13px; color:#2d3748; line-height:1.6; background:#ffffff; padding:16px; padding-bottom: 60px; border-radius:16px; min-height:200px; width:100%; border:2px solid #e2e8f0; font-family:inherit; resize:vertical; outline:none; box-shadow:0 4px 6px -1px rgba(0,0,0,0.05); transition:all 0.2s ease;" onfocus="this.style.borderColor='#3182ce'; this.style.boxShadow='0 0 0 3px rgba(49,130,206,0.1)'" onblur="this.style.borderColor='#e2e8f0'; this.style.boxShadow='0 4px 6px -1px rgba(0,0,0,0.05)'" placeholder="Type here, upload a file, or use the mic button to add notes..."></textarea>
-                    
-                    <!-- Integrated Status Bar (Hidden by default) -->
-                    <div id="pt-record-status" style="display:none; position: absolute; bottom: 12px; left: 12px; right: 70px; height: 40px; background: rgba(247, 250, 252, 0.9); backdrop-filter: blur(4px); border: 1px solid #edf2f7; border-radius: 12px; align-items: center; padding: 0 15px; gap: 12px; z-index: 5; animation: slideUp 0.3s ease;">
-                        <div style="width: 8px; height: 8px; background: #e53e3e; border-radius: 50%; animation: pulse 1s infinite;"></div>
-                        <div id="inline-record-timer" style="font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 700; color: #e53e3e; min-width: 45px;">00:00</div>
-                        <div style="flex: 1; height: 24px;">
-                            <canvas id="waveform-canvas" style="width: 100%; height: 24px;"></canvas>
-                        </div>
-                    </div>
-
-                    <!-- Floating Record Button -->
-                    <button id="inline-record-btn" onclick="toggleInlineRecording()" style="position: absolute; bottom: 12px; right: 12px; width: 44px; height: 44px; border-radius: 50%; background: #2c3e50; border: none; color: white; font-size: 18px; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.15); transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); z-index: 10; display: flex; align-items: center; justify-content: center;" onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-                        <span id="inline-record-icon">🎤</span>
-                    </button>
-                    
-                    <!-- Hidden elements for state reference -->
-                    <div id="inline-record-label" style="display:none;">Ready to Record</div>
-                    <div id="record-glow" style="display:none;"></div>
-                </div>
-
-                <div id="pt-filled" class="pt-filled" hidden></div>
-                <div id="pt-panel-actions" style="margin-top: 15px; display:flex; gap:12px;">
-                    <button type="button" class="btn btn-primary" onclick="saveAudioAssessment()" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding: 12px; font-weight: 700;">
-                        <span>💾</span> Save assessment
-                    </button>
-                    <button type="button" class="btn btn-primary btn-draft" onclick="saveAudioAssessment('draft')" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding: 12px; font-weight: 700;">
-                        <span>📝</span> Save as draft
-                    </button>
-                </div>
-            </div>
-
-        </div>
-    </div>
 
     <!-- PATIENT VIEW PANEL -->
     <div class="view-overlay" id="view-overlay" onclick="closeViewPanel(event)">
@@ -1171,6 +1115,7 @@
     <script src="js/api.js?v=1008"></script>
     <script src="js/assessment-fields.js?v=1"></script>
     <script src="js/assessment-form.js?v=1"></script>
+    <script src="js/assessment-note.js?v=1"></script>
     <script src="js/app.js?v=1011"></script>
     <script src="js/ui-kit.js?v=3"></script>
     <script src="js/ui-enhance.js?v=1"></script>

@@ -7,6 +7,7 @@ import logging
 from typing import Optional
 
 from ..config import get_settings
+from ..treatment.context import with_note
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ def _patient_context(patient_id: Optional[str], repo) -> str:
         lines.append(f"History: {patient['medical_history']}")
     assessment = repo.get_clinical("assessment", patient_id)
     if assessment:
+        assessment = with_note(assessment)
         pain = assessment.get("pain_score")
         lines.append(
             f"Latest assessment (session {assessment['session_number']}): complaint {assessment.get('chief_complaint')}, "

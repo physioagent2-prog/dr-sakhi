@@ -177,34 +177,6 @@
     return { read: read, fill: fill, clear: clear, hint: hint, root: root };
   }
 
-  function empty(v) { return v === '' || v == null || v === false || (Array.isArray(v) && !v.length); }
-
-  /** Adds answers to a form without losing any: lists and texts grow, a single answer already given stays.
-   *  Returns the new answers with the names of the fields that were filled, and of those that were kept as they were. */
-  function merge(have, add) {
-    var out = Object.assign({}, have), filled = [], kept = [];
-    AF.FIELDS.forEach(function (f) {
-      var was = have[f.key], now = add[f.key];
-      if (empty(now)) return;
-      if (empty(was)) { out[f.key] = now; filled.push(f.label); return; }
-      if (AF.text(f, was).toLowerCase() === AF.text(f, now).toLowerCase()) return;
-      if (f.single) { kept.push(f.label); return; }
-      if (f.type === 'text' || f.type === 'area') {
-        if (was.toLowerCase().indexOf(String(now).toLowerCase()) >= 0) return;
-        out[f.key] = was + (f.type === 'area' ? '\n' : ', ') + now;
-      } else if (f.type === 'many') out[f.key] = was.filter(function (x) { return x !== 'None' && x !== 'Normal'; }).concat(AF.list(now).filter(function (x) { return was.indexOf(x) < 0; }));
-      else if (f.type === 'rom' || f.type === 'mmt') {
-        var name = f.type === 'rom' ? 'joint' : 'muscle', id = function (r) { return String(r[name]).toLowerCase(); }, had = was.map(id);
-        var fresh = now.filter(function (r) { return had.indexOf(id(r)) < 0; });
-        if (fresh.length < now.length) kept.push(f.label);
-        if (!fresh.length) return;
-        out[f.key] = was.concat(fresh);
-      } else { kept.push(f.label); return; }
-      filled.push(f.label);
-    });
-    return { values: out, filled: filled, kept: kept };
-  }
-
   /** An assessment to read: only what was recorded, under its section titles. */
   function view(a) {
     var table = function (heads, rows) { return '<table class="vp-as-rom"><tr>' + heads.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr>' + rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c || '-') + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>'; };
@@ -220,5 +192,5 @@
     }).join('');
   }
 
-  window.AssessmentForm = { create: create, merge: merge, view: view };
+  window.AssessmentForm = { create: create, view: view };
 })();

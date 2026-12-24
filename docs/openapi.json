@@ -6071,7 +6071,7 @@
           },
           "transcript": {
             "type": "string",
-            "maxLength": 20000,
+            "maxLength": 60000,
             "title": "Transcript",
             "default": ""
           },

@@ -505,7 +505,7 @@ const API = {
             range_of_motion: [data.rom_normal && 'All tested joints within normal limits', words('rom', data.rom ?? data.range_of_motion)].filter(Boolean).join('; ').slice(0, 2000),
             special_tests: V1.str(data.special_tests).slice(0, 2000),
             functional_limitations: V1.str(data.functional_limitations).slice(0, 2000),
-            transcript: V1.str(data.transcript).slice(0, 20000),
+            transcript: V1.str(data.transcript).slice(0, 60000),
             status: data.status === 'draft' ? 'draft' : 'completed',
             entry_mode: ['voice', 'scan'].includes(data.entry_mode) ? data.entry_mode : 'manual',
             extra: data,

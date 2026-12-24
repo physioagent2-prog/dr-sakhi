@@ -310,6 +310,30 @@ def test_the_model_gets_the_whole_assessment_form_but_not_the_referring_doctor()
     assert "Rao" not in str(sent)
 
 
+def test_notes_from_a_recording_reach_the_plan_without_changing_the_form():
+    saved = {"chief_complaint": "Knee pain", "pain_score": None, "pain_types": ["Dull"], "entry_mode": "voice", "extra": {
+        "chief_complaint": "Knee pain", "pain_worst": "", "rom": [], "mmt": [],
+        "note": {"source": "voice", "check": [], "skip": ["tests"], "rows": {
+            "chief_complaint": "Right knee pain on stairs", "pain_intensity": "6/10", "pain_worst": "8 or 9", "pain_types": "Dull, Sharp",
+            "rom": "Knee: active 100", "mmt": "Quadriceps: right 3+", "duration": "3 months", "referred_by": "Dr. A Rao",
+            "problem_list": "Asha cannot squat, call 98765 43210", "note_function": "Lives on the third floor",
+            "allergies": "Penicillin"}}}}
+    a = cx.with_note(saved)
+    assert saved["pain_score"] is None and saved["chief_complaint"] == "Knee pain"
+    assert cx.with_note({"chief_complaint": "x"}) == {"chief_complaint": "x"}
+    ctx = {"patient": {"age": 55, "full_name": "Asha Mehta"}, "assessment": a, "goals": None}
+    res = {"configured": True, "equipment": [], "services": [], "facilities": [], "treatment_rooms": 1, "staff_counts": {},
+           "session_minutes": 45, "session_minutes_from_profile": True, "home_visit": False}
+    fl = cx.flags(ctx, res)
+    assert not {"Pain score", "Range of motion findings", "Onset / duration of symptoms"} & set(fl["missing"])
+    sent = cx.for_ai(ctx, res, fl)["assessment"]
+    assert sent["chief_complaint"] == "Knee pain\nRight knee pain on stairs" and sent["pain_score"] == 6
+    assert sent["pain_types"] == ["Dull", "Sharp"] and sent["range_of_motion"] == "Knee: active 100"
+    assert sent["muscle_strength"] == "Quadriceps: right 3+" and sent["duration"] == "3 months"
+    assert sent["doctor_notes"] == "Pain at its worst: 8 or 9\nLives on the third floor"
+    assert sent["problem_list"] == "the patient cannot squat, call [phone]" and "Rao" not in str(sent)
+
+
 def test_pdf_is_valid_and_paginates():
     doc = {"clinic": {"name": "Clinic – Pune"}, "patient": {"name": "A"}, "summary": "word " * 3000,
            "phases": [{"name": "P1", "weeks": "1-2", "goals": ["g"], "move_on_when": ["m"]}],

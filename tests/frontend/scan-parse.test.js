@@ -146,3 +146,8 @@ test('the printed form as the reader sees it', () => {
 test('two findings joined by "and" were written by hand', () => {
   assert.deepEqual(run(['Pain type: sharp and burning']).get('pain_types').value, ['Sharp', 'Burning']);
 });
+
+test('words written next to a printed heading are kept', () => {
+  const r = run(['3. PRESENT COMPLAINT\tACL repair in May', 'Chief Complaint: Knee pain']);
+  assert.equal(r.get('chief_complaint').value, 'ACL repair in May\nKnee pain');
+});

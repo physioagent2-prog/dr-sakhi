@@ -141,3 +141,10 @@ def test_a_refused_json_answer_is_asked_for_once_more(client, auth, patient, gro
     monkeypatch.setattr(voice, "_request", fake_request)
     assert _post(client, auth, patient).json()["fields"] == {"gait": "Limp"}
     assert asked == [True, False]
+
+
+def test_a_number_that_was_said_is_never_lost():
+    fields = {"rom": [{"joint": "Knee", "active": "100", "passive": "", "pain": "", "limitation": ""}], "pain_intensity": 6}
+    said = "Knee bends to 100 degrees. Pain is 6 out of 10. She takes amlodipine 5 mg daily. She is a teacher."
+    assert voice.left_out(said, fields) == ["She takes amlodipine 5 mg daily."]
+    assert voice.left_out("No numbers here.", {}) == []

@@ -1,14 +1,13 @@
 /* Dr. Sakhi: the sections and fields of an assessment, in the order of the clinic's paper
  * "Physical therapy evaluation form" (sections 2 to 9), plus what doctors write beside the printed boxes.
  *
- * One list for every way of recording: the form (js/assessment-form.js), the scanner (js/scan-parse.js,
- * js/assessment-scan.js), voice notes (backend/app/services/voice.py uses the same keys), the patient's record
+ * One list for every way of recording: the form (js/assessment-form.js), the notes from a recording or a scan
+ * (js/assessment-note.js), the scanner (js/scan-parse.js), voice notes (backend/app/services/voice.py uses the same keys), the patient's record
  * and the AI planner's summary. The treatment plan (section 10 of the paper) is made on the Plan page.
  *
  * type     text | area | one (pick one, or Other) | many (pick any, or Other) | score (0-10) | flag | rom | mmt
  * names    the labels a paper may use for it, in lower case
  * patient  kept in the patient's record (medical history, referring doctor), not in one session's assessment
- * single   one answer: a different one from a scan or a recording never gets added to it
  * beside   not printed on the paper form, so a sheet without it is not reported as incomplete
  */
 (function (root, factory) {
@@ -22,7 +21,7 @@
       { key: 'diagnosis', label: 'Diagnosis', type: 'area', ph: 'Medical or physiotherapy diagnosis', names: ['diagnosis', 'provisional diagnosis', 'medical diagnosis', 'dx'] },
       { key: 'body_part', label: 'Body part', type: 'text', beside: true, ph: 'e.g. Knee, lower back', names: ['body part', 'affected part', 'affected area', 'site of pain', 'location of pain', 'pain location', 'pain site'] },
       { key: 'affected_side', label: 'Affected side', type: 'one', beside: true, options: ['Left', 'Right', 'Both'], names: ['affected side', 'side affected', 'side'] },
-      { key: 'referred_by', label: 'Referred by (doctor)', type: 'text', patient: true, single: true, ph: 'Name of the doctor', names: ['referred by', 'referred by doctor', 'referring doctor', 'ref by', 'reference by'] },
+      { key: 'referred_by', label: 'Referred by (doctor)', type: 'text', patient: true, ph: 'Name of the doctor', names: ['referred by', 'referred by doctor', 'referring doctor', 'ref by', 'reference by'] },
     ] },
     { id: 'history', side: 1, icon: 'file-text', title: 'Medical history', note: 'Saved in the patient\'s record, so it is already here next time.', fields: [
       { key: 'conditions', label: 'Known conditions', type: 'many', patient: true, none: true, names: ['medical history', 'past medical history', 'known conditions', 'medical conditions', 'co morbidities', 'comorbidities', 'past history'],

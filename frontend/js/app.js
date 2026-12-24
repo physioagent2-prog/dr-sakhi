@@ -351,6 +351,7 @@ async function currentSession(patientId) {
  * the patient panel's "Add assessment").
  */
 async function selectAssessmentPatient(p, sessionNumber = null) {
+    if (stopRecordingFirst()) return;
     const searchInput = document.getElementById('assessment-patient-search');
     const hiddenIdInput = document.getElementById('assessment-patient-id');
     searchInput.value = p.full_name;
@@ -379,7 +380,7 @@ async function selectAssessmentPatient(p, sessionNumber = null) {
 /* The form itself is drawn from js/assessment-fields.js, the one list of what an assessment holds. */
 let assessmentForm = null;
 let loadedFromRecord = null;      // medical history and referring doctor from the patient's record, as they were when the form was filled; null = could not be loaded
-let voiceFilledForm = false;   // voice notes filled something in the form that is open now
+let startComplaint = '';       // the problem from registration that the form started with
 
 function asForm() {
     if (!assessmentForm) assessmentForm = AssessmentForm.create(document.getElementById('as-form'), { prefix: 'as-' });
@@ -399,19 +400,15 @@ function assessmentStatus(a) {
 
 function clearAssessmentForm() {
     asForm().clear();
-    voiceFilledForm = false;
-    const notes = document.getElementById('pt-notes');
-    if (notes) notes.value = '';
-    const statusEl = document.getElementById('pt-audio-status');
-    if (statusEl) statusEl.style.display = 'none';
-    document.getElementById('pt-filled').hidden = true;
+    AssessmentNote.load(null);
+    voiceStatus('');
 }
 
-/** Shows an assessment in the form and in the voice notes box. Medical history and the referring doctor come from the patient's record. */
+/** Shows an assessment: the form, and the notes from a recording or a scan. Medical history and the referring doctor come from the patient's record. */
 function fillAssessmentForm(a) {
-    clearAssessmentForm();
     asForm().fill({ ...(a || {}), extra: undefined });
-    document.getElementById('pt-notes').value = (a && a.transcript) || '';
+    AssessmentNote.load(a, AssessmentNote.known(asForm().read()));
+    voiceStatus('');
 }
 
 /* An assessment belongs to a visit: number 1 is the first one, a later number is a new assessment at that session. */
@@ -439,7 +436,7 @@ function renderAssessmentBanner(sessionNumber) {
     } else {
         const draft = assessmentStatus(a) === 'draft';
         const when = a.updated_at ? new Date(a.updated_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
-        const how = { voice: 'via audio script', scan: 'from a scanned sheet' }[a.entry_mode] || 'manually';
+        const how = { voice: 'from a recording', scan: 'from a scanned sheet' }[a.entry_mode] || 'manually';
         banner.className = 'as-existing-banner ' + (draft ? 'draft' : 'done');
         banner.innerHTML = draft
             ? `<b>${name}: draft saved ${escapeHtml(when)}</b> (${how}). It is loaded below, so continue where you left off.`
@@ -492,13 +489,19 @@ async function loadAssessmentForSession() {
     loadedFromRecord = profile ? AssessmentFields.patientAnswers(profile.patient) : null;
     // What the front desk wrote down starts the first assessment
     const start = !loadedAssessment && sessionNumber === 1 ? { chief_complaint: (profile && profile.patient.problem) || '' } : {};
+    startComplaint = start.chief_complaint || '';
     fillAssessmentForm({ ...start, ...loadedAssessment, ...loadedFromRecord });
+    // Open it the way it was made. An older recording has only its words.
+    const madeBy = loadedAssessment && (loadedAssessment.note ? loadedAssessment.note.source : loadedAssessment.entry_mode === 'voice' && loadedAssessment.transcript ? 'voice' : 'form');
+    if (madeBy) selectAssessmentMode({ voice: 'audio', scan: 'scan' }[madeBy] || 'manual');
+    else if (currentAssessmentMode === 'scan') selectAssessmentMode(null);
     if (!loadedFromRecord) asForm().hint('conditions', 'The medical history could not be loaded. Open the patient again before you change it.');
     renderAssessmentBanner(sessionNumber);
     if (window.AssessmentScan) AssessmentScan.onSession(patientId, sessionNumber);
 }
 
 function openAssessmentSession(sessionNumber) {
+    if (stopRecordingFirst()) return;
     setAssessmentSession(sessionNumber);
     loadAssessmentForSession();
 }
@@ -913,25 +916,6 @@ function displayChatMessage(role, text) {
    UI TOGGLES & MODALS
    ========================================= */
 
-function openPTPanel() {
-    document.getElementById('pt-overlay').classList.add('open');
-    document.getElementById('pt-panel').classList.add('open');
-    document.body.style.overflow = 'hidden';
-}
-
-function closePTPanel() {
-    document.getElementById('pt-overlay').classList.remove('open');
-    document.getElementById('pt-panel').classList.remove('open');
-    document.body.style.overflow = '';
-}
-
-function switchAudioMode(mode, btn) {
-    document.querySelectorAll('.audio-mode-tab').forEach(t => t.classList.remove('active'));
-    document.querySelectorAll('.audio-mode-content').forEach(c => c.classList.remove('active'));
-    btn.classList.add('active');
-    document.getElementById('audio-mode-' + mode).classList.add('active');
-}
-
 /* =========================================
    AI CLINICAL ASSISTANT (AUDIO & WHISPER)
    ========================================= */
@@ -945,27 +929,48 @@ let analyser;
 let dataArray;
 let animationId;
 
-/**
- * Premium Integrated Recording Toggle
- */
+/** The microphone of the voice notes: tap to start, tap to stop. */
 function toggleInlineRecording() {
-    const btn = document.getElementById('inline-record-btn');
-    const status = document.getElementById('pt-record-status');
-    const parent = document.querySelector('.pt-notes-container');
-    
     if (mediaRecorder && mediaRecorder.state === 'recording' && currentAudioTarget === 'notes') {
+        stopActiveRecordingUI();
         mediaRecorder.stop();
-        btn.querySelector('span').textContent = '🎤';
-        status.style.display = 'none';
-        parent.classList.remove('recording-active');
-    } else {
+    } else if (!document.getElementById('as-note').classList.contains('busy')) {
         startTranscribableRecording('notes');
-        btn.querySelector('span').textContent = '⏹️';
-        status.style.display = 'flex';
-        parent.classList.add('recording-active');
     }
 }
 
+/** While a recording runs or is written down, the patient and session stay as they are: it belongs to them. */
+function holdPatient(on) {
+    document.getElementById('assessment-patient-search').disabled = on;
+    document.getElementById('assessment-session-select').disabled = on;
+}
+
+function recordingLook(on) {
+    holdPatient(on);
+    document.getElementById('an-voice').classList.toggle('recording', on);
+    document.getElementById('inline-record-btn').setAttribute('aria-label', on ? 'Stop' : 'Record');
+    document.getElementById('an-voice-title').textContent = on ? 'Listening. Tap to stop' : 'Tap to record';
+    document.getElementById('pt-record-status').hidden = !on;
+    document.getElementById('an-upload').hidden = on;
+}
+
+/** One line under the microphone: what is happening now, or what went wrong. */
+function voiceStatus(text, kind = '') {
+    const el = document.getElementById('pt-audio-status');
+    document.getElementById('as-note').classList.toggle('busy', kind === 'busy');
+    holdPatient(kind === 'busy');
+    el.className = 'an-status ' + kind;
+    el.textContent = text;
+    el.hidden = !text;
+}
+
+/** True, with a message, while a recording is running or being written down: leaving or saving now would lose it. */
+function stopRecordingFirst() {
+    const recording = mediaRecorder && mediaRecorder.state === 'recording' && currentAudioTarget === 'notes';
+    const busy = document.getElementById('as-note').classList.contains('busy');
+    if (recording || busy) showToast(recording ? 'Stop the recording first.' : 'Please wait, your notes are being written.', 'warning');
+    return recording || busy;
+}
 
 function updateInlineTimer() {
     const diff = Math.floor((Date.now() - startTime) / 1000);
@@ -1003,6 +1008,7 @@ async function startTranscribableRecording(target) {
         mediaRecorder = new MediaRecorder(stream, options);
         audioChunks = [];
 
+        if (target === 'notes') recordingLook(true);
         // Setup Visualizer if target is notes (where the canvas lives)
         if (target === 'notes') {
             setupWaveformVisualizer(stream);
@@ -1051,14 +1057,7 @@ let recordLimitTimer;
 
 // Puts the mic buttons back to their idle look (after a stop, a time limit or a denied microphone).
 function stopActiveRecordingUI() {
-    const inlineBtn = document.getElementById('inline-record-btn');
-    if (inlineBtn && currentAudioTarget === 'notes') {
-        inlineBtn.querySelector('span').textContent = '🎤';
-        const status = document.getElementById('pt-record-status');
-        if (status) status.style.display = 'none';
-        const parent = document.querySelector('.pt-notes-container');
-        if (parent) parent.classList.remove('recording-active');
-    }
+    if (currentAudioTarget === 'notes') recordingLook(false);
     const chatBtn = document.getElementById('chat-mic-btn');
     if (chatBtn && currentAudioTarget === 'chat') {
         chatBtn.classList.remove('recording');
@@ -1092,13 +1091,8 @@ async function processAudioTranscription(file, target) {
         return;
     }
 
-    showToast('Transcribing audio...', 'info');
-    const statusEl = target === 'notes' ? document.getElementById('pt-audio-status') : null;
-    if (statusEl) {
-        statusEl.style.display = 'flex';
-        statusEl.style.background = '#ebf8ff';
-        statusEl.innerHTML = '<span class="loading-spinner" style="display:inline-block; animation: spin 1s linear infinite;">⏳</span> Transcribing recording...';
-    }
+    if (target === 'notes') voiceStatus('Writing your notes…', 'busy');
+    else showToast('Transcribing audio...', 'info');
     
     try {
         const result = await API.uploadAudio(file, patientId, sessionNumber);
@@ -1120,11 +1114,8 @@ async function processAudioTranscription(file, target) {
             receiveRecording(result, patientId, sessionNumber);
         }
     } catch (err) {
-        showToast('Transcription failed: ' + err.message, 'error');
-        if (statusEl) {
-            statusEl.style.background = '#fff5f5';
-            statusEl.innerHTML = '<span>❌</span> ' + (err.message || 'Transcription failed');
-        }
+        if (target === 'notes') voiceStatus(err.message || 'The recording could not be written down. Please try again.', 'bad');
+        else showToast('Transcription failed: ' + err.message, 'error');
     }
 }
 
@@ -1205,57 +1196,38 @@ function setupWaveformVisualizer(stream) {
     draw();
 }
 
-/** A recording was turned into text: adds the notes to the voice panel and fills the form with what was said. */
+/** A recording was turned into text: puts it in the notes, under the form's headings. */
 function receiveRecording(result, patientId, sessionNumber) {
+    voiceStatus('');
     const session = document.getElementById('assessment-session-select').value;
     if (document.getElementById('assessment-patient-id').value !== patientId || Number(session) !== sessionNumber) {
-        showToast('The recording belongs to the patient or session you had open before, so it was not put in this form.', 'warning');
+        showToast('The recording belongs to the patient or session you had open before, so it was not added here.', 'warning');
         return;
     }
-    const notesEl = document.getElementById('pt-notes');
-    notesEl.value = (notesEl.value + '\n\n' + (result.notes_text || result.transcript)).trim();
-    notesEl.scrollTop = notesEl.scrollHeight;
-    const statusEl = document.getElementById('pt-audio-status');
-    statusEl.style.background = '#f0fff4';
-    statusEl.innerHTML = result.summary ? '<span>✅</span> Done. Check the notes and the form, then save.'
-        : '<span>✅</span> The words are written down below. The form could not be filled this time, so please fill it yourself.';
-    fillFormFromVoice(result.fields);
-    showToast('Voice notes ready.', 'success');
+    const rows = {};
+    Object.entries(result.fields || {}).forEach(([key, value]) => { if (AssessmentFields.field(key)) rows[key] = AssessmentNote.toText(key, value); });
+    const sorted = Object.keys(rows).length > 0;
+    if (!sorted) rows.doctor_notes = result.transcript;
+    AssessmentNote.add({ source: 'voice', rows, words: result.transcript });
+    if (!sorted) voiceStatus('This could not be sorted under headings. Every word is under Doctor\'s notes.', 'bad');
+    showToast('Your notes are ready. Check them, then save.', 'success');
 }
 
 async function handlePTAudioUpload(input) {
     const file = input.files[0];
-    const patientId = document.getElementById('assessment-patient-id').value;
-    const sessionNumber = parseInt(document.getElementById('assessment-session-select')?.value || 1);
     input.value = '';   // so the same file can be chosen again
-
-    if (!patientId) {
-        showToast('Please select a patient first!', 'error');
-        return;
-    }
-    if (!file) return;
-
-    const statusEl = document.getElementById('pt-audio-status');
-    statusEl.style.display = 'flex';
-    statusEl.style.background = '#ebf8ff';
-    statusEl.innerHTML = '<span class="loading-spinner" style="display:inline-block; animation: spin 1s linear infinite;">⏳</span> Processing...';
-
-    try {
-        receiveRecording(await API.uploadAudio(file, patientId, sessionNumber), patientId, sessionNumber);
-    } catch (err) {
-        showToast('Audio processing failed: ' + (err.message || err), 'error');
-        statusEl.style.background = '#fff5f5';
-        statusEl.innerHTML = '<span>❌</span> <span id="pt-audio-name">' + escapeHtml(err.message || 'Error') + '</span>';
-    }
+    if (!file || stopRecordingFirst()) return;
+    await processAudioTranscription(file, 'notes');
 }
 
 /**
  * EXCLUSIVITY MODE LOGIC (Restructured for Explicit Toggle)
  */
 
-let currentAssessmentMode = null; // null, 'scan' (form filled by js/assessment-scan.js), 'manual', or 'audio'
+let currentAssessmentMode = null; // null, 'scan' or 'audio' (notes, js/assessment-note.js), or 'manual' (the form)
 
 function selectAssessmentMode(mode) {
+    if (mode !== currentAssessmentMode && currentAssessmentMode === 'audio' && stopRecordingFirst()) return;
     const manualBtn = document.getElementById('mode-btn-manual');
     const audioBtn = document.getElementById('mode-btn-audio');
     const dotManual = document.getElementById('dot-manual');
@@ -1285,10 +1257,12 @@ function applyAssessmentModeUI() {
     const masterArea = document.getElementById('as-main-content-area');
     if (!masterArea) return;
 
-    // Locked until a way of recording is chosen. Voice notes open in a panel beside the form they fill.
+    // Locked until a way of recording is chosen. Voice and scan show the notes; the form is for typing.
+    const notes = currentAssessmentMode === 'audio' || currentAssessmentMode === 'scan';
     masterArea.classList.toggle('is-locked', !currentAssessmentMode);
-    if (currentAssessmentMode === 'audio') openPTPanel();
-    else if (currentAssessmentMode && document.getElementById('pt-panel').classList.contains('open')) closePTPanel();
+    document.getElementById('as-form').hidden = notes;
+    document.getElementById('as-note').hidden = !notes;
+    document.getElementById('an-voice').hidden = currentAssessmentMode !== 'audio';
 }
 
 function initAssessmentUI() {
@@ -1314,8 +1288,7 @@ function initAssessmentUI() {
     const step2 = document.getElementById('as-step-2-container');
     if (document.getElementById('assessment-patient-id').value) {
         step2.style.display = 'block';
-        // Manual form stays open as it was; voice notes wait for a tap rather than popping up by themselves.
-        if (currentAssessmentMode === 'audio') selectAssessmentMode(null); else applyAssessmentModeUI();
+        applyAssessmentModeUI();
     } else {
         step2.style.display = 'none';
     }
@@ -1330,41 +1303,6 @@ function confirmAndResetAssessment() {
     clearAssessmentForm();
     
     showToast('Assessment data cleared.', 'info');
-}
-
-/** Save buttons in the voice panel: the notes and the form together, as one assessment. */
-async function saveAudioAssessment(status = 'completed') {
-    const notes = document.getElementById('pt-notes').value.trim();
-    if (document.querySelector('#pt-audio-status .loading-spinner')?.offsetParent) {
-        showToast('Please wait for the recording to finish processing.', 'warning');
-        return;
-    }
-    if (!notes && status !== 'draft') {
-        showToast('Record or type the notes first, or save as draft to finish later.', 'warning');
-        return;
-    }
-    if (await saveAssessment(status, true)) closePTPanel();
-}
-
-/** Puts what was heard in a recording into the form. Nothing already written is lost; the doctor checks it before saving. */
-function fillFormFromVoice(fields) {
-    const box = document.getElementById('pt-filled');
-    if (!fields || !Object.keys(fields).length) return;
-    const { values, filled, kept } = AssessmentForm.merge(collectAssessmentForm(), fields);
-    if (filled.length) {
-        asForm().fill(values);
-        voiceFilledForm = true;
-    }
-    if (!filled.length && !kept.length) return;
-    box.innerHTML = (filled.length ? `<b>Filled in the form:</b> ${escapeHtml(filled.join(', '))}.` : '<b>Nothing new for the form.</b>')
-        + (kept.length ? `<br><b>Kept as you had it:</b> ${escapeHtml(kept.join(', '))}. Change it in the form if the recording is right.` : '')
-        + '<button type="button" class="btn" onclick="checkVoiceForm()">Check the form</button>';
-    box.hidden = false;
-}
-
-function checkVoiceForm() {
-    closePTPanel();
-    document.getElementById('as-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 /* =========================================
@@ -1402,35 +1340,35 @@ function tidyConditions(saved) {
     return known.concat(others.length ? [`Other: ${others.join(', ')}`] : []);
 }
 
-/** Saves the form with the voice notes. Returns true when it was saved. */
-async function saveAssessment(status = 'completed', fromVoice = false) {
+/** Saves the form and the notes as one assessment. Returns true when it was saved. */
+async function saveAssessment(status = 'completed') {
     const patientId = document.getElementById('assessment-patient-id').value;
     const sessionNumber = parseInt(document.getElementById('assessment-session-select').value || 1);
     if (!patientId) {
         showToast('Please select a patient first', 'error');
         return false;
     }
+    if (stopRecordingFirst()) return false;
     const form = collectAssessmentForm();
-    const transcript = document.getElementById('pt-notes').value.trim();
-    if (status !== 'draft' && !form.chief_complaint) {
-        if (fromVoice) {
-            // Use the notes' Chief complaint line when there is one, so lists and plans show something useful.
-            const m = transcript.match(/Chief Complaint:?\s*\n?\s*-?\s*([^\n]+)/i);
-            form.chief_complaint = m && !/not mentioned/i.test(m[1]) ? m[1].trim() : 'Voice assessment (see notes)';
-        } else {
-            showToast('Add the chief complaint, or save as draft to finish later.', 'warning');
-            document.getElementById('as-chief_complaint').focus();
-            return false;
-        }
+    const { note, transcript } = AssessmentNote.read();
+    const noted = !!note && Object.keys(note.rows).length > 0;
+    const inNotes = currentAssessmentMode === 'audio' || currentAssessmentMode === 'scan';
+    if (status !== 'draft' && !noted && !transcript && !form.chief_complaint) {
+        showToast(inNotes ? 'Record or scan first, or save as draft.' : 'Add the chief complaint, or save as draft to finish later.', 'warning');
+        if (!inNotes) document.getElementById('as-chief_complaint').focus();
+        return false;
     }
+    // The notes say it in full, so the short text from registration is not needed next to them
+    if (noted && note.rows.chief_complaint && form.chief_complaint === startComplaint) form.chief_complaint = '';
 
     const data = {
         ...form,
         patient_id: patientId,
         session_number: sessionNumber,
         transcript,
+        note: noted ? note : null,
         status,
-        entry_mode: fromVoice || voiceFilledForm ? 'voice' : 'manual',
+        entry_mode: noted ? note.source : transcript ? 'voice' : 'manual',
         date: new Date().toISOString()
     };
     AssessmentFields.PATIENT.forEach(k => delete data[k]);   // kept once, in the patient's record
@@ -2092,7 +2030,7 @@ function vpAssessmentCard(a, open = false) {
     const draft = assessmentStatus(a) === 'draft';
     const when = a.updated_at ? new Date(a.updated_at).toLocaleDateString() : '';
     const how = { voice: '🎙️ Audio', scan: '📄 Scanned' }[a.entry_mode] || '✏️ Manual';
-    const complaint = a.chief_complaint || a.complaint || (draft ? 'Not finished yet' : '--');
+    const complaint = (a.note && a.note.rows.chief_complaint) || a.chief_complaint || a.complaint || (draft ? 'Not finished yet' : '--');
     return `
         <div class="vp-as-card" id="vp-as-${a.session_number}">
             <div class="vp-as-head" onclick="toggleVpAssessment(${a.session_number})">
@@ -2104,11 +2042,11 @@ function vpAssessmentCard(a, open = false) {
                 <span class="vp-as-caret">${open ? '▴' : '▾'}</span>
             </div>
             <div class="vp-as-body" style="display:${open ? 'block' : 'none'};">
-                ${AssessmentForm.view(a)}
-                ${a.transcript ? `<div class="vp-as-sec">${a.entry_mode === 'scan' ? 'Other notes' : 'Voice notes'}</div><div class="vp-as-row"><div class="vp-field-val vp-as-notes">${escapeHtml(a.transcript)}</div></div>` : ''}
+                ${AssessmentNote.view(a)}${AssessmentForm.view(a)}
+                ${a.transcript ? `<details class="an-words"><summary>${a.note ? 'Everything that was said' : 'Voice notes'}</summary><div>${escapeHtml(a.transcript)}</div></details>` : ''}
                 <div class="vp-as-actions">
-                    <button class="a-btn" onclick="editVpAssessment(${a.session_number})">✏️ Edit here</button>
-                    <button class="a-btn" onclick="addAssessmentFor('${a.patient_id}', ${a.session_number})">Open full form</button>
+                    ${a.note ? '' : `<button class="a-btn" onclick="editVpAssessment(${a.session_number})">✏️ Edit here</button>`}
+                    <button class="a-btn" onclick="addAssessmentFor('${a.patient_id}', ${a.session_number})">${a.note ? '✏️ Edit notes' : 'Open full form'}</button>
                     ${a.entry_mode === 'scan' ? `<button class="a-btn" onclick="AssessmentScan.viewSaved('${a.patient_id}', ${a.session_number})">📄 Scanned pages</button>` : ''}
                     ${draft ? '' : `<button class="a-btn txp-gen-btn" onclick="openTreatmentPlanFromAssessment('${a.patient_id}', ${a.session_number})">✨ Generate Treatment Plan</button>`}
                 </div>

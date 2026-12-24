@@ -22,6 +22,8 @@ from moto import mock_aws  # noqa: E402
 from app import db  # noqa: E402
 from app.config import get_settings  # noqa: E402
 
+db.one_call_at_a_time()  # parallel requests against the fake database, see app/db.py
+
 
 @pytest.fixture(autouse=True)
 def fake_dns(monkeypatch):

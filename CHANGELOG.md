@@ -26,9 +26,10 @@ First structured version.
   tests, sensation and reflexes, findings and problem list), plus what doctors write beside the boxes: affected side, blood
   pressure, pain at its worst, other observations, reports and scans, and doctor's notes. Pain starts empty instead of
   5/10, and "not recorded" is saved as such (`pain_score` can be null). Medical history and the
-  referring doctor are kept once, in the patient's record. Scan paper reads the same sections, also muscle strength tables and joined-up printed words, leaves the treatment
-  plan out and says so. Voice notes return the same fields (`fields` on `POST /api/patients/{id}/voice-notes`) and fill
-  the form without replacing what the doctor wrote. The patient's record and the AI plan use the new sections; the
+  referring doctor are kept once, in the patient's record. Voice notes and Scan paper no longer fill the form: they make plain notes under the form's own headings, one
+  page with no extra screens. A warning sign shows what is pending in each section (tap to add, or Not needed), every
+  section can have a note of its own, and all words said or read are kept below. The notes are saved as `extra.note`,
+  shown in the patient's record and read by the AI plan. Voice returns `fields` on `POST /api/patients/{id}/voice-notes`. The patient's record and the AI plan use the new sections; the
   referring doctor's name is not sent to the AI planner. Sessions are named Assessment, Session 2, Session 3.
 - Dashboard: Pending Appointments is now New patients, with age, gender, phone and problem, and Schedule and Start
   assessment buttons. The problem fills the chief complaint of the first assessment. Saving that assessment books a
