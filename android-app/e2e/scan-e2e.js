@@ -87,7 +87,7 @@ async function call(method, path, data, token) {
     await p.waitForFunction(() => document.querySelectorAll('#scan-strip .scan-thumb').length > 0, null, { timeout: 40000 }); await shot('S4-captured');
   });
 
-  await check('S4 an uploaded sheet is read on the phone itself, and fills the form', async () => {
+  await check('S4 an uploaded sheet is read on the phone itself, and becomes notes', async () => {
     await p.evaluate(async () => {                       // put one written sheet in the upload box, as the file picker would
       const c = document.createElement('canvas'); c.width = 1240; c.height = 1754; const g = c.getContext('2d');
       g.fillStyle = '#fff'; g.fillRect(0, 0, 1240, 1754); g.fillStyle = '#111'; g.font = '38px sans-serif';
@@ -98,18 +98,17 @@ async function call(method, path, data, token) {
     await p.waitForFunction(() => document.querySelectorAll('#scan-strip .scan-thumb').length > 1, null, { timeout: 60000 });
     const t = Date.now();
     await p.evaluate(() => document.getElementById('scan-go').click());
-    await p.waitForSelector('#scan-review [data-do=apply]', { timeout: 240000 });
-    say('   read in ' + Math.round((Date.now() - t) / 1000) + ' s on the emulator'); await shot('S5-check');
-    const got = await p.evaluate(() => [document.querySelector('.scan-card[data-key=chief_complaint] textarea').value, document.querySelector('.scan-card[data-key=pain_intensity] select').value].join('|'));
-    if (got !== 'Low back pain|6') throw new Error('read: ' + got);
-    await p.evaluate(() => document.querySelector('[data-do=apply]').click());
-    await p.waitForFunction(() => /2 scanned pages/.test(document.getElementById('as-scan-panel').textContent), null, { timeout: 40000 }); await shot('S6-form');
+    await p.waitForSelector('#as-note-body .an-row[data-key=chief_complaint]', { state: 'visible', timeout: 240000 });
+    say('   read in ' + Math.round((Date.now() - t) / 1000) + ' s on the emulator'); await shot('S5-notes');
+    const got = await p.evaluate(() => ['chief_complaint', 'pain_intensity'].map((k) => document.querySelector(`#as-note-body .an-row[data-key=${k}] .an-text`)?.textContent).join('|'));
+    if (got !== 'Low back pain|6/10') throw new Error('read: ' + got);
+    await p.waitForFunction(() => /2 scanned pages/.test(document.getElementById('as-scan-panel').textContent), null, { timeout: 40000 }); await shot('S6-pages-kept');
   });
 
   await check('S5 the assessment and the original pages are saved', async () => {
     await p.evaluate(() => saveAssessment()); await sleep(4000);
     const a = await call('GET', `/api/patients/${patient.id}/assessments/latest?session_number=1`, null, token);
-    if (!a || a.entry_mode !== 'scan' || a.chief_complaint !== 'Low back pain' || a.pain_score !== 6) throw new Error('saved: ' + JSON.stringify(a));
+    if (!a || a.entry_mode !== 'scan' || a.chief_complaint !== '' || a.extra?.note?.rows?.chief_complaint !== 'Low back pain' || a.extra.note.rows.pain_intensity !== '6/10') throw new Error('saved: ' + JSON.stringify(a));
     const s = await call('GET', `/api/patients/${patient.id}/scans`, null, token);
     if (s.length !== 1 || s[0].saved_pages.length !== 2) throw new Error('pages: ' + JSON.stringify(s));
   });
