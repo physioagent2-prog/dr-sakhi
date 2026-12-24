@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
-import { expect, test, type APIRequestContext, type Cookie, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { demoSession } from "./session";
 import fs from "node:fs";
 
 // Billing in the clinic app (frontend/, served by the backend at /app/), from completed sessions to a paid invoice.
@@ -16,19 +17,13 @@ const shot = async (page: Page, name: string) => {
   await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png`, fullPage: true, style: "#toast-container { display: none }" });
 };
 
-// One sign-in for the whole file (the server allows ten in 15 minutes); each test hands its session on to the next.
-let signedIn: Cookie[] | null = null;
-test.afterEach(async ({ context }) => { const c = await context.cookies(); if (c.length) signedIn = c; });
+const signIn = demoSession(API);
 
 /** The demo clinic with billing not set up yet, and a new patient with two completed sessions and one still booked. */
 async function clinic(page: Page, request: APIRequestContext) {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  if (signedIn) await page.context().addCookies(signedIn);
-  const signIn = signedIn ? await page.request.post(`${API}/auth/refresh`, { headers: { "X-Requested-With": "drsakhi" } })
-    : await page.request.post(`${API}/auth/login`, { data: { email: "demo@example.com", password: "Demo1234" } });
-  expect(signIn.ok(), await signIn.text()).toBe(true);
-  const headers = { Authorization: `Bearer ${(await signIn.json()).access_token}` };
+  const headers = await signIn(page);
   const post = async (path: string, data: object, method = "POST") => {
     const r = await request.fetch(API + path, { method, headers, ...(method === "GET" ? {} : { data }) });
     expect(r.ok(), `${path}: ${await r.text()}`).toBe(true);

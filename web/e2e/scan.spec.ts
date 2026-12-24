@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
-import { expect, test, type Cookie, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { demoSession } from "./session";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -52,9 +53,7 @@ async function simulatedCamera(page: Page) {
 
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 
-// One sign-in for the whole file (the server allows ten in 15 minutes); each test hands its session on to the next.
-let signedIn: Cookie[] | null = null;
-test.afterEach(async ({ context }) => { const c = await context.cookies(); if (c.length) signedIn = c; });
+const signIn = demoSession("http://127.0.0.1:8000/api");
 
 /** Signs in to the demo clinic, adds a new patient and opens Assess for them. */
 async function openAssess(page: Page, patient = "Asha Mehta") {
@@ -62,11 +61,7 @@ async function openAssess(page: Page, patient = "Asha Mehta") {
   page.on("pageerror", (e) => errors.push(e.message));
   await simulatedCamera(page);
   const api = "http://127.0.0.1:8000/api";
-  if (signedIn) await page.context().addCookies(signedIn);
-  const signIn = signedIn ? await page.request.post(`${api}/auth/refresh`, { headers: { "X-Requested-With": "drsakhi" } })
-    : await page.request.post(`${api}/auth/login`, { data: { email: "demo@example.com", password: "Demo1234" } });
-  expect(signIn.ok(), await signIn.text()).toBe(true);
-  const auth = { Authorization: `Bearer ${(await signIn.json()).access_token}` };
+  const auth = await signIn(page);
   const p = await (await page.request.post(`${api}/patients`, { headers: auth, data: { full_name: patient, gender: "Female", phone: `9${String(Date.now()).slice(-9)}` } })).json();
   // Clinic setup and the first-time tour have their own tests; mark both as done here.
   const setUp = await page.request.put(`${api}/clinic/profile`, { headers: auth, data: {

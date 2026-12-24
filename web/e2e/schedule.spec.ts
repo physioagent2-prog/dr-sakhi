@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
-import { expect, test, type Cookie, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { demoSession } from "./session";
 
 // Scheduling, cancelling and restoring in the clinic app (frontend/, served at /app/).
 const APP = "http://127.0.0.1:8001/app/";
@@ -13,18 +14,12 @@ const shot = async (page: Page, name: string) => {
 };
 const inDays = (n: number) => { const d = new Date(Date.now() + n * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-// One sign-in for the whole file (the server allows ten in 15 minutes); each test hands its session on to the next.
-let signedIn: Cookie[] | null = null;
-test.afterEach(async ({ context }) => { const c = await context.cookies(); if (c.length) signedIn = c; });
+const signIn = demoSession(API);
 
 async function open(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  if (signedIn) await page.context().addCookies(signedIn);
-  const signIn = signedIn ? await page.request.post(`${API}/auth/refresh`, { headers: { "X-Requested-With": "drsakhi" } })
-    : await page.request.post(`${API}/auth/login`, { data: { email: "demo@example.com", password: "Demo1234" } });
-  expect(signIn.ok(), await signIn.text()).toBe(true);
-  const headers = { Authorization: `Bearer ${(await signIn.json()).access_token}` };
+  const headers = await signIn(page);
   const call = async (path: string, method = "GET", data?: object) => {
     const r = await page.request.fetch(API + path, { method, headers, data });
     expect(r.ok(), `${path}: ${await r.text()}`).toBe(true);
