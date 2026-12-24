@@ -142,8 +142,11 @@ async function openAuthReturn(params) {
     p = await restart(); await loginPage(p);
   });
   await check('B3 returning: wrong password shows an error and does not sign in', async () => {
-    await login(p, emailA, 'Wrong@1234'); await sleep(2500);
-    const t = await p.textContent('#login-alert'); if (!t || t.length < 5) throw new Error('no error shown');
+    await login(p, emailA, 'Wrong@1234');
+    // Right after Android closed and reopened the app, the answer can take longer than a moment.
+    await p.waitForFunction(() => document.getElementById('login-alert').textContent.trim().length >= 5, null, { timeout: 20000 })
+      .catch((e) => { throw /has been closed/.test(e.message) ? e : new Error('no error shown'); });
+    await sleep(500);
     if (await p.isVisible('#app-section')) throw new Error('signed in with a wrong password'); await shot('7-wrong-password');
   });
   await check('B4 returning: right password signs in', async () => { await login(p, emailA); await appShown(p); });
