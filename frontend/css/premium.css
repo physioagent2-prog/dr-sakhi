@@ -562,6 +562,7 @@ html body.in-app #register .reg-f [aria-invalid=true] { border-color: var(--ds-e
 .reg-done .reg-actions { justify-content: center; }
 .ds-dash-grid > * { min-width: 0; }
 .ds-dash-grid .b-filters { max-width: 100%; }
+@media (max-width: 480px) { html body.in-app .ds-dash-grid .b-filter-btn { padding-left: 8px !important; padding-right: 8px !important; font-size: 12.5px !important; } }
 .np-row { align-items: flex-start; flex-wrap: wrap; }
 .np-row .ds-prow-info { flex: 1 1 180px; }
 .np-name { display: block; max-width: 100%; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; font-size: 14px; text-align: left; cursor: pointer; }
