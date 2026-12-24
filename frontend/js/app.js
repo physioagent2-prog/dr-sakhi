@@ -683,7 +683,6 @@ function setupAssessmentSearch() {
    ========================================= */
 
 // PATIENT REGISTRATION
-const regVal = id => document.getElementById(id).value.trim();
 const localToday = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
 /** Whole years from a YYYY-MM-DD date until today. */
@@ -712,36 +711,99 @@ function ageProblem(age) {
     return /^\d{1,3}$/.test(age) && Number(age) <= 120 ? '' : 'Enter the age in years, from 0 to 120.';
 }
 
-function dobProblem(input) {
-    if (!input.value) return input.validity.badInput ? 'Enter the full date, or clear it.' : '';
-    if (input.value > localToday()) return 'Date of birth can\'t be in the future.';
-    return yearsSince(input.value) > 120 ? 'Check the year of birth.' : '';
-}
-
-const REG_CHECKS = {
-    'reg-name': v => (v ? '' : 'Enter the patient\'s full name.'),
-    'reg-dob': () => dobProblem(document.getElementById('reg-dob')),
-    'reg-age': ageProblem,
-    'reg-gender': v => (v ? '' : 'Select the gender.'),
-    'reg-phone': v => (!v ? 'Enter the contact number.' : v.length === 10 ? '' : `Enter 10 digits. This has ${v.length}.`),
-    'reg-email': v => (!v || V1.EMAIL.test(v) ? '' : 'Use an address like name@example.com, or leave it empty.')
+/** The checks of the personal information fields; `el` is the field itself. */
+const PATIENT_CHECKS = {
+    name: v => (v ? '' : 'Enter the patient\'s full name.'),
+    dob: (v, el) => {
+        if (!v) return el.validity.badInput ? 'Enter the full date, or clear it.' : '';
+        if (v > localToday()) return 'Date of birth can\'t be in the future.';
+        return yearsSince(v) > 120 ? 'Check the year of birth.' : '';
+    },
+    age: ageProblem,
+    gender: v => (v ? '' : 'Select the gender.'),
+    phone: (v, el) => {
+        if (el.dataset.kept) return '';
+        return !v ? 'Enter the contact number.' : v.length === 10 ? '' : `Enter 10 digits. This has ${v.length}.`;
+    },
+    email: v => (!v || V1.EMAIL.test(v) ? '' : 'Use an address like name@example.com, or leave it empty.')
 };
 
-function checkRegField(id) {
-    const problem = REG_CHECKS[id](regVal(id));
-    document.getElementById(id + '-err').textContent = problem;
-    document.getElementById(id).setAttribute('aria-invalid', problem ? 'true' : 'false');
-    return !problem;
-}
+/**
+ * The personal information fields, used by Register ("reg-") and by Edit profile in the patient panel ("vp-edit-").
+ * Both work the same: checks with a red message under the field, age from the date of birth, +91 and ten digits.
+ */
+function patientFields(prefix) {
+    const el = name => document.getElementById(prefix + name);
+    const val = name => el(name).value.trim();
+    const names = Object.keys(PATIENT_CHECKS);
 
-/** The date of birth decides the age; without one, staff type the age. */
-function syncRegAge() {
-    const age = document.getElementById('reg-age'), dob = regVal('reg-dob');
-    const known = !!dob && !REG_CHECKS['reg-dob']();
-    if (known) age.value = yearsSince(dob);
-    else if (age.readOnly) age.value = '';
-    age.readOnly = known;
-    if (known) checkRegField('reg-age');
+    function check(name) {
+        const problem = PATIENT_CHECKS[name](val(name), el(name));
+        el(name + '-err').textContent = problem;
+        el(name).setAttribute('aria-invalid', problem ? 'true' : 'false');
+        return !problem;
+    }
+    /** Shows every problem and goes to the first one. True when there is none. */
+    function checkAll() {
+        const bad = names.filter(name => !check(name));
+        if (bad.length) el(bad[0]).focus();
+        return !bad.length;
+    }
+    /** The date of birth decides the age; without one, staff type the age. */
+    function syncAge() {
+        const known = !!val('dob') && !PATIENT_CHECKS.dob(val('dob'), el('dob'));
+        if (known) el('age').value = yearsSince(val('dob'));
+        else if (el('age').readOnly) el('age').value = '';
+        el('age').readOnly = known;
+        if (known) check('age');
+    }
+    /** A number saved before the ten-digit rule that doesn't fit it stays as it is until someone changes it. */
+    function keepPhone(text) {
+        const kept = !!text && tenDigits(text).length !== 10;
+        el('phone').value = kept ? text : tenDigits(text);
+        if (kept) el('phone').dataset.kept = '1'; else delete el('phone').dataset.kept;
+        el('phone').previousElementSibling.hidden = kept;
+    }
+    function clearProblems() {
+        names.forEach(name => {
+            el(name + '-err').textContent = '';
+            el(name).removeAttribute('aria-invalid');
+        });
+    }
+    /** Fills the fields from a patient, or empties them. */
+    function fill(p = {}) {
+        el('dob').max = localToday();
+        ['email', 'address', 'problem', 'occupation', 'gender', 'dob'].forEach(k => { el(k).value = p[k] || ''; });
+        el('name').value = p.full_name || '';
+        el('age').value = patientAge(p);
+        el('age').readOnly = !!p.dob;
+        keepPhone(p.phone || '');
+        clearProblems();
+    }
+    /** The fields as the API takes them. Without a date of birth, the typed age and the day it was typed are kept. */
+    function read() {
+        const dob = val('dob');
+        return {
+            full_name: val('name'), dob, date_of_birth: dob, gender: val('gender'),
+            age: dob ? null : Number(val('age')), age_on: dob ? null : localToday(),
+            phone: el('phone').dataset.kept ? val('phone') : `+91 ${val('phone')}`,
+            email: val('email'), address: val('address'), problem: val('problem'), occupation: val('occupation')
+        };
+    }
+
+    el('dob').addEventListener('input', syncAge);
+    el('phone').addEventListener('input', () => {
+        const digits = tenDigits(el('phone').value).slice(0, 10);
+        delete el('phone').dataset.kept;
+        el('phone').previousElementSibling.hidden = false;
+        if (el('phone').value !== digits) el('phone').value = digits;
+    });
+    names.forEach(name => {
+        el(name).addEventListener('blur', () => { if (val(name)) check(name); });
+        // Once a problem is shown, clear it as soon as it is fixed
+        el(name).addEventListener('input', () => { if (el(name).getAttribute('aria-invalid') === 'true') check(name); });
+    });
+    return { el, val, checkAll, fill, read };
 }
 
 function hideRegDuplicates() {
@@ -775,33 +837,22 @@ let regBusy = false;
 
 async function saveNewPatient(numberChecked = false) {
     if (regBusy) return;
-    const bad = Object.keys(REG_CHECKS).filter(id => !checkRegField(id));
-    if (bad.length) {
-        document.getElementById(bad[0]).focus();
-        return;
-    }
+    if (!regFields.checkAll()) return;
     hideRegDuplicates();
     const btn = document.getElementById('reg-save');
     regBusy = btn.disabled = true;
     btn.textContent = 'Saving…';
     try {
-        const phone = regVal('reg-phone');
         if (!numberChecked) {
             // A failed check must never stop a registration
             const all = await API.getPatients().catch(() => []);
-            const matches = all.filter(p => tenDigits(p.phone) === phone);
+            const matches = all.filter(p => tenDigits(p.phone) === regFields.val('phone'));
             if (matches.length) {
                 showRegDuplicates(matches);
                 return;
             }
         }
-        const data = {
-            full_name: regVal('reg-name'), dob: regVal('reg-dob'), gender: regVal('reg-gender'), phone: `+91 ${phone}`,
-            email: regVal('reg-email'), address: regVal('reg-address'), occupation: regVal('reg-occupation'),
-            problem: regVal('reg-problem'), clinical_snapshot: getPatientSnapshot()
-        };
-        if (!data.dob) Object.assign(data, { age: Number(regVal('reg-age')), age_on: localToday() });
-        const patient = await API.registerPatient(data);
+        const patient = await API.registerPatient({ ...regFields.read(), clinical_snapshot: getPatientSnapshot() });
         // An appointment without a time is what puts the patient under New patients on the dashboard
         const waiting = await API.bookAppointment({
             patient_id: patient.id, session_type: 'Initial Assessment', session_number: 1, status: 'Pending'
@@ -819,7 +870,7 @@ async function saveNewPatient(numberChecked = false) {
 /** The patient is saved from here on, so the form is cleared: saving again can't create them twice. */
 function showRegDone(patient, waiting) {
     const form = document.getElementById('patient-reg-form');
-    form.reset();
+    regFields.fill();
     form.hidden = true;
     document.getElementById('reg-done').hidden = false;
     document.getElementById('reg-done-title').textContent = `${patient.full_name} is saved`;
@@ -840,32 +891,22 @@ function showRegForm() {
 }
 
 const regForm = document.getElementById('patient-reg-form');
-if (regForm) {
-    const dob = document.getElementById('reg-dob'), phone = document.getElementById('reg-phone');
-    dob.max = localToday();
-    dob.addEventListener('input', syncRegAge);
-    phone.addEventListener('input', () => {
-        const digits = tenDigits(phone.value).slice(0, 10);
-        if (phone.value !== digits) phone.value = digits;
-        hideRegDuplicates();
-    });
-    Object.keys(REG_CHECKS).forEach(id => {
-        const el = document.getElementById(id);
-        el.addEventListener('blur', () => { if (el.value.trim()) checkRegField(id); });
-        // Once a problem is shown, clear it as soon as it is fixed
-        el.addEventListener('input', () => { if (el.getAttribute('aria-invalid') === 'true') checkRegField(id); });
-    });
-    regForm.addEventListener('submit', e => { e.preventDefault(); saveNewPatient(); });
-    regForm.addEventListener('reset', () => {
-        hideRegDuplicates();
-        document.getElementById('reg-age').readOnly = false;
-        Object.keys(REG_CHECKS).forEach(id => {
-            document.getElementById(id + '-err').textContent = '';
-            document.getElementById(id).removeAttribute('aria-invalid');
-        });
-    });
-    document.getElementById('reg-again').addEventListener('click', () => { showRegForm(); document.getElementById('reg-name').focus(); });
-}
+const vpEditForm = document.getElementById('vp-edit-form');
+
+// Edit profile gets a copy of Register's fields: same names, order and look, with "vp-edit-" ids
+const fieldsCopy = regForm.querySelector('.reg-grid').cloneNode(true);
+fieldsCopy.querySelectorAll('[id], [for]').forEach(node => ['id', 'for', 'aria-describedby'].forEach(attr => {
+    if (node.hasAttribute(attr)) node.setAttribute(attr, node.getAttribute(attr).replace(/^reg-/, 'vp-edit-'));
+}));
+vpEditForm.append(fieldsCopy);
+
+const regFields = patientFields('reg-');
+const editFields = patientFields('vp-edit-');
+regFields.fill();
+regFields.el('phone').addEventListener('input', hideRegDuplicates);
+regForm.addEventListener('submit', e => { e.preventDefault(); saveNewPatient(); });
+vpEditForm.addEventListener('submit', e => { e.preventDefault(); savePatientProfile(); });
+document.getElementById('reg-again').addEventListener('click', () => { showRegForm(); regFields.el('name').focus(); });
 
 
 // APPOINTMENT BOOKING (Unified with Scheduler Modal)
@@ -2326,7 +2367,8 @@ async function handleSchedDone() {
             showToast('Appointment rescheduled successfully.', 'success');
 
         } else if (pendingBookingPatientId) {
-            const snapshot = getAppointmentSnapshot(pendingBookingPatientName);
+            const bookedName = pendingBookingPatientName;  // closing the scheduler clears it
+            const snapshot = getAppointmentSnapshot(bookedName);
             if (pendingBookingApptId) {
                 // PATCH existing pending appointment
                 await API.updateAppointment(pendingBookingApptId, {
@@ -2350,7 +2392,7 @@ async function handleSchedDone() {
             }
             closeSchedulerModal();
             loadDashboard();
-            showToast(`Appointment confirmed for ${pendingBookingPatientName}.`, 'success');
+            showToast(`Appointment confirmed for ${escapeHtml(bookedName)}.`, 'success');
             
         }
         
@@ -2555,7 +2597,7 @@ function renderPatientView(data) {
 
     
     // Header
-    const initials = p.full_name.split(' ').map(n => n[0]).join('').toUpperCase();
+    const initials = p.full_name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
     document.getElementById('vp-avatar').textContent = initials;
     document.getElementById('vp-name').textContent = p.full_name;
     document.getElementById('vp-meta').textContent = [p.gender, `Registered ${new Date(p.created_at).toLocaleDateString()}`].filter(Boolean).join(' | ');
@@ -2815,46 +2857,15 @@ function closeViewPanel(e) {
 }
 
 function togglePatientEdit(enable) {
-    const vals = document.querySelectorAll('.vp-field-val');
-    const inputs = [
-        document.getElementById('vp-edit-dob'),
-        document.getElementById('vp-edit-age'),
-        document.getElementById('vp-edit-problem'),
-        document.getElementById('vp-edit-gender'),
-        document.getElementById('vp-edit-phone'),
-        document.getElementById('vp-edit-email'),
-        document.getElementById('vp-edit-occ'),
-        document.getElementById('vp-edit-address')
-    ];
-    
     const editBtn = document.getElementById('vp-edit-btn');
     const actionRow = document.getElementById('vp-edit-actions');
-    document.getElementById('vp-edit-name-row').style.display = enable ? 'block' : 'none';
+    document.getElementById('vp-details-view').hidden = enable;
+    document.getElementById('vp-required-note').hidden = !enable;
+    vpEditForm.hidden = !enable;
     
     if (enable) {
         // Switch to Edit Mode
-        vals.forEach(v => v.style.display = 'none');
-        inputs.forEach(i => i.style.display = 'block');
-        
-        // Match input values to current text
-        document.getElementById('vp-edit-dob').value = currentPatientData?.dob || '';
-        const dobEdit = document.getElementById('vp-edit-dob'), ageEdit = document.getElementById('vp-edit-age');
-        const syncAge = () => {
-            const known = dobEdit.value && !dobProblem(dobEdit);
-            if (known) ageEdit.value = yearsSince(dobEdit.value);
-            ageEdit.readOnly = !!known;
-        };
-        ageEdit.value = patientAge(currentPatientData || {});
-        dobEdit.max = localToday();
-        dobEdit.oninput = syncAge;
-        syncAge();
-        document.getElementById('vp-edit-problem').value = currentPatientData?.problem || '';
-        document.getElementById('vp-edit-name').value = currentPatientData?.full_name || '';
-        document.getElementById('vp-edit-gender').value = currentPatientData?.gender || '';
-        document.getElementById('vp-edit-phone').value = currentPatientData?.phone || '';
-        document.getElementById('vp-edit-email').value = currentPatientData?.email || '';
-        document.getElementById('vp-edit-occ').value = currentPatientData?.occupation || '';
-        document.getElementById('vp-edit-address').value = currentPatientData?.address || '';
+        editFields.fill(currentPatientData || {});
         
         editBtn.style.display = 'none';
         actionRow.style.display = 'flex';
@@ -2912,9 +2923,6 @@ function togglePatientEdit(enable) {
 
     } else {
         // Switch to View Mode
-        vals.forEach(v => v.style.display = 'block');
-        inputs.forEach(i => i.style.display = 'none');
-        
         editBtn.style.display = 'block';
         actionRow.style.display = 'none';
         document.getElementById('vp-medical-view').style.display = 'block';
@@ -2924,25 +2932,7 @@ function togglePatientEdit(enable) {
 
 async function savePatientProfile() {
     if (!currentViewPatientId) return;
-    const val = id => document.getElementById(id).value.trim();
-    const name = val('vp-edit-name'), email = val('vp-edit-email'), dob = val('vp-edit-dob'), age = val('vp-edit-age');
-    // A number saved before the ten-digit rule may stay as it is; a changed one must follow it
-    const phoneKept = val('vp-edit-phone') !== '' && val('vp-edit-phone') === (currentPatientData?.phone || '').trim();
-    const phone = phoneKept ? currentPatientData.phone : tenDigits(val('vp-edit-phone'));
-    // The same rules as on Register
-    const problems = [
-        ['vp-edit-name', REG_CHECKS['reg-name'](name)],
-        ['vp-edit-dob', dobProblem(document.getElementById('vp-edit-dob'))],
-        ['vp-edit-age', ageProblem(age)],
-        ['vp-edit-gender', REG_CHECKS['reg-gender'](val('vp-edit-gender'))],
-        ['vp-edit-phone', phoneKept ? '' : REG_CHECKS['reg-phone'](phone)],
-        ['vp-edit-email', email && !V1.EMAIL.test(email) ? 'Please enter a valid email address, or leave it empty.' : '']
-    ].filter(([, problem]) => problem);
-    if (problems.length) {
-        showToast(problems[0][1], 'warning');
-        document.getElementById(problems[0][0]).focus();
-        return;
-    }
+    if (!editFields.checkAll()) return;
     
     const saveBtn = document.querySelector('#vp-edit-actions .done-btn');
     const originalText = saveBtn.innerText;
@@ -2969,17 +2959,8 @@ async function savePatientProfile() {
             "Previous injuries or surgeries": document.getElementById('vp-edit-injuries').value.trim()
         };
 
-        const updateData = {
-            // With a date of birth the age is worked out from it; otherwise keep the typed age and when it was typed
-            full_name: name, dob, date_of_birth: dob, age: dob ? null : Number(age), age_on: dob ? null : localToday(),
-            problem: document.getElementById('vp-edit-problem').value.trim(),
-            gender: document.getElementById('vp-edit-gender').value,
-            phone: phoneKept ? phone : `+91 ${phone}`, contact_number: phoneKept ? phone : `+91 ${phone}`,
-            email: email,
-            occupation: document.getElementById('vp-edit-occ').value,
-            address: document.getElementById('vp-edit-address').value,
-            medical_history: medicalHistory
-        };
+        const details = editFields.read();
+        const updateData = { ...details, contact_number: details.phone, medical_history: medicalHistory };
         
         await API.updatePatientProfile(currentViewPatientId, updateData);
         

@@ -292,7 +292,7 @@
       'Open Register, enter the name, age, gender and phone (required), the problem in a few words and any other details.',
       'Tap Save patient, then Book appointment. If there is no time yet, find them later under New patients on the dashboard.',
       'To open a patient, tap View on any appointment. You\'ll see details, medical history, assessments, past sessions and the recovery journey.',
-      'Tap Edit Profile in the patient panel to change details or medical history, then Save Changes.'] },
+      'Tap Edit profile in the patient panel to change details or medical history, then Save changes.'] },
     { id: 'assessment', icon: 'clipboard-list', t: 'Recording an assessment', s: 'Scan paper, fill the form or use voice notes', clinical: true, steps: [
       'Open Assess and search the patient by name or phone. Pick the session number.',
       'Tap Scan paper assessment and hold the phone over the sheet. Each page is captured by itself when it is clear, or tap the round button. You can also upload a PDF or photo.',

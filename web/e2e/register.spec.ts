@@ -129,6 +129,7 @@ test("typed age, a shared number, booking right after saving, and editing", asyn
   await page.locator("#cal-grid .cal-date:not(.disabled):not(.empty)").nth(test.info().project.name === "mobile" ? 11 : 10).click();
   await page.locator("#time-slot-grid .time-pill:not(.booked)").first().click();
   await page.click("#sched-done-btn");
+  await expect(page.locator("#toast-container")).toContainText(`Appointment confirmed for ${second}.`);
   await expect(row(page, second)).toHaveCount(0);
   await expect(row(page, c.name)).toHaveCount(1);
   expect((await find(c.call, second)).length).toBe(1);
@@ -136,24 +137,35 @@ test("typed age, a shared number, booking right after saving, and editing", asyn
   await row(page, c.name).locator('[data-np="view"]').click();
   await expect(page.locator("#vp-age")).toHaveText("61");
   await page.click("#vp-edit-btn");
-  await expect(page.locator("#vp-edit-occ")).toHaveValue("");
+  await expect(page.locator("#vp-edit-occupation")).toHaveValue("");
   await page.fill("#vp-edit-problem", "Back pain"); await page.locator("#vp-edit-actions .done-btn").click();
   await expect(page.locator("#vp-problem")).toHaveText("Back pain");
   const [saved] = await find(c.call, c.name);
 
-  const renamed = `${c.name} Patel`, save = page.locator("#vp-edit-actions .done-btn"), warning = page.locator(".ds-toast.warning").last();
+  const renamed = `${c.name} Patel`, save = page.locator("#vp-edit-actions .done-btn");
   await page.click("#vp-edit-btn");
+  await expect(page.locator("#vp-edit-phone")).toHaveValue(phone);
+  await expect(page.locator("#vp-edit-form .reg-tel span")).toHaveText("+91");
+  const look = (form: string) => page.evaluate((sel) => [...document.querySelectorAll(`${sel} .reg-f`)].map((f) => ["label", "input, select, textarea"].map((q) => {
+    const e = f.querySelector(q)!, c = getComputedStyle(e);
+    return [q === "label" ? e.textContent : e.getAttribute("placeholder"), c.fontSize, c.fontWeight, c.fontFamily, c.color, c.textTransform, c.borderRadius, c.padding, c.minHeight, c.backgroundColor].join("|");
+  })), form);
+  await page.locator('#vp-edit-dob').fill(yearsAgo(61));  // an age from the date of birth is shaded: give both forms one
+  await page.locator('#reg-dob').evaluate((e: HTMLInputElement, v) => { e.value = v; e.dispatchEvent(new Event("input")); }, yearsAgo(61));
+  expect(await look("#vp-edit-form")).toEqual(await look("#patient-reg-form"));
+  await page.locator('#vp-edit-dob').fill(""); await page.fill("#vp-edit-age", "61");
   await page.fill("#vp-edit-name", " "); await save.click();
-  await expect(warning).toContainText("full name");
+  await expect(page.locator("#vp-edit-name-err")).toContainText("full name");
   await page.fill("#vp-edit-name", renamed);
   await page.fill("#vp-edit-phone", "98765"); await save.click();
-  await expect(warning).toContainText("10 digits");
+  await expect(page.locator("#vp-edit-phone-err")).toContainText("10 digits");
   await page.fill("#vp-edit-phone", "9876501234");
-  await shot(page, "6-edit-profile");
+  if (SHOTS) await page.locator("#view-panel").screenshot({ path: `${SHOTS}/${test.info().project.name}-6-edit-profile.png`, style: "#toast-container { display: none }" });
   await save.click();
   await expect(page.locator("#vp-name")).toHaveText(renamed);
   await expect(page.locator("#vp-phone")).toHaveText("+91 9876501234");
   await expect(page.locator("#vp-edit-name")).toBeHidden();
+  if (SHOTS) await page.locator("#view-panel").screenshot({ path: `${SHOTS}/${test.info().project.name}-7-view.png`, style: "#toast-container { display: none }" });
   const after = await c.call(`/patients/${saved.id}/profile`);
   expect(after.appointments[0].patient_name).toBe(renamed);
   expect(after.patient.extra.age).toBe(61);
