@@ -10,6 +10,7 @@ import os
 import urllib.parse
 import urllib.request
 from functools import lru_cache
+from typing import Optional
 
 import boto3
 import jwt
@@ -268,15 +269,27 @@ def custom_message(event: dict) -> dict:
 
 
 
-def user_enabled(email: str) -> bool:
-    """False when an administrator disabled or deleted the user in Cognito (checked on every token refresh)."""
+def _enabled(username: str) -> Optional[bool]:
+    """Whether Cognito lets this user in; None when it has no such user."""
     try:
-        user = _call("admin_get_user", UserPoolId=pool_id(), Username=email)
+        user = _call("admin_get_user", UserPoolId=pool_id(), Username=username)
     except CognitoError as exc:
         if exc.code == "UserNotFoundException":
-            return False
+            return None
         raise
     return bool(user.get("Enabled", True))
+
+
+def user_enabled(email: str, google_username: str = "") -> bool:
+    """False when an administrator disabled or deleted the user in Cognito (checked on every token refresh).
+
+    Cognito keeps a Google account under its own username (Google_<number>) and does not find it by email, so a
+    session started with Google is checked by that username. A password account with the same email, when there is
+    one, must not be disabled either."""
+    by_email = _enabled(email)
+    if not google_username:
+        return bool(by_email)
+    return by_email is not False and bool(_enabled(google_username))
 
 
 def set_password(email: str, new_password: str) -> None:

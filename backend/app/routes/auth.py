@@ -476,7 +476,8 @@ def google_callback(request: Request, state: str = "", code: str = "", error_des
         member = repository.resolve_clinic(user)
     except PermissionError:
         return _finish_redirect(client, page=True, error=message("access_revoked"))
-    session, refresh_token = sessions.create(user, member, _device_label(request), _client_ip(request), client)
+    session, refresh_token = sessions.create(user, member, _device_label(request), _client_ip(request), client,
+                                             google_username=str(info.get("cognito:username", "")))
     _audit(session, "auth.login", request, client=client, method="google")
     return _finish_redirect(client, page=True, token=create_access_token(session), refresh_token=refresh_token)
 
@@ -516,7 +517,7 @@ def refresh(request: Request, response: Response, body: Optional[RefreshRequest]
     ok = user is not None and user["id"] == session["user_id"] and not user.get("disabled")
     if ok and _use_cognito() and not user.get("password_hash"):
         try:
-            ok = cognito.user_enabled(session["email"])
+            ok = cognito.user_enabled(session["email"], session.get("google_username", ""))
         except cognito.CognitoError:
             ok = True  # Cognito briefly unreachable: keep the doctor working; the session check still applies
     member = repository.get_membership(session["user_id"], session["clinic_id"]) if ok else None

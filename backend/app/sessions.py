@@ -48,7 +48,8 @@ def _limits() -> Tuple[int, int]:
     return int(s.SESSION_IDLE_DAYS * 86400), int(s.SESSION_MAX_DAYS * 86400)
 
 
-def create(user: dict, member: dict, device: str = "", ip: str = "", client: str = "web") -> Tuple[dict, str]:
+def create(user: dict, member: dict, device: str = "", ip: str = "", client: str = "web",
+           google_username: str = "") -> Tuple[dict, str]:
     """Start a session after the password (or Google) was checked. Returns (session, refresh_token)."""
     now = int(time.time())
     _, max_age = _limits()
@@ -61,6 +62,7 @@ def create(user: dict, member: dict, device: str = "", ip: str = "", client: str
         "clinic_id": member["clinic_id"],
         "role": member["role"],
         "client": client,
+        "google_username": google_username,  # Cognito's name for a Google account; empty for a password sign-in
         "device": device[:200],
         "ip": ip[:64],
         "created_at": now_iso(),
