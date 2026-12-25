@@ -1,8 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
-import { demoSession } from "./session";
-import fs from "node:fs";
-import path from "node:path";
+import { demoSession, localCdn } from "./session";
 
 // "Scan paper" in the clinic app (frontend/, served by the backend at /app/), with a simulated camera: a canvas that
 // shows a sheet on a dark desk. The page finding, the reading and the saving are all the real thing.
@@ -44,11 +42,7 @@ async function simulatedCamera(page: Page) {
       return c.captureStream(20);
     };
   });
-  const dir = process.env.SCAN_CDN_DIR;   // a folder with the same npm packages, for machines that can't reach the CDN
-  if (dir) await page.context().route("https://cdn.jsdelivr.net/npm/**", (r) => {
-    const f = path.join(dir, new URL(r.request().url()).pathname.replace("/npm/", "").replace(/^(@?[^@]+)@[^/]+\//, "$1/"));
-    return fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), headers: { "access-control-allow-origin": "*", "content-type": f.endsWith(".wasm") ? "application/wasm" : "text/javascript" } }) : r.abort();
-  });
+  await localCdn(page);
 }
 
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };

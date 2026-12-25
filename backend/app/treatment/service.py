@@ -176,6 +176,8 @@ def chat(clinic_id: str, ctx: dict, resources: dict, fl: dict, instructions: str
                           ChatAI, get_settings().AI_MAX_TOKENS_CHAT, mock=lambda: mock_chat(plan, fl, message, history))
     # "Make the plan" as the very first message still gets a look at what is missing
     if (AGAIN if plan else GO_ON).search(message) and (plan or any(m["role"] == "assistant" for m in history)):
+        if not ans.ready:
+            ans.reply = ""          # it was still asking
         ans.ready = True
     ans.duration_weeks, ans.sessions_per_week = max(0, min(ans.duration_weeks, 52)), max(0, min(ans.sessions_per_week, 7))
     now = (plan or {}).get("strategy") or {}
@@ -184,6 +186,8 @@ def chat(clinic_id: str, ctx: dict, resources: dict, fl: dict, instructions: str
         ans.ready = True            # other numbers need other phases: the plan is made again, not only its first line
     if ans.ready:
         ans.proposal_summary, ans.changes = "", []
+    elif ans.questions:
+        ans.reply = "\n".join([ans.reply.strip(), *(f"- {q}" for q in ans.questions if q not in ans.reply)]).strip()
     return ans, usage
 
 
@@ -359,7 +363,8 @@ def mock_chat(plan: Optional[dict], fl: dict, message: str, history: List[dict])
               "duration_weeks": number("week"), "sessions_per_week": number("session")}
     if not plan:
         if not any(m["role"] == "assistant" for m in history) and fl["missing"]:
-            return {**answer, "reply": f"{fl['missing'][0]} is not recorded. It decides how hard we can start. Can you add it?"}
+            return {**answer, "reply": "Please provide the following information:",
+                    "questions": [f"{fl['missing'][0]} is not recorded. It decides how hard we can start. Can you add it?"]}
         return {**answer, "reply": "I will respect your instructions.", "ready": True}
     same = {"sets": 0, "reps": "", "hold_or_duration": "", "intensity": "", "instructions": [], "exercise": None, "field": "",
             "text": "", "reason": "Doctor asked"}

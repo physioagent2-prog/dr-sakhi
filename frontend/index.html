@@ -7,13 +7,13 @@
     <meta name="theme-color" content="#103F63">
     <!-- Same look in every browser: stops Chrome's automatic dark mode from recolouring the pages. -->
     <meta name="color-scheme" content="only light">
-    <title>Move Better — Your physiotherapy companion</title>
-    <link rel="icon" type="image/svg+xml" href="img/favicon.svg">
-    <link rel="stylesheet" href="css/style.css?v=11">
-    <link rel="stylesheet" href="css/scheduler-fix.css?v=11">
-    <link rel="stylesheet" href="css/auth.css?v=2">
-    <link rel="stylesheet" href="css/clinic.css?v=2">
-    <link rel="stylesheet" href="css/treatment-ai.css?v=4">
+    <title>Dr. Sakhi — Your physiotherapy companion</title>
+    <link rel="icon" type="image/svg+xml" href="img/dr-sakhi.svg">
+    <link rel="stylesheet" href="css/style.css?v=13">
+    <link rel="stylesheet" href="css/scheduler-fix.css?v=12">
+    <link rel="stylesheet" href="css/auth.css?v=4">
+    <link rel="stylesheet" href="css/clinic.css?v=3">
+    <link rel="stylesheet" href="css/treatment-ai.css?v=6">
     <link rel="preload" href="fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 
     <script>
@@ -36,8 +36,8 @@
         <!-- LEFT: Branding Panel (desktop only) -->
         <aside class="auth-brand-panel" aria-hidden="true">
             <div class="auth-logo-wrap">
-                <div class="auth-logo-box ds-auth-logo ds-brand-tile"><img class="ds-logo-mark ds-brand-mark" src="img/logo-mark.svg?v=1" alt=""></div>
-                <div class="auth-logo-name">Move Better<span>Physiotherapy &amp; rehabilitation clinic suite</span></div>
+                <div class="auth-logo-box ds-auth-logo ds-brand-tile"><img class="ds-auth-mark" src="img/dr-sakhi-mark.svg" alt=""></div>
+                <div class="auth-logo-name">Dr. Sakhi<span>Physiotherapy &amp; rehabilitation clinic suite</span></div>
             </div>
             <div class="auth-brand-body">
                 <div class="ds-auth-art" data-ds-art="welcome" aria-hidden="true"></div>
@@ -50,7 +50,7 @@
                     <div class="auth-brand-feat"><div class="auth-feat-dot" data-ds-icon="shield-check" data-size="16"></div><span>Secure, HIPAA-aware data storage on AWS</span></div>
                 </div>
             </div>
-            <div class="auth-brand-footer">© 2026 Move Better · Smart Healthcare Platform</div>
+            <div class="auth-brand-footer">© 2026 Dr. Sakhi · Smart Healthcare Platform</div>
         </aside>
 
         <!-- RIGHT: Form Panel -->
@@ -59,8 +59,8 @@
 
                 <!-- Mobile logo -->
                 <div class="auth-mobile-logo">
-                    <div class="auth-mobile-logo-box ds-auth-logo ds-brand-tile"><img class="ds-logo-mark ds-brand-mark" src="img/logo-mark.svg?v=1" alt=""></div>
-                    <span class="auth-mobile-logo-name">Move Better</span>
+                    <div class="auth-mobile-logo-box ds-auth-logo ds-brand-tile"><img class="ds-auth-mark" src="img/dr-sakhi-mark.svg" alt=""></div>
+                    <span class="auth-mobile-logo-name">Dr. Sakhi</span>
                 </div>
 
                 <!-- ======== VIEW: LOGIN ======== -->
@@ -128,7 +128,7 @@
                 <!-- ======== VIEW: SIGNUP ======== -->
                 <div id="view-signup" class="auth-view">
                     <h1 class="auth-heading">Create your account</h1>
-                    <p class="auth-subtext">Get started with Move Better to manage your clinic and patient workflows.</p>
+                    <p class="auth-subtext">Get started with Dr. Sakhi to manage your clinic and patient workflows.</p>
                     <div id="signup-alert" class="auth-alert" role="alert"></div>
                     <form id="signup-form" class="auth-form" novalidate autocomplete="off">
 
@@ -136,7 +136,7 @@
                         <div class="auth-field">
                             <label class="auth-label" for="signup-name">Full name<span class="auth-req">*</span></label>
                             <input id="signup-name" class="auth-input" type="text" name="full_name"
-                                   autocomplete="name" placeholder="Dr. Kajal J. Patel" required>
+                                   autocomplete="name" placeholder="e.g. Dr. Asha Rao" required>
                             <span id="signup-name-msg" class="auth-field-msg"></span>
                         </div>
                         <div class="auth-field">
@@ -437,13 +437,13 @@
     <!-- MAIN APPLICATION SECTION -->
     <div id="app-section" class="app" style="display: none;">
         <div class="header">
-            <div class="logo-box ds-brand-tile"><img class="ds-logo-mark ds-brand-mark" src="img/logo-mark.svg?v=1" alt=""></div>
+            <div class="logo-box ds-brand-tile"><i class="ds-brand-mark"></i></div>
             <div class="header-info">
-                <h1>Move Better</h1>
-                <p>Dr. Kajal J. Patel · Shop 204, Brahma Business Park, Pune</p>
+                <h1></h1>
+                <p></p>
             </div>
             <div id="user-profile" style="margin-left: auto; text-align: right;">
-                <div style="font-size: 13px; font-weight: 500; color: #fff;" id="current-user-name">Dr. Kajal J. Patel</div>
+                <div style="font-size: 13px; font-weight: 500; color: #fff;" id="current-user-name"></div>
                 <div style="font-size: 11px; color: rgba(255,255,255,0.7); cursor: pointer;" onclick="window.AuthModule ? window.AuthModule.doLogout() : API.logout()">
                     Logout</div>
             </div>
@@ -718,13 +718,13 @@
                             .as-chip{border:1px solid #cbd5e0;background:#fff;color:#2d3748;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
                             .as-chip.draft{background:#fffaf0;border-color:#f6ad55;color:#9c4221}
                             .as-chip.done{background:#f0fff4;border-color:#68d391;color:#22543d}
-                            .as-chip.on{outline:2px solid #30B6DA;outline-offset:1px}
+                            .as-chip.on{outline:2px solid var(--ds-p-400);outline-offset:1px}
                             span.as-chip{cursor:default}
-                            .btn-draft{background:#fff!important;color:#103F63!important;border:1.5px solid #103F63!important;box-shadow:none!important}
+                            .btn-draft{background:#fff!important;color:var(--ds-p-800)!important;border:1.5px solid var(--ds-p-800)!important;box-shadow:none!important}
                             .vp-as-card{border:1px solid #e2e8f0;border-radius:12px;margin-bottom:10px;background:#fff;overflow:hidden}
                             .vp-as-head{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer}
                             .vp-as-head .vp-h-info{flex:1;min-width:0}
-                            .vp-as-head .vp-h-info div:first-child{font-weight:600;font-size:13px;color:#103F63}
+                            .vp-as-head .vp-h-info div:first-child{font-weight:600;font-size:13px;color:var(--ds-p-800)}
                             .vp-as-head .vp-h-info div:last-child{font-size:11px;color:#718096;margin-top:2px}
                             .vp-as-caret{color:#718096;font-size:14px}
                             .vp-as-body{padding:4px 14px 14px;border-top:1px solid #edf2f7}
@@ -747,7 +747,8 @@
                          The form is not filled from it. -->
                     <div id="as-note" hidden>
                         <div class="an-box">
-                            <textarea id="an-text" rows="7" maxlength="60000" aria-label="Notes"></textarea>
+                            <textarea id="an-text" rows="7" maxlength="60000" aria-label="Notes" aria-describedby="an-count"></textarea>
+                            <div id="an-count" hidden></div>
                             <div id="an-voice" class="an-voice" hidden>
                                 <button type="button" id="an-upload" class="an-link" onclick="document.getElementById('pt-audio-file').click()">Upload a recording</button>
                                 <input type="file" id="pt-audio-file" accept="audio/*,.mp3,.m4a,.wav,.webm,.ogg" hidden onchange="handlePTAudioUpload(this)">
@@ -1129,26 +1130,28 @@
 
     <!-- Auth module must load before app.js -->
     <div id="auth-toast" class="auth-toast" role="status" aria-live="polite"></div>
-    <script src="js/errorMessages.js?v=2"></script>
-    <script src="js/auth.js?v=11"></script>
+    <script src="js/errorMessages.js?v=3"></script>
+    <script src="js/auth.js?v=12"></script>
     <script src="js/api.js?v=1009"></script>
-    <script src="js/slots.js?v=1"></script>
+    <script src="js/brand.js?v=2"></script>
+    <script src="js/slots.js?v=2"></script>
     <script src="js/assessment-fields.js?v=1"></script>
     <script src="js/assessment-form.js?v=1"></script>
-    <script src="js/assessment-note.js?v=1"></script>
-    <script src="js/app.js?v=1014"></script>
-    <script src="js/ui-kit.js?v=5"></script>
+    <script src="js/assessment-note.js?v=2"></script>
+    <script src="js/app.js?v=1016"></script>
+    <script src="js/ui-kit.js?v=7"></script>
     <script src="js/ui-enhance.js?v=2"></script>
     <script src="js/scheduler-fix.js?v=1001"></script>
-    <script src="js/android.js?v=1010"></script>
-    <script src="js/clinic-profile.js?v=8"></script>
-    <script src="js/account.js?v=2"></script>
+    <script src="js/android.js?v=1013"></script>
+    <script src="js/clinic-profile.js?v=11"></script>
+    <script src="js/account.js?v=3"></script>
     <script src="js/plan-schedule.js?v=1"></script>
-    <script src="js/treatment-ai.js?v=7"></script>
+    <script src="js/treatment-ai.js?v=9"></script>
     <script src="js/scan-parse.js?v=2"></script>
-    <script src="js/assessment-scan.js?v=3"></script>
-    <script src="js/billing.js?v=2"></script>
-    <script src="js/tour.js?v=11"></script>
+    <script src="js/assessment-scan.js?v=5"></script>
+    <script src="js/billing.js?v=5"></script>
+    <script src="js/doc-designer.js?v=1"></script>
+    <script src="js/tour.js?v=13"></script>
 
     <!-- TRASH BIN FAB -->
     <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 2 months">
@@ -1196,14 +1199,16 @@
         </div>
     </div>
     <!-- Design system: loaded last so it layers over the older styles -->
-    <link rel="stylesheet" href="css/premium.css?v=10">
-    <link rel="stylesheet" href="css/scan.css?v=3">
-    <link rel="stylesheet" href="css/billing.css?v=2">
-    <link rel="stylesheet" href="css/webview-fix.css?v=1">
+    <link rel="stylesheet" href="css/premium.css?v=14">
+    <link rel="stylesheet" href="css/scan.css?v=4">
+    <link rel="stylesheet" href="css/billing.css?v=4">
+    <link rel="stylesheet" href="css/designer.css?v=1">
+    <link rel="stylesheet" href="css/webview-fix.css?v=2">
     <script>
       /* Real window height for layouts (see css/webview-fix.css). */
       (function () {
-        function setH() { var h = window.innerHeight || document.documentElement.clientHeight; if (h > 200) document.documentElement.style.setProperty('--app-h', h + 'px'); }
+        function setH() { var v = window.visualViewport, root = document.documentElement; if (window.innerHeight <= 200 && root.style.getPropertyValue('--app-h')) return;
+          var h = [window.innerHeight, root.clientHeight, v && v.height, screen.availHeight].filter(function (x) { return x > 200; })[0]; if (h) root.style.setProperty('--app-h', h + 'px'); }
         setH(); window.addEventListener('resize', setH); window.addEventListener('orientationchange', function () { setTimeout(setH, 300); });
         document.addEventListener('visibilitychange', setH);
       })();

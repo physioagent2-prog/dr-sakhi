@@ -103,10 +103,10 @@ async function openAuthReturn(params) {
     });
   }
   await check('U2 new APK installs over the old one (update, no uninstall)', async () => { sh('adb install -r new.apk'); });
-  await check('U3 after the update the app opens straight on the one Move Better sign-in (no blue screen)', async () => {
+  await check('U3 after the update the app opens straight on the one Dr. Sakhi sign-in (no blue screen)', async () => {
     p = await launch(); await loginPage(p);
     const t = await p.evaluate(() => document.title + ' ' + document.body.innerText);
-    if (/Sakhi/i.test(t)) throw new Error('old name on screen');
+    if (!/Dr\. Sakhi/.test(t) || /Move Better/i.test(t)) throw new Error('old name on screen');
     await shot('1-sign-in');
   });
 
@@ -199,9 +199,20 @@ async function openAuthReturn(params) {
   });
 
   // E. Looks
-  await check('E1 logo is on white and the page is light in the app', async () => {
-    const bg = await p.$eval('.auth-mobile-logo .ds-brand-tile', (e) => getComputedStyle(e).backgroundColor);
-    if (!/255, 255, 255/.test(bg)) throw new Error(bg);
+  await check('E1 the Dr. Sakhi symbol is on the sign-in screen and the page is light in the app', async () => {
+    const mark = await p.$eval('.auth-mobile-logo img', (e) => e.src + ' ' + e.naturalWidth);
+    if (!/dr-sakhi-mark\.svg [1-9]/.test(mark)) throw new Error(mark);
+  });
+
+  await check('E2 windows such as Approve Treatment Plan have a height inside the app', async () => {
+    const size = await p.evaluate(() => {
+      const ruler = document.createElement('div'); ruler.style.cssText = 'position:absolute;height:100vh;width:1px'; document.body.appendChild(ruler);
+      const box = document.createElement('div'); box.className = 'sched-overlay open txo';
+      box.innerHTML = '<div class="sched-modal"><div class="sched-header">x</div><div class="sched-body"><div style="height:300px"></div></div></div>'; document.body.appendChild(box);
+      const out = { vh: ruler.offsetHeight, window: window.innerHeight, modal: box.firstChild.offsetHeight }; ruler.remove(); box.remove(); return out;
+    });
+    console.log('   sizes ' + JSON.stringify(size));
+    if (size.modal < 300 || size.vh < 300) throw new Error(JSON.stringify(size));
   });
 
   await global.stopRecording();

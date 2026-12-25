@@ -11,9 +11,11 @@
    ===================================================================== */
 
 :root {
-  /* Brand, from the Move Better logo: its sky blue is 400, its navy is 800 */
+  /* Brand colours. js/brand.js replaces them with the ones made from the clinic's own logo (backend/app/brand.py). */
   --ds-p-50:  #EEF8FD;
+  --ds-p-75:  #E6F5FC;
   --ds-p-100: #D6EFF9;
+  --ds-p-150: #BFE4F3;
   --ds-p-200: #A9DEF1;
   --ds-p-300: #6FCBE8;
   --ds-p-400: #30B6DA;
@@ -22,6 +24,8 @@
   --ds-p-700: #0F628A;   /* primary: buttons, links, active states (AA on white) */
   --ds-p-800: #103F63;
   --ds-p-900: #0A2A44;
+  --ds-c400: 48, 182, 218; --ds-c700: 15, 98, 138; --ds-c800: 16, 63, 99;   /* the same colours for see-through shades */
+  --wash-1: #D3EEF9; --wash-2: #E7E8FD; --wash-3: #FFF0EA; --line-end: #8A8E91;
   /* Secondary: indigo (planning, information) */
   --ds-s-50:  #F1F2FE;
   --ds-s-100: #E0E3FC;
@@ -51,7 +55,7 @@
   --ds-sh-1: 0 1px 2px rgba(14, 35, 56, .05), 0 1px 3px rgba(14, 35, 56, .06);
   --ds-sh-2: 0 2px 4px rgba(14, 35, 56, .04), 0 8px 24px -6px rgba(14, 35, 56, .10);
   --ds-sh-3: 0 12px 40px -8px rgba(14, 35, 56, .22);
-  --ds-ring: 0 0 0 3px rgba(48, 182, 218, .28);
+  --ds-ring: 0 0 0 3px rgba(var(--ds-c400), .28);
   --ds-ease: cubic-bezier(.2, .8, .2, 1);
   --ds-fast: 140ms; --ds-mid: 220ms; --ds-slow: 320ms;
   --ds-font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -88,7 +92,7 @@ html body.in-app .header {
 }
 html body.in-app .logo-box {
   width: 40px !important; height: 40px !important; border-radius: 12px !important; color: #fff !important;
-  background: linear-gradient(140deg, var(--ds-p-500), var(--ds-p-800)) !important; box-shadow: 0 4px 12px -4px rgba(15, 98, 138, .6);
+  background: linear-gradient(140deg, var(--ds-p-500), var(--ds-p-800)) !important; box-shadow: 0 4px 12px -4px rgba(var(--ds-c700), .6);
   font-size: 0 !important;
 }
 .ds-logo-mark { width: 24px; height: 24px; display: block; }
@@ -199,7 +203,7 @@ html body.in-app .btn { border: 1px solid var(--ds-line) !important; background:
 html body.in-app .btn:hover { background: var(--ds-bg); border-color: #C8D6E2 !important; }
 html body.in-app .btn-primary, .ds-btn-primary {
   background: var(--ds-p-700) !important; color: #fff !important; border: 1px solid var(--ds-p-700) !important;
-  box-shadow: 0 1px 2px rgba(16, 63, 99, .25), 0 6px 16px -8px rgba(15, 98, 138, .7) !important;
+  box-shadow: 0 1px 2px rgba(var(--ds-c800), .25), 0 6px 16px -8px rgba(var(--ds-c700), .7) !important;
 }
 html body.in-app .btn-primary:hover, .ds-btn-primary:hover { background: var(--ds-p-800) !important; border-color: var(--ds-p-800) !important; }
 html body.in-app .btn-primary:disabled { background: #BFCEDB !important; border-color: #BFCEDB !important; box-shadow: none !important; cursor: not-allowed; }
@@ -300,7 +304,7 @@ html body.in-app .content table td, html body.in-app .content table th { border-
 .view-overlay, .pt-panel-overlay, .sched-overlay { background: rgba(8, 24, 40, .45) !important; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 .view-panel, .pt-panel { box-shadow: var(--ds-sh-3) !important; background: var(--ds-bg) !important; transition: transform var(--ds-slow) var(--ds-ease) !important; }
 .view-panel-header, .pt-panel-header {
-  background: linear-gradient(135deg, var(--ds-p-700) 0%, var(--ds-p-800) 60%, #0A2A44 100%) !important; color: #fff !important; position: relative; overflow: hidden;
+  background: linear-gradient(135deg, var(--ds-p-700) 0%, var(--ds-p-800) 60%, var(--ds-p-900) 100%) !important; color: #fff !important; position: relative; overflow: hidden;
 }
 .view-panel-header:after, .pt-panel-header:after {
   content: ""; position: absolute; right: -40px; top: -60px; width: 200px; height: 200px; border-radius: 50%;
@@ -498,9 +502,9 @@ html body.in-app .a-btn:first-child:hover { background: var(--ds-p-800) !importa
   --auth-warn: var(--ds-warn); --auth-warn-bg: var(--ds-warn-bg); --auth-radius: 14px; --auth-radius-sm: 12px; --auth-shadow: var(--ds-sh-2);
 }
 .auth-page { font-family: var(--ds-font) !important; background: radial-gradient(1200px 600px at 100% 0%, var(--ds-s-50), transparent 60%), var(--ds-bg) !important; }
-.auth-brand-panel { background: linear-gradient(150deg, var(--ds-p-700) 0%, var(--ds-p-800) 55%, #0A2A44 100%) !important; }
+.auth-brand-panel { background: linear-gradient(150deg, var(--ds-p-700) 0%, var(--ds-p-800) 55%, var(--ds-p-900) 100%) !important; }
 .auth-brand-panel::before { background: rgba(255, 255, 255, .07) !important; }
-.auth-brand-panel::after { background: rgba(48, 182, 218, .14) !important; }
+.auth-brand-panel::after { background: rgba(var(--ds-c400), .14) !important; }
 .ds-auth-logo { color: #fff; background: linear-gradient(140deg, var(--ds-p-400), var(--ds-p-700)) !important; border: 0 !important; box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .35); }
 .auth-brand-panel .ds-auth-logo { background: rgba(255, 255, 255, .16) !important; border: 1.5px solid rgba(255, 255, 255, .3) !important; }
 .ds-auth-art { background: rgba(255, 255, 255, .95); border-radius: 22px; padding: 8px 10px 0; margin: 0 0 28px; max-width: 420px; box-shadow: 0 20px 50px -20px rgba(0, 0, 0, .45); }
@@ -512,8 +516,8 @@ html body.in-app .a-btn:first-child:hover { background: var(--ds-p-800) !importa
 #view-login .auth-subtext, #view-signup .auth-subtext, #view-forgot-password .auth-subtext:not([style]) { text-align: left !important; }
 .auth-input { border-radius: 12px !important; border-color: #D0DDE8 !important; transition: border-color var(--ds-fast), box-shadow var(--ds-fast) !important; }
 .auth-input:focus { border-color: var(--ds-p-500) !important; box-shadow: var(--ds-ring) !important; }
-.auth-btn { border-radius: 12px !important; min-height: 46px !important; box-shadow: 0 1px 2px rgba(16, 63, 99, .25), 0 8px 18px -10px rgba(15, 98, 138, .8); }
-.auth-btn:disabled { background: #A3B6C6 !important; box-shadow: none; opacity: 1 !important; }
+.auth-btn { border-radius: 12px !important; min-height: 46px !important; box-shadow: 0 1px 2px rgba(var(--ds-c800), .25), 0 8px 18px -10px rgba(var(--ds-c700), .8); }
+.auth-btn:disabled { background: #A6ADB7 !important; box-shadow: none; opacity: 1 !important; }
 .auth-link { color: var(--ds-p-700) !important; font-weight: 600; }
 .auth-mobile-logo-name { color: var(--ds-ink) !important; font-family: var(--ds-display); font-weight: 800 !important; font-size: 17px !important; }
 .auth-option { border-radius: 14px !important; transition: border-color var(--ds-fast), background var(--ds-fast) !important; }
@@ -826,7 +830,7 @@ html body.in-app .txp-gen-btn, .txp-gen .btn-primary.txp-big { background: linea
 .cp-root { --cp-navy: var(--ds-p-800); --cp-mid: var(--ds-p-700); --cp-cyan: var(--ds-p-500); --cp-chip: var(--ds-p-50); --cp-bg: var(--ds-bg);
   --cp-ln: var(--ds-line-2); --cp-out: #D0DDE8; --cp-tx: var(--ds-ink); --cp-tx2: var(--ds-ink-2); --cp-err: var(--ds-err); --cp-ok: var(--ds-ok);
   font-family: var(--ds-font) !important; animation: dsIn var(--ds-slow) var(--ds-ease) both; }
-.cp-top { background: linear-gradient(135deg, var(--ds-p-700) 0%, var(--ds-p-800) 60%, #0A2A44 100%) !important; }
+.cp-top { background: linear-gradient(135deg, var(--ds-p-700) 0%, var(--ds-p-800) 60%, var(--ds-p-900) 100%) !important; }
 .cp-logo { background: rgba(255, 255, 255, .18) !important; color: #fff !important; border: 1.5px solid rgba(255, 255, 255, .3); }
 .cp-top-title b { font-family: var(--ds-display); letter-spacing: -.01em; }
 .cp-top-btn { border-radius: 12px !important; }
@@ -838,7 +842,7 @@ html body.in-app .txp-gen-btn, .txp-gen .btn-primary.txp-big { background: linea
 .cp-root input:focus, .cp-root select:focus, .cp-root textarea:focus { border-color: var(--ds-p-500) !important; box-shadow: var(--ds-ring) !important; }
 .cp-root input, .cp-root select, .cp-root textarea { border-radius: 12px !important; }
 .cp-btn { border-radius: 12px !important; font-weight: 600 !important; transition: background var(--ds-fast), border-color var(--ds-fast), box-shadow var(--ds-fast) !important; }
-.cp-btn.primary { background: var(--ds-p-700) !important; border-color: var(--ds-p-700) !important; box-shadow: 0 8px 18px -10px rgba(15, 98, 138, .8) !important; }
+.cp-btn.primary { background: var(--ds-p-700) !important; border-color: var(--ds-p-700) !important; box-shadow: 0 8px 18px -10px rgba(var(--ds-c700), .8) !important; }
 .cp-btn.primary:hover { background: var(--ds-p-800) !important; }
 .cp-day.on, .cp-chip.on { background: var(--ds-p-50) !important; border-color: var(--ds-p-500) !important; color: var(--ds-p-900) !important; }
 .cp-tag.ok { background: var(--ds-ok-bg) !important; color: var(--ds-ok) !important; }
@@ -928,7 +932,7 @@ body.cp-open .trash-fab { display: none !important; }
 .ds-tour-scrim { position: absolute; inset: 0; background: transparent; }
 .ds-tour.centered .ds-tour-scrim { background: rgba(8, 24, 40, .55); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 .ds-tour-spot {
-  position: absolute; left: 0; top: 0; border-radius: 16px; box-shadow: 0 0 0 9999px rgba(8, 24, 40, .55), 0 0 0 3px var(--ds-p-300), 0 0 30px 6px rgba(48, 182, 218, .45);
+  position: absolute; left: 0; top: 0; border-radius: 16px; box-shadow: 0 0 0 9999px rgba(8, 24, 40, .55), 0 0 0 3px var(--ds-p-300), 0 0 30px 6px rgba(var(--ds-c400), .45);
   transition: transform var(--ds-slow) var(--ds-ease), width var(--ds-slow) var(--ds-ease), height var(--ds-slow) var(--ds-ease), opacity var(--ds-mid); pointer-events: none;
 }
 .ds-tour.centered .ds-tour-spot { box-shadow: none; }
@@ -936,7 +940,7 @@ body.cp-open .trash-fab { display: none !important; }
   position: absolute; width: min(380px, calc(100vw - 24px)); background: #fff; border-radius: 22px; box-shadow: var(--ds-sh-3); padding: 16px 18px 16px;
   outline: none; transition: left var(--ds-slow) var(--ds-ease), top var(--ds-slow) var(--ds-ease);
 }
-.ds-tour.centered .ds-tour-card { left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; }
+.ds-tour.centered .ds-tour-card { left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 24px)); max-height: calc(var(--app-h, 100vh) - 24px); overflow: auto; }
 .ds-tour-in { animation: dsTourIn var(--ds-slow) var(--ds-ease) both; }
 .ds-tour.centered .ds-tour-in { animation: dsTourInC var(--ds-slow) var(--ds-ease) both; }
 @keyframes dsTourIn { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
@@ -976,7 +980,7 @@ body.ds-touring #trash-fab { visibility: hidden; }
   transform: translateX(24px); opacity: 0; transition: transform var(--ds-slow) var(--ds-ease), opacity var(--ds-mid);
 }
 .ds-help.on .ds-help-panel { transform: none; opacity: 1; }
-.ds-help-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 18px) 18px 16px; background: linear-gradient(135deg, var(--ds-p-700), var(--ds-p-800) 60%, #0A2A44); color: #fff; }
+.ds-help-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 18px) 18px 16px; background: linear-gradient(135deg, var(--ds-p-700), var(--ds-p-800) 60%, var(--ds-p-900)); color: #fff; }
 .ds-help-head h2 { margin: 0; font-family: var(--ds-display); font-size: 21px; font-weight: 800; color: #fff; }
 .ds-help-head p { margin: 2px 0 0; font-size: 13px; color: rgba(255, 255, 255, .85); }
 .ds-help-x { border: 0; background: rgba(255, 255, 255, .14); color: #fff; width: 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
@@ -1012,9 +1016,10 @@ body.ds-touring #trash-fab { visibility: hidden; }
 .ds-help-none { text-align: center; color: var(--ds-ink-3); font-size: 13px; margin: 16px 0; }
 .ds-help-foot { text-align: center; color: var(--ds-ink-3); font-size: 12px; margin: 20px 0 0; }
 
-/* The Move Better mark in full colour (img/logo-mark.svg), always on white, as in the logo itself. */
+/* The logo of the clinic (js/brand.js sets --brand-logo), always on white. A wide logo gets a wider tile. */
 .ds-brand-tile, html body.in-app .logo-box.ds-brand-tile, .auth-brand-panel .ds-brand-tile, #a-nav .ds-nav-brand .logo { background: #fff !important; border: 0 !important; display: flex; align-items: center; justify-content: center; overflow: hidden; box-shadow: 0 4px 14px -6px rgba(8, 24, 40, .5) !important; }
-.ds-brand-tile .ds-brand-mark, #a-nav .ds-nav-brand .logo .ds-brand-mark { width: 84%; height: 84%; object-fit: contain; }
+.ds-brand-tile .ds-brand-mark, #a-nav .ds-nav-brand .logo .ds-brand-mark { display: block; width: 84%; height: 84%; background: var(--brand-logo) center / contain no-repeat; }
+.ds-brand-tile img.ds-auth-mark { display: block; width: 100%; height: 100%; }
 
 /* Same light look everywhere: Chrome's automatic dark mode must not recolour the pages. */
 :root { color-scheme: only light; }
@@ -1031,6 +1036,7 @@ body.ds-touring #trash-fab { visibility: hidden; }
 html body.in-app #as-form[hidden], html body.in-app #as-note [hidden], #as-note[hidden], .assessment-footer [hidden], #an-missing[hidden] { display: none !important; }
 .an-box { background: #fff; border: 1px solid var(--ds-line-2); border-radius: 20px; box-shadow: var(--ds-sh-1); overflow: hidden; } .an-box:focus-within { border-color: var(--ds-p-500); box-shadow: var(--ds-ring); }
 html body.in-app #an-text { display: block; width: 100%; box-sizing: border-box; min-height: 190px; margin: 0; padding: 18px; border: 0 !important; border-radius: 0; outline: 0; box-shadow: none !important; background: transparent !important; resize: none; overflow-y: auto; font: inherit; font-size: 16px; line-height: 1.6; color: var(--ds-ink); }
+#an-count { padding: 4px 18px 0; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ds-ink-3); } #an-count.ok { color: var(--ds-ok); }
 .an-voice { display: flex; align-items: center; gap: 12px; padding: 10px 14px 14px 18px; }
 #an-voice-title { margin-left: auto; font-size: 14px; font-weight: 600; color: var(--ds-ink-2); white-space: nowrap; }
 #inline-record-btn { width: 58px; height: 58px; flex-shrink: 0; padding: 0; border: 0; border-radius: 50%; background: var(--ds-p-700); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; }
@@ -1050,14 +1056,14 @@ html body.in-app #an-text { display: block; width: 100%; box-sizing: border-box;
 #inline-record-btn:focus-visible { outline: 2px solid var(--ds-p-700); outline-offset: 2px; }
 
 /* =====================================================================
-   The Move Better look: navy and sky blue from the logo, and one colour
-   of its own for every part of the app. Colours only; no layout.
+   The clinic's look: the colours of its logo, and one colour of its own
+   for every part of the app. Colours only; no layout.
    ===================================================================== */
 :root {
-  --mb-deep: linear-gradient(120deg, #0A2A44 0%, #103F63 45%, #0F628A 100%);
-  --mb-line: linear-gradient(90deg, #30B6DA 0%, #6FCBE8 55%, #8A8E91 100%);      /* the line under the name in the logo */
+  --mb-deep: linear-gradient(120deg, var(--ds-p-900) 0%, var(--ds-p-800) 45%, var(--ds-p-700) 100%);
+  --mb-line: linear-gradient(90deg, var(--ds-p-400) 0%, var(--ds-p-300) 55%, var(--line-end) 100%);      /* closes the header */
   --mb-ribbon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 200' preserveAspectRatio='xMaxYMid slice'%3E%3Cpath d='M130 220C190 150 230 130 270 90S330 10 330 -20h40c10 60 -20 95 -60 130S210 170 180 220z' fill='%2330B6DA' fill-opacity='.28'/%3E%3Cpath d='M230 220c40 -60 90 -70 120 -110s40 -80 45 -130h30v240z' fill='%2330B6DA' fill-opacity='.14'/%3E%3C/svg%3E");
-  --acc: #1A9AC3; --acc-2: #0F628A; --acc-bg: #E6F5FC;
+  --acc: var(--ds-p-500); --acc-2: var(--ds-p-700); --acc-bg: var(--ds-p-75);
 }
 #register, [data-go=register] { --acc: #17A89A; --acc-2: #0B7A70; --acc-bg: #E3F6F3; }
 #assessment, [data-go=assessment] { --acc: #F07A63; --acc-2: #CF4A3B; --acc-bg: #FFEFEB; }
@@ -1069,15 +1075,15 @@ html body.in-app #an-text { display: block; width: 100%; box-sizing: border-box;
 html body.in-app #app-section { background: transparent !important; }
 html body.in-app:before {
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(760px 460px at 100% 0, #D3EEF9, transparent 70%), radial-gradient(640px 520px at 0 100%, #E7E8FD, transparent 70%), radial-gradient(460px 360px at 78% 100%, #FFF0EA, transparent 70%), var(--ds-bg);
+  background: radial-gradient(760px 460px at 100% 0, var(--wash-1), transparent 70%), radial-gradient(640px 520px at 0 100%, var(--wash-2), transparent 70%), radial-gradient(460px 360px at 78% 100%, var(--wash-3), transparent 70%), var(--ds-bg);
 }
-.auth-page { background: radial-gradient(900px 520px at 100% 0, #CBEBF8, transparent 65%), radial-gradient(700px 520px at 0 100%, #E3E5FD, transparent 65%), radial-gradient(520px 380px at 100% 100%, #FFEDE6, transparent 70%), var(--ds-bg) !important; }
+.auth-page { background: radial-gradient(900px 520px at 100% 0, var(--wash-1), transparent 65%), radial-gradient(700px 520px at 0 100%, var(--wash-2), transparent 65%), radial-gradient(520px 380px at 100% 100%, var(--wash-3), transparent 70%), var(--ds-bg) !important; }
 
 /* Header: navy, closed by the logo's line */
 html body.in-app .header { background: var(--mb-deep) !important; color: #fff !important; box-shadow: 0 8px 24px -14px rgba(8, 24, 40, .6) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
 html body.in-app .header:after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--mb-line); pointer-events: none; }
-html body.in-app .header .logo-box { width: 44px !important; height: 44px !important; border-radius: 13px !important; }
-html body.in-app .header-info h1 { color: #BFE4F3 !important; }
+html body.in-app .header .logo-box { width: calc(44px * var(--brand-wide, 1)) !important; flex-shrink: 0; height: 44px !important; border-radius: 13px !important; }
+html body.in-app .header-info h1 { color: var(--ds-p-150) !important; }
 html body.in-app #a-title { color: #fff !important; }
 #a-help { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .22); color: #fff; }
 #a-help:hover { background: rgba(255, 255, 255, .22); color: #fff; border-color: rgba(255, 255, 255, .4); }
@@ -1089,19 +1095,19 @@ html body.in-app .header :focus-visible { outline-color: #fff; }
 #a-nav button.on:hover .ic { background: linear-gradient(140deg, var(--acc), var(--acc-2)) !important; }
 #a-nav button:hover .ic { background: var(--acc-bg); }
 @media (min-width: 1024px) {
-  html body.in-app #a-nav { background: var(--mb-ribbon) right bottom / 420px auto no-repeat, linear-gradient(175deg, #103F63, #0A2A44) !important; border-right: 0 !important; }
-  #a-nav .ds-nav-brand .logo { width: 48px; height: 48px; border-radius: 14px; flex-shrink: 0; }
+  html body.in-app #a-nav { background: var(--mb-ribbon) right bottom / 420px auto no-repeat, linear-gradient(175deg, var(--ds-p-800), var(--ds-p-900)) !important; border-right: 0 !important; }
+  #a-nav .ds-nav-brand .logo { width: calc(48px * var(--brand-wide, 1)); max-width: 92px; height: 48px; border-radius: 14px; flex-shrink: 0; }
   #a-nav .ds-nav-brand b { color: #fff; font-size: 17px; }
-  #a-nav .ds-nav-brand small { color: #A9DEF1; }
-  #a-nav button:not(.ds-nav-help) { color: #C6DCEA !important; }
+  #a-nav .ds-nav-brand small { color: var(--ds-p-200); }
+  #a-nav button:not(.ds-nav-help) { color: rgba(255, 255, 255, .8) !important; }
   #a-nav button:not(.ds-nav-help):hover { background: rgba(255, 255, 255, .07); color: #fff !important; }
   #a-nav button:not(.ds-nav-help):not(.on):hover .ic { background: transparent; }
   #a-nav button.on:not(.ds-nav-help) { background: rgba(255, 255, 255, .13); color: #fff !important; }
-  #a-nav button:focus-visible { outline-color: #6FCBE8; }
+  #a-nav button:focus-visible { outline-color: var(--ds-p-300); }
   #a-nav .ds-nav-foot .ds-nav-help { background: rgba(255, 255, 255, .95); }
 }
 #a-sheet .it i { background: var(--acc-bg) !important; color: var(--acc-2); }
-#a-sheet [data-clinic-profile] { --acc-2: #0F628A; --acc-bg: #E0F3FB; }
+#a-sheet [data-clinic-profile] { --acc-2: var(--ds-p-700); --acc-bg: var(--ds-p-75); }
 #a-sheet [data-team] { --acc-2: #4F4FCB; --acc-bg: #F0EFFE; }
 #a-sheet [data-security] { --acc-2: #CF4A3B; --acc-bg: #FFEFEB; }
 #a-sheet [data-help] { --acc-2: #0B7A70; --acc-bg: #E3F6F3; }
@@ -1111,33 +1117,45 @@ html body.in-app .header :focus-visible { outline-color: #fff; }
 html body.in-app .section .ds-h-ic, .ds-form-head > .ds-ic, .ds-form-head > [data-ds-icon] { color: var(--acc-2); }
 
 /* Main buttons */
-html body.in-app .btn-primary:not(.btn-draft), .ds-btn-primary, .auth-btn:not(:disabled) { background: linear-gradient(135deg, #147EA6, #103F63) !important; border-color: transparent !important; box-shadow: 0 10px 20px -12px rgba(16, 63, 99, .9) !important; }
-html body.in-app .btn-primary:not(.btn-draft):hover, .ds-btn-primary:hover, .auth-btn:not(:disabled):hover { background: linear-gradient(135deg, #0F628A, #0A2A44) !important; }
+html body.in-app .btn-primary:not(.btn-draft), .ds-btn-primary, .auth-btn:not(:disabled) { background: linear-gradient(135deg, var(--ds-p-600), var(--ds-p-800)) !important; border-color: transparent !important; box-shadow: 0 10px 20px -12px rgba(var(--ds-c800), .9) !important; }
+html body.in-app .btn-primary:not(.btn-draft):hover, .ds-btn-primary:hover, .auth-btn:not(:disabled):hover { background: linear-gradient(135deg, var(--ds-p-700), var(--ds-p-900)) !important; }
 html body.in-app .btn-primary:not(.btn-draft):disabled { background: #BFCEDB !important; box-shadow: none !important; }
 
 /* Dashboard: greeting in the logo's colours, figures in four colours */
-.ds-hero { background: var(--mb-ribbon) right center / cover no-repeat, linear-gradient(115deg, #103F63 0%, #0F628A 65%, #11709A 100%) !important; border: 0 !important; box-shadow: 0 18px 36px -22px rgba(16, 63, 99, .9) !important; }
-.ds-hero-date { color: #BDE8F6 !important; }
+.ds-hero { background: var(--mb-ribbon) right center / cover no-repeat, linear-gradient(115deg, var(--ds-p-800) 0%, var(--ds-p-700) 65%, var(--ds-p-600) 100%) !important; border: 0 !important; box-shadow: 0 18px 36px -22px rgba(var(--ds-c800), .9) !important; }
+.ds-hero-date { color: var(--ds-p-150) !important; }
 html body.in-app .content .ds-hero-hi { color: #fff !important; }
-html body.in-app #dashboard-welcome.ds-hero-msg, .ds-hero .ds-hero-msg { color: #E3F3FA !important; }
+html body.in-app #dashboard-welcome.ds-hero-msg, .ds-hero .ds-hero-msg { color: var(--ds-p-75) !important; }
 .ds-hero .ds-quick-btn { border-color: transparent; }
-.ds-hero .ds-quick-btn:first-child, .ds-hero .ds-quick-btn:first-child:hover { background: linear-gradient(135deg, #6FD3EE, #30B6DA); color: #0A2A44; border-color: transparent; }
-.ds-hero .ds-quick-btn:first-child span { color: #0A2A44; }
-.ds-kpi[data-tone=teal] { --acc: #30B6DA; --acc-2: #0F628A; }
+.ds-hero .ds-quick-btn:first-child, .ds-hero .ds-quick-btn:first-child:hover { background: linear-gradient(135deg, var(--ds-p-300), var(--ds-p-400)); color: var(--ds-p-900); border-color: transparent; }
+.ds-hero .ds-quick-btn:first-child span { color: var(--ds-p-900); }
+.ds-kpi[data-tone=teal] { --acc: var(--ds-p-400); --acc-2: var(--ds-p-700); }
 .ds-kpi[data-tone=amber] { --acc: #F0AE3C; --acc-2: #B96A00; }
 .ds-kpi[data-tone=blue] { --acc: #8B7FF2; --acc-2: #4F4FCB; }
 .ds-kpi[data-tone=coral] { --acc: #F58A73; --acc-2: #CF4A3B; }
 html body.in-app .ds-kpi .ds-kpi-ic { background: linear-gradient(140deg, var(--acc), var(--acc-2)) !important; color: #fff !important; }
 
-/* Sign-in */
-.auth-brand-panel { background: var(--mb-ribbon) right center / cover no-repeat, linear-gradient(150deg, #0F628A 0%, #103F63 50%, #0A2A44 100%) !important; }
+/* Sign in, sign up and sign out carry the app's own name, symbol and colour: Dr. Sakhi, always in this blue, whatever the
+   clinic's colours are. The pattern is the curve of the symbol. */
+.auth-page {
+  --ds-p-50: #EEF8FD; --ds-p-75: #E6F5FC; --ds-p-100: #D6EFF9; --ds-p-150: #BFE4F3; --ds-p-200: #A9DEF1; --ds-p-300: #6FCBE8; --ds-p-400: #30B6DA;
+  --ds-p-500: #1A9AC3; --ds-p-600: #147EA6; --ds-p-700: #0F628A; --ds-p-800: #103F63; --ds-p-900: #0A2A44;
+  --ds-c400: 48, 182, 218; --ds-c700: 15, 98, 138; --ds-c800: 16, 63, 99; --ds-bg: #F3F8FC; --ds-line: #DCE7F0; --ds-ring: 0 0 0 3px rgba(48, 182, 218, .28);
+  --mb-navy: var(--ds-p-800); --mb-cyan: var(--ds-p-500); --mb-light: var(--ds-p-50); --mb-mid: var(--ds-p-700);
+  --color-primary: var(--ds-p-700); --color-primary-dark: var(--ds-p-800);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='%230F628A' stroke-opacity='.08' stroke-width='9' stroke-linecap='round'%3E%3Cpath d='M20 96A58 58 0 0 0 118 134M150 20A58 58 0 0 0 206 92M126 214A58 58 0 0 1 206 168'/%3E%3C/svg%3E") 0 0 / 220px, radial-gradient(900px 620px at 50% 0, #fff, transparent 75%), #E9F4FA !important;
+}
+.auth-page .ds-auth-logo.ds-brand-tile { background: linear-gradient(145deg, var(--ds-p-500), var(--ds-p-800)) !important; }
+.auth-brand-panel .ds-auth-logo.ds-brand-tile { background: rgba(255, 255, 255, .18) !important; }
+.auth-brand-panel { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='%23ffffff' stroke-opacity='.08' stroke-width='9' stroke-linecap='round'%3E%3Cpath d='M20 96A58 58 0 0 0 118 134M150 20A58 58 0 0 0 206 92M126 214A58 58 0 0 1 206 168'/%3E%3C/svg%3E") 0 0 / 220px, linear-gradient(150deg, var(--ds-p-600), var(--ds-p-800) 80%) !important; }
+.auth-brand-panel .auth-brand-sub, .auth-brand-panel .auth-brand-feat, .auth-brand-panel .auth-logo-name span { color: rgba(255, 255, 255, .92) !important; }
 .auth-brand-panel:before, .auth-brand-panel:after { display: none; }
 .auth-brand-panel .auth-logo-box { width: 72px; height: 72px; border-radius: 18px !important; }
-.auth-brand-panel .auth-logo-name { font-family: var(--ds-display); font-size: 22px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
-.auth-brand-panel .auth-logo-name span { margin-top: 4px; padding-top: 6px; border-top: 2px solid #30B6DA; font-family: var(--ds-font); letter-spacing: 0; text-transform: none; }
+.auth-brand-panel .auth-logo-name { font-family: var(--ds-display); font-size: 22px; font-weight: 800; }
+.auth-brand-panel .auth-logo-name span { margin-top: 4px; padding-top: 6px; border-top: 2px solid var(--ds-p-400); font-family: var(--ds-font); letter-spacing: 0; text-transform: none; }
 .auth-brand-footer { color: rgba(255, 255, 255, .7) !important; }
 .auth-mobile-logo .auth-mobile-logo-box { width: 60px !important; height: 60px !important; border-radius: 16px !important; box-shadow: 0 6px 18px -10px rgba(8, 24, 40, .5), 0 0 0 1px var(--ds-line) !important; }
-.auth-mobile-logo-name { color: var(--ds-p-800) !important; font-size: 21px !important; letter-spacing: .05em; text-transform: uppercase; padding-bottom: 5px; border-bottom: 2px solid #30B6DA; }
+.auth-mobile-logo-name { color: var(--ds-p-800) !important; font-size: 21px !important; padding-bottom: 5px; border-bottom: 2px solid var(--ds-p-400); }
 
 /* Panels that open over the page */
 .view-panel-header, .pt-panel-header, .sched-header, .cp-top, .ds-help-head { background: var(--mb-ribbon) right center / auto 220% no-repeat, var(--mb-deep) !important; }
@@ -1146,3 +1164,44 @@ html body.in-app .ds-kpi .ds-kpi-ic { background: linear-gradient(140deg, var(--
 
 /* Treatment plan on a phone: the use counter goes below the heading instead of over it */
 @media (max-width: 699px) { .txp-top-l { flex: 1 1 100%; } }
+
+/* ---------- The clinic's new look: "sign in again" and the welcome (js/brand.js) ---------- */
+body.bw-open { overflow: hidden; }
+.bw { position: fixed; inset: 0; z-index: 100002; display: flex; overflow: auto; padding: calc(env(safe-area-inset-top, 0px) + 20px) 20px calc(env(safe-area-inset-bottom, 0px) + 20px); font-family: var(--ds-font); text-align: center; }
+.bw-box { margin: auto; position: relative; max-width: 460px; }
+.bw h2 { margin: 0; font-family: var(--ds-display); letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
+.bw p { margin: 0; line-height: 1.6; text-wrap: pretty; }
+.bw-logo.ds-brand-tile { width: calc(104px * var(--brand-wide, 1)); max-width: 220px; height: 104px; border-radius: 28px; margin: 0 auto; }
+.bw-again { background: rgba(8, 24, 40, .5); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: bwFade .25s ease both; }
+.bw-again .bw-box { background: #fff; border-radius: 28px; padding: 32px 26px 26px; box-shadow: var(--ds-sh-3); animation: bwRise .45s var(--ds-ease) both; }
+.bw-again .bw-logo { box-shadow: 0 0 0 1px var(--ds-line), 0 14px 30px -18px rgba(var(--ds-c800), .8) !important; }
+.bw-again h2 { margin-top: 20px; font-size: 22px; color: var(--ds-ink); }
+.bw-again p { margin: 8px 0 22px; font-size: 15px; color: var(--ds-ink-2); }
+.bw .ds-btn { min-height: 50px; padding: 0 30px; font-size: 16px; font-weight: 700; border-radius: 99px; }
+.bw-hello { color: #fff; background: radial-gradient(90% 60% at 50% 28%, rgba(var(--ds-c400), .55), transparent 70%), linear-gradient(165deg, var(--ds-p-700), var(--ds-p-900)); animation: bwFade .5s ease both; }
+.bw-hello.bye { opacity: 0; transform: scale(1.03); transition: opacity .3s ease, transform .3s ease; }
+.bw-stage { position: relative; height: 190px; display: flex; align-items: center; justify-content: center; }
+.bw-hello .bw-logo { position: relative; box-shadow: 0 24px 60px -20px rgba(0, 0, 0, .6) !important; animation: bwPop .9s cubic-bezier(.2, 1.5, .4, 1) .15s both; }
+.bw-ring { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .7); opacity: 0; animation: bwRing 2.6s ease-out .7s 2; }
+.bw-ring.two { animation-delay: 1.2s; }
+.bw-rays { position: absolute; left: 50%; top: 50%; }
+.bw-rays i { position: absolute; width: 4px; height: 22px; margin: -11px -2px; border-radius: 4px; background: var(--ds-p-300); opacity: 0; transform: rotate(var(--r)) translateY(-70px) scaleY(.2); animation: bwRay .9s ease-out calc(.55s + var(--d)) both; }
+.bw-hi { margin-top: 6px !important; font-size: 17px; font-weight: 600; color: rgba(255, 255, 255, .86); animation: bwRise .6s var(--ds-ease) .75s both; }
+.bw-hello h2 { font-size: clamp(27px, 7vw, 38px); font-weight: 800; line-height: 1.15; color: #fff; animation: bwRise .6s var(--ds-ease) .9s both; }
+.bw-line { display: block; width: 72px; height: 4px; border-radius: 4px; margin: 16px auto 18px; background: linear-gradient(90deg, var(--ds-p-300), #fff); transform-origin: center; animation: bwLine .7s var(--ds-ease) 1.15s both; }
+.bw-ready { font-size: 15.5px; color: rgba(255, 255, 255, .9); animation: bwRise .6s var(--ds-ease) 1.25s both; }
+.bw-thanks { margin-top: 14px !important; font-size: 16.5px; font-weight: 500; color: #fff; animation: bwRise .8s var(--ds-ease) 1.55s both; }
+.bw-go.ds-btn { margin-top: 26px; border: 0; background: #fff; color: var(--ds-p-800); box-shadow: 0 16px 34px -16px rgba(0, 0, 0, .6); animation: bwRise .6s var(--ds-ease) 1.9s both; }
+.bw-go.ds-btn:hover { background: var(--ds-p-50); }
+.bw-go.ds-btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.bw-petals { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.bw-petals i { position: absolute; left: var(--x); bottom: -24px; width: var(--s); height: var(--s); border-radius: 60% 0 60% 0; background: rgba(255, 255, 255, .5); opacity: 0; animation: bwFloat var(--t) linear var(--d) infinite; }
+.bw-petals i:nth-child(3n) { background: var(--ds-p-300); } .bw-petals i:nth-child(4n) { background: var(--ds-p-100); }
+@keyframes bwFade { from { opacity: 0; } }
+@keyframes bwRise { from { opacity: 0; transform: translateY(18px); } }
+@keyframes bwPop { from { opacity: 0; transform: scale(.3) rotate(-8deg); } }
+@keyframes bwLine { from { transform: scaleX(0); } }
+@keyframes bwRing { 0% { opacity: .8; transform: scale(.8); } 100% { opacity: 0; transform: scale(2.3); } }
+@keyframes bwRay { 0% { opacity: 0; } 40% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--r)) translateY(-104px) scaleY(1); } }
+@keyframes bwFloat { 0% { opacity: 0; transform: none; } 12% { opacity: .7; } 100% { opacity: 0; transform: translateY(calc(var(--app-h, 100vh) * -1.05)) rotate(420deg); } }
+@media (prefers-reduced-motion: reduce) { .bw, .bw * { animation: none !important; } .bw-petals, .bw-ring { display: none; } }

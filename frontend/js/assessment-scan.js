@@ -227,7 +227,7 @@
     var me = S, bridge = window.AndroidBridge;
     $('scan-off').hidden = true;
     if (bridge && typeof bridge.hasCamera !== 'function')
-      return cameraProblem('Update the app to use the camera', 'This version of the Move Better app cannot open the camera. Until you update, take a photo with your camera app and upload it here.');
+      return cameraProblem('Update the app to use the camera', 'This version of the app cannot open the camera. Until you update, take a photo with your camera app and upload it here.');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
       return cameraProblem('The camera is not available here', 'Upload a photo or a PDF of the sheet instead.');
     hint('starting');
@@ -239,7 +239,7 @@
       if (S !== me) return;
       S.starting = false;
       if (e.name === 'NotAllowedError' || e.name === 'SecurityError')
-        cameraProblem('Camera permission is off', bridge ? 'Allow the camera for Move Better in your phone\'s Settings, under Apps, then try again.' : 'Allow the camera for this site in your browser, then try again.', true);
+        cameraProblem('Camera permission is off', bridge ? 'Allow the camera for this app in your phone\'s Settings, under Apps, then try again.' : 'Allow the camera for this site in your browser, then try again.', true);
       else if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') cameraProblem('No camera was found', 'Upload a photo or a PDF of the sheet instead.', true);
       else cameraProblem('The camera did not start', 'Another app may be using it. Close that app and try again.', true);
       return;
@@ -445,21 +445,54 @@
     else $('scan-hint').textContent = '';
   }
 
-  async function addPhoto(file, me) {
+  async function photoPixels(file) {
     var bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(function () { return createImageBitmap(file); });
     var k = Math.min(1, 3000 / Math.max(bmp.width, bmp.height)), img = pixels(bmp, Math.round(bmp.width * k), Math.round(bmp.height * k));
     bmp.close();
-    var page = { image: img, print: null, sharp: 1, light: 128 };
+    return img;
+  }
+  // A photo of a sheet on a table is cut out like a camera page. A clean scan is kept whole.
+  async function cutSheet(eye, img) {
+    var s = 560 / Math.max(img.width, img.height), c = pictureOf(img), small = pixels(c, Math.round(img.width * s), Math.round(img.height * s));
+    c.width = c.height = 0;
+    var seen = await eye.call({ type: 'frame', image: small }, [small.data.buffer]);
+    return eye.call({ type: 'flatten', image: img, quad: seen.quad && seen.cover > 0.4 ? seen.quad : null });
+  }
+
+  /** One sheet from a photo or a PDF, straight and cut out, as a JPEG: the letterpad on the clinic details page. */
+  async function sheet(file) {
+    var img;
+    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) {
+      var doc = await (await loadPdf()).getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
+      try { img = await pdfPixels(await doc.getPage(1)); } finally { doc.destroy(); }
+    } else {
+      try { img = await photoPixels(file); } catch (e) { throw new Error('Please choose a photo, picture or PDF.'); }
+      var eye = null, late;
+      try {   // without the straightener (no connection, old phone) the photo is used as it is
+        eye = new Helper('eye');
+        img = (await Promise.race([cutSheet(eye, img), new Promise(function (_, no) { late = setTimeout(function () { no(new Error('slow')); }, 40000); })])).image;
+      } catch (e) { img = await photoPixels(file); }
+      clearTimeout(late); if (eye) eye.stop();
+    }
+    var full = pictureOf(img), k = Math.min(1, 2000 / Math.max(img.width, img.height)), out = canvasOf(Math.round(img.width * k), Math.round(img.height * k));
+    out.getContext('2d').drawImage(full, 0, 0, out.width, out.height);
+    return toBlob(out, 'image/jpeg', 0.9);
+  }
+
+  async function addPhoto(file, me) {
+    var img = await photoPixels(file), page = { image: img, print: null, sharp: 1, light: 128 };
     if (!me.eyeFailed) {
-      // A photo of a sheet on a table is cut out like a camera page. A clean scan is kept whole.
-      var s = 560 / Math.max(img.width, img.height), c = pictureOf(img), small = pixels(c, Math.round(img.width * s), Math.round(img.height * s));
-      c.width = c.height = 0;
-      try {
-        var seen = await me.eye.call({ type: 'frame', image: small }, [small.data.buffer]);
-        page = await me.eye.call({ type: 'flatten', image: img, quad: seen.quad && seen.cover > 0.4 ? seen.quad : null });
-      } catch (e) { if (S !== me) return; }
+      try { page = await cutSheet(me.eye, img); } catch (e) { if (S !== me) return; }
     }
     if (S === me) await addPage(page, page.sharp < BLURRED * 0.7 ? 'blur' : '', true);
+  }
+
+  async function pdfPixels(pg) {
+    var one = pg.getViewport({ scale: 1 }), view = pg.getViewport({ scale: 2000 / Math.max(one.width, one.height) });
+    var c = canvasOf(Math.round(view.width), Math.round(view.height)), x = c.getContext('2d', { willReadFrequently: true });
+    await pg.render({ canvasContext: x, viewport: view, background: '#fff' }).promise;
+    var img = x.getImageData(0, 0, c.width, c.height); c.width = c.height = 0; pg.cleanup();
+    return img;
   }
 
   async function addPdf(file, me, problems) {
@@ -467,10 +500,7 @@
     try {
       for (var n = 1; n <= doc.numPages && S === me; n++) {
         if (S.pages.length >= MAX_PAGES && S.replace == null) { problems.push(file.name + ' has ' + doc.numPages + ' pages. Only the first ones were added.'); break; }
-        var pg = await doc.getPage(n), one = pg.getViewport({ scale: 1 }), view = pg.getViewport({ scale: 2000 / Math.max(one.width, one.height) });
-        var c = canvasOf(Math.round(view.width), Math.round(view.height)), x = c.getContext('2d', { willReadFrequently: true });
-        await pg.render({ canvasContext: x, viewport: view, background: '#fff' }).promise;
-        var img = x.getImageData(0, 0, c.width, c.height); c.width = c.height = 0; pg.cleanup();
+        var img = await pdfPixels(await doc.getPage(n));
         var single = me.replace != null;
         if (S === me) await addPage({ image: img, print: null, sharp: 1, light: 200 }, '', true);
         if (single) break;
@@ -816,5 +846,5 @@
     }
   }
   document.addEventListener('keydown', function (e) { if (S && e.key === 'Escape') { e.preventDefault(); back(); } });
-  window.AssessmentScan = { open: open, onSession: onSession, beforeSave: beforeSave, viewSaved: viewSaved };
+  window.AssessmentScan = { open: open, sheet: sheet, onSession: onSession, beforeSave: beforeSave, viewSaved: viewSaved, loadPdf: loadPdf };
 })();

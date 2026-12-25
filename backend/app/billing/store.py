@@ -134,15 +134,18 @@ class BillingStore:
             raise StaleVersion() from None
         return rec
 
-    def logo(self) -> Optional[bytes]:
-        item = self.t.get_item(Key={"PK": self.clinic_pk, "SK": "LOGO"}).get("Item")
+    def picture(self, sk: str) -> Optional[bytes]:
+        item = self.t.get_item(Key={"PK": self.clinic_pk, "SK": sk}).get("Item")
         return bytes(item["image"]) if item else None
 
-    def save_logo(self, image: Optional[bytes]) -> None:
+    def save_picture(self, sk: str, image: Optional[bytes]) -> None:
         if image is None:
-            self.t.delete_item(Key={"PK": self.clinic_pk, "SK": "LOGO"})
+            self.t.delete_item(Key={"PK": self.clinic_pk, "SK": sk})
         else:
-            self.t.put_item(Item={"PK": self.clinic_pk, "SK": "LOGO", "type": "billing_logo", "image": Binary(image)})
+            self.t.put_item(Item={"PK": self.clinic_pk, "SK": sk, "type": "clinic_picture", "image": Binary(image)})
+
+    def logo(self) -> Optional[bytes]:
+        return self.picture("LOGO")
 
     def services(self) -> List[dict]:
         items = self.t.query_partition("PK", self.clinic_pk, Key("SK").begins_with("SERVICE#"))
@@ -153,6 +156,17 @@ class BillingStore:
             raise StaleVersion()
         rec = {**data, "id": service_id or new_id(), "version": (expected or 0) + 1, "updated_at": now_iso(), "updated_by": user_id}
         return self._save({"PK": self.clinic_pk, "SK": f"SERVICE#{rec['id']}", "type": "billing_service"}, rec, expected)
+
+    # ---------- family plans ----------
+    def family_item(self, plan: dict) -> dict:
+        return {"PK": self.clinic_pk, "SK": f"FAMILY#{plan['id']}", "type": "family_plan", **plan}
+
+    def family_plan(self, plan_id: str) -> Optional[dict]:
+        return self.get(self.clinic_pk, f"FAMILY#{plan_id}") if tenancy.valid_id(plan_id) else None
+
+    def family_plans(self) -> List[dict]:
+        # All of the clinic's plans in one read: a few hundred small records at most.
+        return [_clean(i) for i in self.t.query_partition("PK", self.clinic_pk, Key("SK").begins_with("FAMILY#"))]
 
     # ---------- numbering ----------
     def number_ops(self, kind: str, prefix: str, fy: str, first: int, target: str) -> Tuple[str, List[Tuple[str, dict]]]:
@@ -262,6 +276,13 @@ class BillingStore:
                                        ProjectionExpression="id, plan_id, #n, #d, #s, appointment_id, completed_at",
                                        ExpressionAttributeNames=names)
         return [_clean(i) for i in items]
+
+    def agreed_fee(self, patient_id: str) -> int:
+        """The fee per session of the patient's newest approved treatment plan. Nothing else of the plan is read."""
+        items = self.t.query_partition("PK", self.patient_pk(patient_id), Key("SK").begins_with("TXPLAN#"),
+                                       ProjectionExpression="care")
+        care = [c for c in ((_clean(i) or {}).get("care") for i in items) if c and c.get("fee_paise")]
+        return max(care, key=lambda c: c.get("approved_at") or "")["fee_paise"] if care else 0
 
     # ---------- emails ----------
     def email(self, invoice_id: str, email_id: str) -> Optional[dict]:

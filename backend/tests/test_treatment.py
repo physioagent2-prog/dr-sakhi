@@ -188,6 +188,92 @@ def test_the_first_message_without_the_model(setup, monkeypatch):
     assert a["kind"] == "question" and "not in the record" in a["text"]
 
 
+@pytest.mark.parametrize("reply, fine", [
+    ("Please provide the following information:", False), ("Please provide the following information.", False), ("  ", False),
+    ("I need the following details to plan safely", False), ("Before we start, please tell me：", False),
+    ("Please provide the following information: age and medication.", True), ("Is she taking any medication?", True),
+    ("Please provide the following information:\n1. Age\n2. Medication", True), ("We can start with gentle exercises.", True)])
+def test_an_answer_that_only_announces_a_list_is_refused(reply, fine):
+    from pydantic import ValidationError
+
+    from app.treatment.models import ChatAI
+    data = {"reply": reply, "questions": [], "proposal_summary": "", "changes": []}
+    if fine:
+        assert ChatAI.model_validate(data).reply == reply
+    else:
+        with pytest.raises(ValidationError):
+            ChatAI.model_validate(data)
+        assert ChatAI.model_validate({**data, "questions": ["- Age", " "]}).questions == ["Age"]
+
+
+def _model_says(monkeypatch, *replies):
+    """The real call with its checks and its retry; only the model itself is replaced. Returns the list of calls."""
+    from pydantic import ValidationError
+
+    from app.treatment import llm
+    left, calls = list(replies), []
+
+    def model(kind, system, user, schema, max_tokens):
+        calls.append(user)
+        try:
+            answer = {"ready": False, "questions": [], "proposal_summary": "", "changes": [], **left.pop(0)}
+            parsed, stop = schema.model_validate(answer), "end_turn"
+        except ValidationError:
+            parsed, stop = None, "invalid"
+        return parsed, llm._Usage(100, 50), stop, "groq:test"
+    monkeypatch.setattr(llm, "enabled", lambda: True)
+    monkeypatch.setattr(llm.get_settings(), "AI_MOCK", False)
+    monkeypatch.setattr(llm, "_invoke_any", model)
+    return calls
+
+
+ONLY_INTRO = {"reply": "Please provide the following information:"}
+
+
+def test_the_assistant_never_announces_questions_without_them(setup, monkeypatch):
+    c, h, pid = setup
+    plan = _open(c, h, pid)
+    say = lambda text: c.post(base(pid, plan) + "/chat", headers=h, json={"message": text}).json()["messages"][1]  # noqa: E731
+    # the model slips once: it is asked again, and every question is on its own line
+    asked = ["Current medication: some slow healing", "Pain score: decides the load"]
+    calls = _model_says(monkeypatch, ONLY_INTRO, {**ONLY_INTRO, "questions": asked})
+    a = say("strt creating plan for Asha Mehta")
+    assert len(calls) == 2 and a["kind"] == "question"
+    assert a["text"] == "Please provide the following information:\n- Current medication: some slow healing\n- Pain score: decides the load"
+    # what the doctor told is kept when no usable answer comes back: the plan can be made
+    _model_says(monkeypatch, ONLY_INTRO, ONLY_INTRO)
+    a = say("no medication, pain 4 of 10")
+    assert a["kind"] == "ready" and "following information" not in a["text"]
+
+
+def test_claude_is_asked_again_too(setup, monkeypatch):
+    """Through the Anthropic SDK a refused answer comes as an exception."""
+    from types import SimpleNamespace
+
+    from app.treatment import llm
+    from app.treatment.models import ChatAI
+    answers = [ONLY_INTRO, {**ONLY_INTRO, "questions": ["Age"]}]
+
+    def parse(**kw):
+        parsed = ChatAI.model_validate({"questions": [], "proposal_summary": "", "changes": [], **answers.pop(0)})
+        return SimpleNamespace(parsed_output=parsed, usage=llm._Usage(100, 50), stop_reason="end_turn")
+    monkeypatch.setattr(llm, "enabled", lambda: True)
+    monkeypatch.setattr(llm.get_settings(), "AI_MOCK", False)
+    monkeypatch.setattr(llm, "_mode", 0)
+    monkeypatch.setattr(llm, "_bedrock", lambda region: SimpleNamespace(messages=SimpleNamespace(parse=parse)))
+    monkeypatch.setattr(llm, "_routes", lambda: [("anthropic.test", "x")])
+    parsed, _ = llm.call("chat", "c1", "sys", "hi", ChatAI, 500)
+    assert parsed.questions == ["Age"] and answers == []
+
+
+def test_the_record_itself_is_asked_about_when_the_model_slips_twice(setup, monkeypatch):
+    c, h, pid = setup
+    plan = _open(c, h, pid)
+    _model_says(monkeypatch, ONLY_INTRO, ONLY_INTRO)
+    a = c.post(base(pid, plan) + "/chat", headers=h, json={"message": "strt creating plan for Asha Mehta"}).json()["messages"][1]
+    assert a["kind"] == "question" and a["text"].startswith("These are not in the record") and "\n- " in a["text"]
+
+
 def test_plan_from_instructions_to_approval(setup):
     c, h, pid = setup
     ctx = c.get(f"/api/treatment/patients/{pid}/context?assessment_session=1", headers=h).json()

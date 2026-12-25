@@ -7,6 +7,21 @@ The current version lives in the `VERSION` file.
 
 First structured version.
 
+- Each clinic's own look: the clinic details page starts with the logo, the exact name and a photo of the letterpad
+  (optional). The colours of the app, the PDFs and the emails are made from the logo (`backend/app/brand.py`,
+  `frontend/js/brand.js`), always readable; Move Better keeps its present colours. PDFs are printed on the letterpad, inside
+  its empty part, or on the standard page without one. After the first setup, or a new logo, name or letterpad, the
+  app asks to sign in again and then welcomes the doctor. Dr. Sakhi is the app's own name and symbol: on the phone's
+  icon and the sign in, sign up and sign out screens only, always in the same blue. The logo is no longer set under Billing.
+- PDF and Invoice Design (More): every clinic decides how its treatment plans, appointment plans, invoices and receipts look,
+  with a preview that is the real PDF. Seven ready-made designs; own ones can be saved, named, used and brought back from the
+  history. Order, texts, fonts, colours, paper, tables, watermark, English, Hindi or Marathi, own logo version, signatures,
+  stamp, and pictures and video codes of exercises. What must be on a bill or a plan can't be hidden, and amounts always come
+  from Billing. Owner and admins change designs. See [docs/DOCUMENTS.md](docs/DOCUMENTS.md).
+- Treatment Assistant: every question it asks before the plan is a line of its own. An answer that only announces questions
+  ("Please provide the following information:") is refused and asked for once more; after that the gaps in the record are listed.
+- Assess, via voice: at least 100 characters before Proceed or Save assessment, with a counter under the text. A draft can
+  always be saved; scanned sheets, the form and assessments that were finished before are not affected.
 - Patient registration: only personal information now, with a Save patient button; the Medical history section is gone
   from this page (it is still in the patient's record under Edit Profile, and nothing saved before is removed). New:
   age (required; from the date of birth, or typed), a short description of the problem, the referring doctor (optional), and a fixed +91 with exactly ten

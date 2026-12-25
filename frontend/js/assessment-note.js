@@ -19,6 +19,7 @@
   var paper = '';                            // every line on the scanned pages
   var have = {};                             // answers that are already in the form or the patient's record, as text
 
+  var MIN = 100;                             // characters of a recording, so that there is enough to work with
   var HINT = { voice: 'Tap the microphone and speak. Your words appear here. You can also type.', scan: 'The text from your paper appears here.' };
 
   function $(id) { return document.getElementById(id); }
@@ -69,7 +70,21 @@
   function draw() {
     var box = $('an-text');
     box.value = texts[mode]; box.placeholder = HINT[mode];
-    closeMissing(); grow();
+    closeMissing(); grow(); count();
+  }
+  /** How many characters a recording has; spaces and empty lines in a row count once. */
+  function spoken() { return texts.voice.replace(/\s+/g, ' ').trim().length; }
+  function count() {
+    var el = $('an-count'), n = spoken();
+    el.hidden = mode !== 'voice';
+    el.classList.toggle('ok', n >= MIN);
+    el.textContent = !n ? 'At least ' + MIN + ' characters' : n < MIN ? n + ' of ' + MIN + ' characters' : n + ' characters';
+  }
+  /** How many characters are still missing before a recording can be finished. An assessment that was finished before the
+   *  limit can be saved again as it is, and words next to a scanned sheet have no limit. */
+  function missingCharacters() {
+    if (mode !== 'voice' || texts.scan.trim() || loaded && loaded.done && !changed()) return 0;
+    return Math.max(0, MIN - spoken());
   }
   function grow() {
     var box = $('an-text');
@@ -83,7 +98,7 @@
   function load(a, known) {
     var note = a && a.note && a.note.rows ? a.note : null;
     texts = { voice: (a && a.transcript) || '', scan: (note && note.sheet) || '' };
-    loaded = { voice: texts.voice, scan: texts.scan, note: note };
+    loaded = { voice: texts.voice, scan: texts.scan, note: note, done: !!a && a.status !== 'draft' };
     heard = { text: note && !texts.scan ? texts.voice : null, rows: note && !texts.scan ? note.rows : {} };
     sorted = { text: null, rows: {} };
     paper = (note && note.paper) || ''; have = known || {}; check = {};
@@ -183,7 +198,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
-    $('an-text').addEventListener('input', function () { texts[mode] = this.value; closeMissing(); grow(); });
+    $('an-text').addEventListener('input', function () { texts[mode] = this.value; closeMissing(); grow(); count(); });
     $('an-missing').addEventListener('click', function (e) {
       var b = e.target.closest('[data-an]');
       if (!b) return;
@@ -195,5 +210,5 @@
   });
 
   window.AssessmentNote = { load: load, show: show, addWords: addWords, addSheet: addSheet, sort: sort, organise: organise, showMissing: showMissing,
-    changed: changed, filled: filled, read: read, view: view, toText: toText, known: known };
+    changed: changed, filled: filled, missingCharacters: missingCharacters, read: read, view: view, toText: toText, known: known };
 })();

@@ -13,15 +13,16 @@ const NAV = [
 
 export default function Layout() {
   const { user, logout } = useAuth();
+  const clinic = user?.clinic_name || "Your clinic";
   const [open, setOpen] = useState(false);
 
   return (
     <div className="shell">
       <aside className={`sidebar${open ? " open" : ""}`}>
         <div className="brand">
-          <div className="brand-mark">MB</div>
+          <div className="brand-mark">{clinic.slice(0, 1).toUpperCase()}</div>
           <div>
-            <div className="brand-name">Move Better</div>
+            <div className="brand-name">{clinic}</div>
             <div className="brand-sub">Physio clinic</div>
           </div>
         </div>
@@ -54,7 +55,7 @@ export default function Layout() {
           <button className="icon-btn menu-btn" onClick={() => setOpen(true)} aria-label="Open menu">
             ☰
           </button>
-          <span className="topbar-title">Move Better</span>
+          <span className="topbar-title">{clinic}</span>
         </header>
         <main className="content">
           <Outlet />

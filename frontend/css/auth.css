@@ -8,9 +8,9 @@
 
 /* ---------- Tokens ---------- */
 :root {
-  --auth-navy:       #103F63;
-  --auth-navy-dark:  #0A2A44;
-  --auth-cyan:       #30B6DA;
+  --auth-navy:       var(--ds-p-800);
+  --auth-navy-dark:  var(--ds-p-900);
+  --auth-cyan:       var(--ds-p-400);
   --auth-teal:       #0E9B8A;
   --auth-bg:         #f0f4f8;
   --auth-card-bg:    #ffffff;
@@ -25,13 +25,13 @@
   --auth-warn-bg:    #fffbeb;
   --auth-radius:     12px;
   --auth-radius-sm:  8px;
-  --auth-shadow:     0 4px 24px rgba(16, 63, 99,0.10);
+  --auth-shadow:     0 4px 24px rgba(var(--ds-c800),0.10);
   --auth-transition: 0.18s ease;
 }
 
 /* ---------- Full-screen container ---------- */
 .auth-page {
-  min-height: 100vh;
+  min-height: var(--app-h, 100vh);
   display: flex;
   align-items: stretch;
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
@@ -55,7 +55,7 @@
   top: -80px; right: -80px;
   width: 320px; height: 320px;
   border-radius: 50%;
-  background: rgba(48, 182, 218,0.12);
+  background: rgba(var(--ds-c400),0.12);
   pointer-events: none;
 }
 .auth-brand-panel::after {
@@ -64,7 +64,7 @@
   bottom: -60px; left: -60px;
   width: 240px; height: 240px;
   border-radius: 50%;
-  background: rgba(48, 182, 218,0.08);
+  background: rgba(var(--ds-c400),0.08);
   pointer-events: none;
 }
 .auth-logo-wrap { display: flex; align-items: center; gap: 12px; }
@@ -155,7 +155,7 @@
 .auth-input::placeholder { color: #94a3b8; }
 .auth-input:focus {
   border-color: var(--auth-cyan);
-  box-shadow: 0 0 0 3px rgba(48, 182, 218,0.15);
+  box-shadow: 0 0 0 3px rgba(var(--ds-c400),0.15);
 }
 .auth-input.is-invalid {
   border-color: var(--auth-error);
@@ -308,7 +308,7 @@
   background: #fff; outline: none;
   transition: border-color var(--auth-transition);
 }
-.auth-phone-code:focus { border-color: var(--auth-cyan); box-shadow: 0 0 0 3px rgba(48, 182, 218,0.15); }
+.auth-phone-code:focus { border-color: var(--auth-cyan); box-shadow: 0 0 0 3px rgba(var(--ds-c400),0.15); }
 .auth-phone-num { flex: 1; }
 
 /* ---------- Resend countdown ---------- */

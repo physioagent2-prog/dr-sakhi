@@ -119,7 +119,7 @@ test("every section of the paper form is on the page, saved, and shown in the pa
 
 test("recordings are added to one box; Proceed only reminds, and everything is organised behind it", async ({ page }) => {
   const c = await open(page);
-  const said = ["Knee pain three months, gradual, aching. Takes amlodipine.", "Reflexes are normal. <b>MRI</b> normal."];
+  const said = ["Knee pain three months, gradual, aching. Takes amlodipine. It is worse on the stairs and better after rest.", "Reflexes are normal. <b>MRI</b> normal."];
   const first = { chief_complaint: "Right knee pain", onset: "Gradual", duration: "3 months", pain_types: ["Sharp", "aching"], medications: "Amlodipine", rom: [{ joint: "Knee", active: "100", passive: "", pain: "Mild", limitation: "" }] };
   let n = 0; const sorted: string[] = []; let answer: object = first;
   await page.route("**/voice-notes?**", (r) => { const i = n++; expect(r.request().url()).toContain("sort=false"); return r.fulfill({ status: 201, json: { id: `n${i}`, patient_id: c.patient.id, session_number: 1, created_at: "", transcript: said[i], clinical_notes: "", fields: {} } }); });
@@ -211,6 +211,25 @@ test("the microphone: stop shows the words, and nothing can be saved or switched
   await page.click("#inline-record-btn");
   await expect(page.locator("#an-text")).toHaveValue("Limps");
   await expect(page.locator("#assessment-patient-search")).toBeEnabled();
+
+  // One word is not an assessment: 100 characters before Proceed or Save, but a draft can always be saved
+  const box = page.locator("#an-text"), count = page.locator("#an-count"), proceed = page.getByRole("button", { name: "Proceed" });
+  const save = (status?: string) => page.evaluate((s) => (window as any).saveAssessment(s), status);
+  let sorted = 0;
+  await page.route("**/voice-notes/organise", (r) => { sorted++; return r.fulfill({ json: { fields: { chief_complaint: "Limps" } } }); });
+  await expect(count).toHaveText("5 of 100 characters");
+  await proceed.click();
+  await expect(page.getByText("95 more characters needed").first()).toBeVisible();
+  await shot(page, "10-too-short");
+  await expect(page.locator("#an-missing")).toBeHidden(); expect(await save()).toBe(false); expect(sorted).toBe(0);
+  await box.fill("Limps" + " ".repeat(120)); await expect(count).toHaveText("5 of 100 characters");      // spaces are not words
+  await box.fill("Limps");
+  expect(await save("draft")).toBe(true);
+  await expect(box).toHaveValue("Limps"); expect(await save()).toBe(false);                               // still too short to finish
+  await box.fill("x".repeat(99)); expect(await save()).toBe(false);
+  await box.fill("x".repeat(100)); await expect(count).toHaveText("100 characters");
+  await proceed.click(); await expect(page.locator("#an-missing")).toBeVisible(); await shot(page, "11-enough");
+  expect(await save()).toBe(true); expect((await c.latest()).status).toBe("completed");
   expect(c.errors).toEqual([]);
 });
 

@@ -5,10 +5,11 @@ the backend validates and stores, so an AI draft and a doctor's edit are checked
 Every field is required in the AI schema; empty strings and lists mean "nothing to say".
 """
 
+import re
 from datetime import date as Date
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..schemas import TIME_PATTERN
 
@@ -134,14 +135,28 @@ class ChangeOp(_Answer):
     reason: str
 
 
+# "Please provide the following information:" and nothing after it
+_ONLY_INTRO = re.compile(r"[:：]\s*$|\bfollowing (information|details?|points?|questions?|items?|things?|data)\b[^\n:,]*$", re.I)
+
+
 class ChatAI(_Answer):
-    reply: str = Field(description="At most 60 words")
+    reply: str = Field(description="At most 60 words, complete on its own; it never announces a list")
+    questions: List[str] = Field(default=[], description="Before the plan only: each missing or conflicting point you ask about, one "
+                                 "per entry, naming exactly what you need and why in a few words. At most 3, [] when nothing is asked")
     ready: bool = Field(default=False, description="true = make the plan (again) now, false = still talking")
     start: bool = Field(default=False, description="true = their new message tells you to go ahead now, in any language")
     duration_weeks: int = Field(default=0, description="Weeks they ask for in their new message, 0 = not said")
     sessions_per_week: int = Field(default=0, description="Sessions a week they ask for in their new message, 0 = not said")
     proposal_summary: str = Field(description='"" when no change to the plan is proposed')
     changes: List[ChangeOp]
+
+    @model_validator(mode="after")
+    def _says_something(self):
+        """An empty answer, or one that announces a list and stops, is not an answer: llm.call then asks once more."""
+        self.questions = [q.strip(" -•\t\n") for q in self.questions if q.strip(" -•\t\n")][:3]
+        if not (self.questions or self.changes) and (not self.reply.strip() or _ONLY_INTRO.search(self.reply.strip())):
+            raise ValueError("the reply announces something and does not say it")
+        return self
 
 
 # ---------- stored shapes (doctor-editable) ----------

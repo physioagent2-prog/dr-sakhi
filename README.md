@@ -1,4 +1,4 @@
-# Move Better – physio clinic app
+# Dr. Sakhi – physio clinic app
 
 Version 1.0.0 · see [CHANGELOG.md](CHANGELOG.md)
 
@@ -161,5 +161,6 @@ web/
   src/components/    shared UI
   src/api.ts         API client
   e2e/               Playwright tests
+docs/DOCUMENTS.md    PDF and Invoice Design: how the documents are made and changed
 docs/openapi.json    API contract (regenerate: python -m scripts.export_openapi in backend/)
 ```

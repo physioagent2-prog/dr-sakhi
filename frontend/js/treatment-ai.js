@@ -755,6 +755,7 @@
     box.innerHTML = `<div class="sched-modal" role="dialog" aria-modal="true" aria-labelledby="${id}-t"><div class="sched-header"><h2 id="${id}-t">${title}</h2><p>${sub}</p></div>
       <div class="sched-body">${html}</div><div class="sched-footer">${foot}</div></div>`;
     box.dataset.txo = '1';
+    box.addEventListener('click', e => { if (e.target === box) closeOverlay(); });      // a tap beside the window closes it
     document.body.appendChild(box);
     document.body.style.overflow = 'hidden';
     return box;
@@ -771,11 +772,12 @@
     let prices = [];
     try {
       const [, services] = await Promise.all([Slots.load(), API._fetch('/billing/services', 'GET')]);
-      prices = services.filter(s => s.active && s.kind === 'service' && s.rate_paise);
+      prices = services.filter(s => s.active && s.kind === 'service' && s.rate_paise && s.id !== 'fee-assessment');
     } catch (_) { /* the fee can be typed */ }
     const doctors = Slots.options().members.filter(m => ['owner', 'admin', 'doctor'].includes(m.role) || /doctor|physio/i.test(m.designation));
     const mine = doctors.find(m => m.id === old.doctor_id) || doctors.find(m => m.user_id && m.user_id === me) || doctors[0] || {};
-    const fee = old.fee_paise || (prices.length === 1 ? prices[0].rate_paise : 0);
+    const standard = prices.find(s => s.id === 'fee-session') || (prices.length === 1 ? prices[0] : null);
+    const fee = old.fee_paise || (standard ? standard.rate_paise : 0);
     const fact = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
     const box = overlay('txa', 'Approve Treatment Plan', 'Check the details, then approve.', `
       <div class="txa-facts">${fact('Patient', esc(p.full_name))}${fact('Age', p.age == null ? '–' : `${p.age} years`)}${fact('Duration', plural(st.duration_weeks, 'week'))}

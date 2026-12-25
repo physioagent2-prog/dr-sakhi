@@ -1,6 +1,7 @@
 /* Some Android WebViews report a wrong (tiny) 100vh when the app opens, which squashed the voice notes
    panel to its header and the tour card to one line. Full-screen layers are pinned to the four edges
-   instead, and heights use --app-h (the real window height, set from JS) rather than vh. */
+   instead, and heights use --app-h (the real window height, set from JS) rather than vh. In all files: never a
+   bare vh (the phone tests in web/e2e run with vh as 0). */
 .pt-panel { top: 0 !important; bottom: 0 !important; height: auto !important; max-height: none !important; }
 .pt-panel-body { min-height: 0; flex: 1 1 auto; }
 .pt-panel-overlay { top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: auto !important; height: auto !important; }

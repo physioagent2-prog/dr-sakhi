@@ -84,7 +84,7 @@
       credentials: { registration_number: '', registration_authority: '', owner_qualification: '', council_registration: '', established_year: 0, gst_number: '' },
       emergency: { first_aid_kit: true, fire_extinguisher: false, oxygen_cylinder: false, aed: false, cpr_trained_staff: false, emergency_contact: '', nearest_hospital: '' },
       home_visit: { available: false, radius_km: 0, fee: 0 },
-      capacity: { patients_per_day: 20, session_duration_mins: 45, concurrent_patients: 2 },
+      capacity: { patients_per_day: 20, session_duration_mins: 60, concurrent_patients: 2 },
       trash_days: 60
     };
   }
@@ -242,13 +242,113 @@
         return '<button type="button" class="cp-chip on" data-hol="' + esc(d) + '" aria-label="Remove ' + esc(dayText(d)) + '">' + esc(dayText(d)) + ' &times;</button>';
       }).join('') + '</div>';
   }
+  /* The clinic's look: logo, exact name and letterpad. New pictures stay in S.look until the page is saved. */
+  function pick(id, label, accept) {
+    return '<label class="ds-btn ds-btn-soft cp-pick">' + window.DS.icon('images', 17) + '<span>' + label + '</span><input type="file" id="' + id + '" accept="' + accept + '"></label>';
+  }
+  function lookNote(what) {
+    var L = S.look;
+    return L.busy === what ? '<p class="cp-look-msg" role="status"><span class="cp-spin small"></span>' + (what === 'logo' ? 'Reading your logo\u2019s colours\u2026' : 'Straightening and cleaning the page\u2026') + '</p>'
+      : L.err[what] ? '<p class="cp-err" role="alert">' + esc(L.err[what]) + '</p>' : '';
+  }
+  function hasLogo() { var L = S.look, b = window.Brand.current || {}; return L.logo ? !L.logo.off : !!b.logo_id; }
+  function padNow() { var L = S.look, b = window.Brand.current || {}; return L.pad ? (L.pad.off ? null : L.pad) : b.pad_id ? { image: L.savedPad || '', area: b.pad_area } : null; }
+  function lookCards() {
+    var logo = S.look.logo && !S.look.logo.off ? S.look.logo.image : S.look.logo ? '' : null, pad = padNow();
+    var shown = logo || (logo === null && window.Brand.logoFor(S.data.clinic.name)) || '';
+    var pct = function (v) { return (v * 100).toFixed(2) + '%'; };
+    return card('Clinic logo', '', '<div class="cp-logo-row"><div class="cp-logo-big">' + (shown ? '<img src="' + esc(shown) + '" alt="Clinic logo">' : window.DS.icon('images', 30)) + '</div>' +
+        '<div class="cp-logo-txt"><p>The app\u2019s colours, your PDFs and your emails are made from this logo.</p><div class="cp-logo-acts">' +
+          pick('cp-logo-file', hasLogo() ? 'Change logo' : 'Add your logo', 'image/png,image/jpeg,image/webp') +
+          (hasLogo() ? '<button type="button" class="ds-btn ds-btn-ghost" data-look="logo-off">Remove</button>' : '') + '</div>' + lookNote('logo') +
+        (S.look.logo && !S.look.logo.off ? '<p class="cp-look-ok">' + window.DS.icon('circle-check', 16) + ' Your colours are ready. This page already shows them.</p>' : '') + '</div></div>') +
+      card('Clinic name', 'req', '<div class="cp-grid">' + input('clinic.name', 'Exact name of the clinic, as patients should see it', 'text', { req: 1, full: 1, ph: 'e.g. Sunrise Physiotherapy Clinic', max: 150 }) + '</div>') +
+      card('Clinic letterpad', 'opt', '<div class="cp-pad' + (pad ? ' has' : '') + '"><div class="cp-pad-txt"><p>' +
+        (pad ? 'Every invoice, receipt and plan is printed on this page. Drag the two lines so the writing stays in the empty part.'
+          : 'Add a photo or PDF of your blank letterpad and every invoice, receipt and plan is printed on it. Without one, the app uses a standard page with your logo, name, contact and address.') + '</p>' +
+        '<div class="cp-logo-acts">' + pick('cp-pad-file', pad ? 'Change letterpad' : 'Add letterpad', 'image/*,application/pdf') +
+          (pad ? '<button type="button" class="ds-btn ds-btn-ghost" data-look="pad-off">Remove</button>' : '') + '</div>' + lookNote('pad') + '</div>' +
+        (pad ? '<div class="cp-page" style="--top:' + pct(pad.area.top) + ';--bottom:' + pct(pad.area.bottom) + '">' + (pad.image ? '<img src="' + esc(pad.image) + '" alt="Your letterpad" draggable="false">' : '') +
+          '<div class="cp-page-text" aria-hidden="true"></div>' +
+          ['top', 'bottom'].map(function (k) {
+            return '<button type="button" class="cp-line ' + k + '" data-line="' + k + '" role="slider" aria-label="' + (k === 'top' ? 'Writing starts here' : 'Writing ends here') +
+              '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(pad.area[k] * 100) + '"><span>' + (k === 'top' ? 'Writing starts here' : 'Writing ends here') + '</span></button>';
+          }).join('') + '</div>' : '') + '</div>');
+  }
+  async function chooseLogo(file) {
+    var L = S.look; L.busy = 'logo'; L.err.logo = ''; renderStepOnly();
+    try {
+      var r = await (await window.Brand.call('POST', '/logo/prepare?name=' + encodeURIComponent(S.data.clinic.name || ''), await smaller(file, 1200))).json();
+      if (S.look !== L) return;
+      L.logo = { image: r.image, theme: r.theme };
+      window.Brand.preview({ logo: r.image, theme: r.theme });
+    } catch (e) { L.err.logo = e.message; }
+    L.busy = ''; if (S.look === L && S.root) renderStepOnly();
+  }
+  async function choosePad(file) {
+    var L = S.look; L.busy = 'pad'; L.err.pad = ''; renderStepOnly();
+    try {
+      var r = await (await window.Brand.call('POST', '/letterpad/prepare', await window.AssessmentScan.sheet(file))).json();
+      if (S.look !== L) return;
+      L.pad = { image: r.image, area: r.area, isNew: true };
+    } catch (e) { L.err.pad = e.message; }
+    L.busy = ''; if (S.look === L && S.root) renderStepOnly();
+  }
+  /** Phone photos are bigger than the server takes: send at most this many pixels a side. */
+  async function smaller(file, side) {
+    var bmp;
+    try { bmp = await createImageBitmap(file); } catch (e) { throw new Error('Please choose a PNG or JPEG picture.'); }
+    var k = Math.min(1, side / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+    return new Promise(function (ok) { c.toBlob(ok, 'image/png'); });
+  }
+  function moveLine(k, v) {
+    var pad = padNow(), page = S.root.querySelector('.cp-page'); if (!pad || !page) return;
+    v = k === 'top' ? Math.min(Math.max(v, 0.02), 0.6, pad.area.bottom - 0.3) : Math.max(Math.min(v, 0.98), 0.4, pad.area.top + 0.3);
+    var area = Object.assign({}, pad.area); area[k] = Math.round(v * 1000) / 1000;
+    S.look.pad = Object.assign({}, pad, { area: area });
+    page.style.setProperty('--' + k, (area[k] * 100).toFixed(2) + '%');
+    page.querySelector('.cp-line.' + k).setAttribute('aria-valuenow', Math.round(area[k] * 100));
+  }
+  function onDrag(e) {
+    var line = e.target.closest('[data-line]'); if (!line) return;
+    e.preventDefault(); line.focus(); line.setPointerCapture(e.pointerId);
+    var k = line.dataset.line, box = line.parentNode;
+    var move = function (ev) { var r = box.getBoundingClientRect(); moveLine(k, (ev.clientY - r.top) / r.height); };
+    line.addEventListener('pointermove', move);
+    ['pointerup', 'pointercancel'].forEach(function (n) { line.addEventListener(n, function () { line.removeEventListener('pointermove', move); }, { once: true }); });
+  }
+  function freshLook() {
+    var L = { logo: null, pad: null, busy: '', err: {}, savedPad: '' };
+    S.look = L;
+    var b = window.Brand.current;
+    S.lookVersion = b && b.version;
+    if (!S.lookVersion) window.Brand.load().then(function (x) { if (S.look === L) S.lookVersion = x.version; }).catch(function () {});
+    if (b && b.pad_id) window.Brand.call('GET', '/letterpad').then(function (r) { return r.blob(); }).then(window.Brand.toDataUrl).then(function (u) {
+      L.savedPad = u; if (S.look === L && S.root && S.step === 1 && !L.pad) renderStepOnly();
+    }).catch(function () {});
+  }
+  /** Saves the pictures. Each one that is saved leaves the list, so trying again does not repeat it. */
+  async function saveLook() {
+    var L = S.look, B = window.Brand;
+    if (L.logo) {
+      if (L.logo.off) await B.call('DELETE', '/logo'); else await B.call('PUT', '/logo', await (await fetch(L.logo.image)).blob());
+      L.logo = null; await B.load();
+    }
+    if (L.pad) {
+      if (L.pad.off) { await B.call('DELETE', '/letterpad'); L.savedPad = ''; }
+      else { await B.call('PUT', '/letterpad', { image: L.pad.isNew ? L.pad.image : '', area: L.pad.area }); if (L.pad.isNew) L.savedPad = L.pad.image; }
+      L.pad = null; await B.load();
+    }
+  }
+
   function step1() {
     var c = S.data.clinic;
     var days = '<div class="cp-days">' + DAYS.map(function (d) {
       return '<button type="button" class="cp-day' + (c.working_days.indexOf(d) > -1 ? ' on' : '') + '" data-day="' + d + '" aria-pressed="' + (c.working_days.indexOf(d) > -1) + '">' + d + '</button>';
     }).join('') + '</div>';
-    return card('Clinic details', 'req', '<div class="cp-grid">' +
-        input('clinic.name', 'Clinic name', 'text', { req: 1, full: 1, ph: 'e.g. Move Better Physiotherapy', max: 150 }) +
+    return lookCards() + card('Clinic details', 'req', '<div class="cp-grid">' +
         select('clinic.type', 'Clinic type', CLINIC_TYPES, { req: 1, empty: 'Select type' }) +
         input('clinic.phone', 'Contact number', 'tel', { req: 1, ph: '+91 98765 43210', max: 20, auto: 'tel' }) +
         input('clinic.address', 'Address', 'textarea', { req: 1, full: 1, ph: 'Building, street, area', max: 300 }) +
@@ -383,6 +483,7 @@
     r.addEventListener('input', onInput);
     r.addEventListener('change', onInput);
     r.addEventListener('keydown', onKey);
+    r.addEventListener('pointerdown', onDrag);
     S.root = r;
     return r;
   }
@@ -397,7 +498,7 @@
     var focused = document.activeElement && r.contains(document.activeElement) ? document.activeElement.getAttribute('data-search') : null;
     var pct = Math.round((S.step - 1) / STEPS.length * 100 + 100 / STEPS.length);
     r.innerHTML =
-      '<div class="cp-top"><div class="cp-top-row"><div class="cp-logo ds-brand-tile"><img class="ds-logo-mark ds-brand-mark" src="img/logo-mark.svg?v=1" alt=""></div><div class="cp-top-title"><small>' +
+      '<div class="cp-top"><div class="cp-top-row"><div class="cp-logo ds-brand-tile"><i class="ds-brand-mark"></i></div><div class="cp-top-title"><small>' +
         (edit ? 'Edit clinic profile' : 'Set up your clinic') + '</small><b>' + esc(st.h) + '</b></div>' +
         (edit ? '<button type="button" class="cp-top-btn" data-act="cancel">Cancel</button>' : '<button type="button" class="cp-top-btn" data-act="logout">Sign out</button>') +
       '</div><div class="cp-progress"><div class="cp-progress-meta"><span>Step ' + S.step + ' of ' + STEPS.length + '</span><span>' + pct + '%</span></div>' +
@@ -435,6 +536,11 @@
   /* ---------------- events ---------------- */
   function onInput(e) {
     var t = e.target;
+    if (t.type === 'file') {
+      var file = t.files[0]; if (e.type !== 'change' || !file) return;
+      t.value = '';
+      return t.id === 'cp-logo-file' ? chooseLogo(file) : choosePad(file);
+    }
     // text fields are handled on 'input'; their 'change' fires again on blur and would redraw under a click
     if (e.type === 'change' && t.tagName !== 'SELECT' && t.type !== 'checkbox') return;
     if (t.dataset.search) {
@@ -468,6 +574,8 @@
   }
 
   function onKey(e) {
+    var line = e.target.dataset.line;
+    if (line && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); return moveLine(line, padNow().area[line] + (e.key === 'ArrowUp' ? -0.005 : 0.005)); }
     if (e.key === 'Enter' && e.target.dataset.addinput) { e.preventDefault(); addCustom(e.target.dataset.addinput); }
     if (e.key === 'Enter' && e.target.id === 'cp-neweq') { e.preventDefault(); addEquipment(); }
     if ((e.key === ' ' || e.key === 'Enter') && e.target.classList.contains('cp-chk')) { e.preventDefault(); e.target.click(); }
@@ -505,7 +613,16 @@
     if (d.act === 'next') return next();
     if (d.act === 'back') { S.errors = {}; S.step = Math.max(1, S.step - 1); return renderWizard(); }
     if (d.act === 'save') return save();
-    if (d.act === 'cancel') { close(); return openProfile(); }
+    if (d.act === 'cancel') { window.Brand.preview(); close(); return openProfile(); }
+    if (d.look) {
+      if (d.look === 'pad-off') { S.look.pad = (window.Brand.current || {}).pad_id ? { off: true } : null; S.look.err.pad = ''; }
+      else {
+        var had = (window.Brand.current || {}).logo_id;
+        S.look.logo = had ? { off: true } : null; S.look.err.logo = '';
+        window.Brand.preview(had ? { logo: '', logo_id: '', theme: {} } : null);
+      }
+      return renderStepOnly();
+    }
     if (d.act === 'logout') { close(); if (apiClient() && apiClient().logout) apiClient().logout(); return; }
     if (d.act === 'edit') return openEditor(+d.step || 1);
     if (d.act === 'close') return close();
@@ -581,6 +698,7 @@
     try {
       var body = payload(true); body.onboarding_step = Math.min(5, S.step + 1);
       S.profile = await api('PUT', '/profile/draft', body);
+      if (S.look.logo || S.look.pad) await saveLook();
       S.savedAt = 'Progress ' + stamp().toLowerCase();
     } catch (err) {
       if (err && err.status === 409 && err.code === 'stale_version') {
@@ -604,9 +722,14 @@
     }
     S.saving = true; S.errors = {}; renderWizard(true);
     try {
-      var saved = await api('PUT', '/profile', payload(false));
+      var saved = await api('PUT', '/profile', payload(false)), first = S.mode !== 'edit';
+      S.profile = saved;      // the pictures come next: if one fails, trying again starts from this saved profile
+      await saveLook();
+      var look = await window.Brand.load().catch(function () { return null; });
       S.saving = false;
-      finished(saved, S.mode === 'edit' ? 'Clinic profile updated' : 'Clinic profile saved. Welcome aboard!');
+      // A new logo, name or letterpad, or the first setup: a fresh sign-in shows it everywhere.
+      if (first || (look && look.version !== S.lookVersion)) { finished(saved); return window.Brand.signInAgain(); }
+      finished(saved, 'Clinic profile updated');
     } catch (err) {
       S.saving = false;
       var missing = err && err.detail && err.detail.missing;
@@ -665,7 +788,7 @@
     var pillList = function (arr) { return arr.length ? '<div class="cp-chips">' + arr.map(function (s) { return '<span class="cp-chip on" style="cursor:default">' + esc(s) + '</span>'; }).join('') + '</div>' : '<p class="cp-empty">Nothing added yet.</p>'; };
 
     r.innerHTML =
-      '<div class="cp-top"><div class="cp-top-row"><div class="cp-logo ds-brand-tile"><img class="ds-logo-mark ds-brand-mark" src="img/logo-mark.svg?v=1" alt=""></div><div class="cp-top-title"><small>Clinic profile</small><b>' + esc(c.name || 'Your clinic') + '</b></div>' +
+      '<div class="cp-top"><div class="cp-top-row"><div class="cp-logo ds-brand-tile"><i class="ds-brand-mark"></i></div><div class="cp-top-title"><small>Clinic profile</small><b>' + esc(c.name || 'Your clinic') + '</b></div>' +
         '<button type="button" class="cp-top-btn" data-act="close">✕ Close</button></div></div>' +
       '<div class="cp-body"><div class="cp-wrap">' +
         '<div class="cp-hero"><div class="av">' + esc(clinicInitials(c.name)) + '</div><div class="info"><h2>' + esc(c.name) + '</h2><p>' + esc([c.type, c.city, c.state].filter(Boolean).join(' · ')) + '</p>' +
@@ -700,7 +823,7 @@
 
   async function openProfile() {
     var r = ensureRoot();
-    r.innerHTML = '<div class="cp-top"><div class="cp-top-row"><div class="cp-logo ds-brand-tile"><img class="ds-logo-mark ds-brand-mark" src="img/logo-mark.svg?v=1" alt=""></div><div class="cp-top-title"><small>Clinic profile</small><b>Loading…</b></div>' +
+    r.innerHTML = '<div class="cp-top"><div class="cp-top-row"><div class="cp-logo ds-brand-tile"><i class="ds-brand-mark"></i></div><div class="cp-top-title"><small>Clinic profile</small><b>Loading…</b></div>' +
       '<button type="button" class="cp-top-btn" data-act="close">✕ Close</button></div></div><div class="cp-loading"><div class="cp-spin"></div>Loading your clinic profile…</div>';
     try {
       var p = await api('GET', '/profile');
@@ -719,10 +842,11 @@
   function openEditor(step) {
     S.mode = 'edit'; S.data = toData(S.profile); S.step = step || 1; S.errors = {}; S.open = { cred: step === 1, emg: step === 3 }; S.savedAt = '';
     S.eqSearch = ''; S.svcSearch = '';
-    renderWizard();
+    freshLook(); renderWizard();
   }
 
   function startOnboarding(p) {
+    freshLook();
     S.mode = 'onboard'; S.profile = p; S.data = toData(p); S.errors = {}; S.open = {}; S.eqSearch = ''; S.svcSearch = '';
     S.step = p && p.onboarding_step ? Math.min(5, Math.max(1, p.onboarding_step)) : 1;
     S.savedAt = p ? 'Resumed your saved progress' : '';
@@ -745,7 +869,7 @@
   function clinicInitials(name) {
     var words = String(name || '').replace(/['\u2019.]/g, '').match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) || [];
     var main = words.filter(function (w) { return !/^(and|of|the|for)$/i.test(w); });
-    return (main.length ? main : words).slice(0, 3).map(function (w) { return Array.from(w)[0]; }).join('').toUpperCase() || 'MB';
+    return (main.length ? main : words).slice(0, 3).map(function (w) { return Array.from(w)[0]; }).join('').toUpperCase();
   }
 
   /** Show the clinic's name across the app: header, menu, and window.currentUser for other screens. */
@@ -802,7 +926,7 @@
     S.profile = null; S.data = null; S.userId = '';
     try { localStorage.removeItem(cacheKey()); } catch (e) {}
     var h1 = document.querySelector('#app-section .header-info h1');
-    if (h1) h1.textContent = 'Move Better';
+    if (h1) h1.textContent = '';
   }
 
   function toast(msg, isErr) {
@@ -818,6 +942,7 @@
     openProfile: openProfile,
     clinicName: clinicName,
     clinicInitials: clinicInitials,
+    smaller: smaller,
     get profile() { return S.profile; }
   };
 })();

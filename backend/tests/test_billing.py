@@ -17,7 +17,7 @@ from PIL import Image
 from pypdf import PdfReader
 
 from app import repository
-from app.billing import calc, gst, mailer
+from app.billing import calc, family, gst, mailer
 from app.config import get_settings
 from app.lambda_handler import handler
 from tests.test_security import bearer, device, login, signup
@@ -210,21 +210,128 @@ def test_price_list(clinic):
     assert clinic.call("POST", "/services", {"name": "x", "rate_paise": 1, "tax_treatment": "taxable"}).status_code == 422
     clinic.ok("PUT", f"/services/{s['id']}", {**s, "rate_paise": 80000})
     clinic.fails("stale_version", "PUT", f"/services/{s['id']}", {**s, "rate_paise": 90000})
-    assert [x["rate_paise"] for x in clinic.ok("GET", "/services")] == [80000]
+    assert [x["rate_paise"] for x in clinic.ok("GET", "/services") if x["active"]] == [80000]
 
 
-def test_logo(clinic):
-    picture = io.BytesIO()
-    Image.new("RGB", (80, 40), "teal").save(picture, "PNG")
-    put = lambda data: clinic.c.put(API + "/logo", headers=clinic.auth, content=data)  # noqa: E731
-    assert put(b"<svg onload=x>").status_code == 415 and put(picture.getvalue()[:60]).status_code == 415
-    assert put(b"\x89PNG" + b"0" * 70000).status_code == 413
-    assert put(picture.getvalue()).status_code == 204
-    r = clinic.c.get(API + "/logo", headers=clinic.auth)
-    assert r.content == picture.getvalue() and "no-store" in r.headers["cache-control"]
+# ---------- standard fees and the yearly family plan ----------
+
+def move_better(clinic):
+    clinic.ok("PUT", "/api/clinic/profile", {**CLINIC, "clinic": {**CLINIC["clinic"], "name": "Move Better Physiotherapy"}})
     clinic.settings()
-    inv = clinic.invoice(clinic.patient(), [line()])
-    assert len(PdfReader(io.BytesIO(clinic.ok("GET", f"/invoices/{inv['head']['id']}/pdf"))).pages[0].images) == 1
+    return clinic
+
+
+def fees(clinic):
+    return {s["id"]: s for s in clinic.ok("GET", "/services")}
+
+
+def year_line(**kw):
+    return line("Yearly family plan", 1200000, service_id="fee-family-year", kind="charge", **kw)
+
+
+def test_standard_fees_are_set_from_the_start_and_can_be_changed(clinic):
+    assert not any(f["active"] or f["rate_paise"] for f in fees(clinic).values())  # another clinic never gets Move Better's fees
+    move_better(clinic)
+    assert {k: (f["rate_paise"], f["active"]) for k, f in fees(clinic).items()} == {
+        "fee-assessment": (20000, True), "fee-session": (100000, True), "fee-family-year": (1200000, True)}
+    first = fees(clinic)["fee-session"]
+    clinic.ok("PUT", "/services/fee-session", {**first, "rate_paise": 110000})
+    clinic.fails("stale_version", "PUT", "/services/fee-session", first)
+    assert fees(clinic)["fee-session"]["rate_paise"] == 110000 and len(fees(clinic)) == 3
+    clinic.fails("stale_version", "PUT", "/services/unknown", first)
+
+
+def test_a_family_plan_starts_with_its_invoice_and_covers_the_family(clinic):
+    move_better(clinic)
+    asha, ravi = clinic.patient(), clinic.patient("Ravi Mehta", "ravi@patient.example")
+    day = calc.today_ist().isoformat()
+    for p, kind, at in ((ravi, "Assessment", "10:00"), (ravi, "Follow-up", "11:00")):
+        clinic.ok("POST", "/api/appointments", {"patient_id": p["id"], "date": day, "time": at, "session_type": kind,
+                                                "status": "Confirmed"})
+    draft = clinic.draft(asha, [year_line(quantity=2)])
+    assert [b["code"] for b in draft["blockers"]] == ["family"]
+    draft = clinic.draft(asha, [year_line()])
+    assert clinic.ok("GET", f"/patients/{asha['id']}")["family_plans"] == []  # a draft starts nothing
+    inv = clinic.issue(draft)
+    plan = clinic.ok("GET", f"/patients/{asha['id']}")["family_plans"][0]
+    start = calc.today_ist()
+    assert plan["starts_on"] == start.isoformat() and plan["running"] and [m["full_name"] for m in plan["members"]] == ["Asha Mehta"]
+    assert 364 <= (date.fromisoformat(plan["ends_on"]) - start).days <= 365
+
+    url = f"/family-plans/{plan['id']}/members"
+    clinic.fails("not_found", "PUT", url, {"members": ["nobody"], "version": plan["version"]})
+    saved = clinic.ok("PUT", url, {"members": [ravi["id"]], "version": plan["version"]})
+    assert [m["full_name"] for m in saved["members"]] == ["Asha Mehta", "Ravi Mehta"]  # the buyer always stays on it
+    clinic.fails("stale_version", "PUT", url, {"members": [], "version": plan["version"]})
+    assert [p["holder_name"] for p in clinic.ok("GET", "/family-plans")] == ["Asha Mehta"]
+    visits = {s["title"]: s["covered"] for s in clinic.ok("GET", f"/patients/{ravi['id']}")["sessions"]}
+    assert visits == {"Assessment": True, "Follow-up": True}
+
+    # A corrected invoice keeps the plan's dates and family; a renewal follows on the old plan.
+    clinic.ok("POST", f"/invoices/{inv['head']['id']}/cancel", {"reason": "Wrong address", "version": inv["head"]["version"]})
+    assert clinic.ok("GET", f"/patients/{ravi['id']}")["family_plans"] == [] and clinic.ok("GET", "/family-plans") == []
+    clinic.issue(clinic.ok("POST", f"/invoices/{inv['head']['id']}/correct"))
+    again = clinic.ok("GET", f"/patients/{ravi['id']}")["family_plans"][0]
+    assert (again["starts_on"], len(again["members"])) == (plan["starts_on"], 2)
+    clinic.ok("PUT", "/services/fee-family-year", {**fees(clinic)["fee-family-year"], "covers": "assessment"})
+    clinic.invoice(asha, [year_line()])
+    new = clinic.ok("GET", f"/patients/{ravi['id']}")["family_plans"][0]
+    assert date.fromisoformat(new["starts_on"]) == date.fromisoformat(plan["ends_on"]) + timedelta(days=1)
+    assert new["covers"] == "assessment" and again["covers"] == "all" and len(new["members"]) == 2
+
+
+def test_a_family_plan_lasts_twelve_months():
+    assert family._a_year_on(date(2026, 12, 25)) == date(2027, 12, 24)
+    assert family._a_year_on(date(2028, 2, 29)) == date(2029, 2, 28)
+    plan = {"status": "active", "starts_on": "2026-01-01", "ends_on": "2026-12-31", "covers": "all"}
+    assert family.covers(plan, "2026-12-31", False) and not family.covers(plan, "2027-01-01", True)
+    plan["covers"] = "assessment"
+    assert family.covers(plan, "2026-06-01", True) and not family.covers(plan, "2026-06-01", False)
+
+
+def test_the_fee_agreed_in_the_treatment_plan_is_offered(ready):
+    p = ready.patient()
+    repo = repository.ClinicRepo(ready.ok("GET", "/api/auth/me")["clinic_id"])
+    assert ready.ok("GET", f"/patients/{p['id']}")["agreed_fee_paise"] == 0
+    for n, fee, at in ((1, 80000, "2026-02-01"), (2, 90000, "2026-01-01")):
+        repo._put({"PK": f"{repo.p}#PATIENT#{p['id']}", "SK": f"TXPLAN#a000{n}", "id": f"a000{n}", "content": "private",
+                   "care": {"fee_paise": fee, "approved_at": at}})
+    repo._put({"PK": f"{repo.p}#PATIENT#{p['id']}", "SK": "TXPLAN#a0003", "id": "a0003", "care": None})
+    assert ready.ok("GET", f"/patients/{p['id']}")["agreed_fee_paise"] == 80000
+
+
+# ---------- Google review ----------
+
+def test_the_review_link_is_the_clinics_own_and_can_be_changed(clinic):
+    def link():
+        return clinic.ok("GET", "/settings")["settings"]["review_url"]
+    assert link() == ""
+    clinic.settings()  # saving the form without touching the link chooses nothing
+    clinic.ok("PUT", "/api/clinic/profile", {**CLINIC, "clinic": {**CLINIC["clinic"], "name": "Move Better Physiotherapy"}})
+    assert link().startswith("https://")
+    clinic.settings(review_url="https://g.page/r/abc/review")
+    assert link() == "https://g.page/r/abc/review"
+    clinic.settings(review_url="")
+    assert link() == ""  # switched off stays off
+    for bad in ("javascript:alert(1)", "http://g.page/r", "https://x y.com", 'https://g.page/"><b>é'):
+        assert clinic.call("PUT", "/settings", {"gst_mode": "unregistered", "version": 2, "review_url": bad}).status_code == 422
+
+
+def test_every_pdf_ends_with_the_review_link(ready):
+    ready.settings(review_url="https://g.page/r/abc/review")
+    inv = ready.invoice(ready.patient(), [line()])
+    base = f"/invoices/{inv['head']['id']}"
+    paid = ready.pay(inv, 70000)["payment"]
+    ready.ok("POST", f"{base}/payments/{paid['id']}/reverse", {"reason": "entry_error", "note": "test"})
+    head = ready.ok("GET", base)["head"]
+    ready.ok("POST", f"{base}/cancel", {"reason": "Wrong patient", "version": head["version"]})
+    for path in (f"{base}/pdf", f"{base}/payments/{paid['id']}/receipt", f"{base}/credit-note"):
+        content = ready.ok("GET", path)
+        page = PdfReader(io.BytesIO(content)).pages[-1]
+        assert "Rate us on Google" in text_of(content) and len(page.images) >= 1
+        assert {a.get_object()["/A"]["/URI"] for a in page["/Annots"]} == {"https://g.page/r/abc/review"}
+    ready.settings(review_url="")
+    assert "Google" not in text_of(ready.ok("GET", f"{base}/pdf"))
 
 
 # ---------- from sessions to an issued invoice ----------
@@ -549,6 +656,7 @@ def test_invoice_email_reaches_the_registered_address_with_the_pdf(ses, ready):
     for part in ("Dear Asha Mehta", "2 treatment sessions", "Invoice total: ₹1,400.00", "Balance due: ₹1,400.00", "Unpaid",
                  "UPI: sakhi@bank"):
         assert part in plain
+    assert "Google" not in plain  # this clinic has no review link
     attachment = next(msg.iter_attachments())
     assert attachment.get_content_type() == "application/pdf" and inv["head"]["number"] in text_of(attachment.get_content())
     assert ready.ok("GET", f"{url}/{sent['id']}/pdf") == attachment.get_content()  # the stored copy is what was sent
@@ -557,6 +665,20 @@ def test_invoice_email_reaches_the_registered_address_with_the_pdf(ses, ready):
     assert receipt["status"] == "sent" and receipt["number"] == paid["payment"]["receipt_number"]
     log = [x["action"] for x in ready.ok("GET", f"/invoices/{inv['head']['id']}")["log"]]
     assert log.count("email_sent") == 2
+
+
+def test_emails_carry_the_review_link_and_its_qr_code(ses, ready):
+    ready.settings(review_url="https://g.page/r/abc/review?a=1&b=2")
+    inv = ready.invoice(ready.patient(), [line()])
+    ready.ok("POST", f"/invoices/{inv['head']['id']}/emails", {"request_id": rid(), "to": "asha@patient.example"})
+    raw = raw_messages()[0].raw_data
+    msg = message_from_bytes(raw.encode() if isinstance(raw, str) else raw, policy=policy.default)
+    assert "Rate us on Google: https://g.page/r/abc/review?a=1&b=2" in msg.get_body(("plain",)).get_content()
+    html = msg.get_body(("html",)).get_content()
+    assert 'href="https://g.page/r/abc/review?a=1&amp;b=2"' in html and 'src="cid:google-review"' in html
+    picture = next(p for p in msg.walk() if p.get_content_type() == "image/png")
+    assert picture["Content-ID"] == "<google-review>" and Image.open(io.BytesIO(picture.get_content())).width > 150
+    assert [a.get_content_type() for a in msg.iter_attachments()] == ["application/pdf"]
 
 
 def test_email_needs_setup_an_address_and_an_issued_invoice(ready, monkeypatch):

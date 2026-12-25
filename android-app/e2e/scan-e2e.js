@@ -53,7 +53,8 @@ async function call(method, path, data, token) {
     token = (await call('POST', '/api/auth/login', { email, password: PW })).access_token;
     await call('PUT', '/api/clinic/profile', { clinic: { name: 'Sakhi Physio', type: 'Physiotherapy clinic', address: '12 MG Road', city: 'Pune', phone: '+91 98765 43210', working_days: ['Mon'], opening_time: '09:00', closing_time: '19:00' },
       services: { selected: ['Orthopaedic'], custom: [] }, infrastructure: { treatment_rooms: 1, amenities: [] }, equipment: [], staff_counts: { physiotherapists: 1 }, staff: [], home_visit: { available: false }, capacity: { patients_per_day: 10, session_duration_mins: 45 } }, token);
-    await call('PATCH', '/api/auth/me', { onboarding: { status: 'skipped', step: 0, tips_seen: ['assessment'], updated_at: new Date().toISOString() } }, token);
+    const look = await call('GET', '/api/clinic/brand', undefined, token);   // its welcome was already seen
+    await call('PATCH', '/api/auth/me', { onboarding: { status: 'skipped', step: 0, tips_seen: ['assessment', `welcome-${look.version}`], updated_at: new Date().toISOString() } }, token);
     patient = await call('POST', '/api/patients', { full_name: 'Ravi Shah', gender: 'Male', phone: '9876543211' }, token);
   });
 

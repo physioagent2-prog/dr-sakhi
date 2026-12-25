@@ -8,7 +8,7 @@
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  let options = { hours: { session_minutes: 45, working_days: [], holidays: [] }, members: [] };
+  let options = { hours: { session_minutes: 60, working_days: [], holidays: [] }, members: [] };
 
   /** The clinic's hours and its active members. The last answer stays when the connection fails. */
   async function load() {
@@ -27,7 +27,7 @@
   const longDay = day => { if (!day) return ''; const d = parse(day); return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
   const weekday = day => LONG_DAYS[parse(day).getDay()];
 
-  const minutes = a => Number(a.duration_minutes) || options.hours.session_minutes || 45;
+  const minutes = a => Number(a.duration_minutes) || options.hours.session_minutes || 60;
   const member = id => options.members.find(m => m.id === id) || null;
 
   /** Still to be given a time: under New patients. A pending appointment with a coming date and time, or of a treatment
@@ -57,7 +57,7 @@
   /** The times of one day: [{ time, appt }], `appt` being what is booked there. Every half hour the clinic is open, and
       the end of each booking of the chosen person, so no time is lost between two appointments. */
   function times(appts, day, staffId) {
-    const h = options.hours, len = h.session_minutes || 45, set = new Set();
+    const h = options.hours, len = h.session_minutes || 60, set = new Set();
     if (h.opening_time && h.closing_time) {
       const open = mins(h.opening_time), last = mins(h.closing_time) - len;
       const inBreak = t => h.break_start && h.break_end && t < mins(h.break_end) && mins(h.break_start) < t + len;

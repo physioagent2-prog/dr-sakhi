@@ -44,6 +44,8 @@ class BillingSettingsIn(_In):
     signatory_name: str = Field(default="", max_length=100)
     sender_name: str = Field(default="", max_length=100)
     reply_to: Optional[EmailStr] = None
+    review_url: Optional[str] = Field(default=None, max_length=300, description="Google review link, printed as a QR code at the end of "
+                                      "every PDF and email. Empty = none; null = never chosen")
     version: Optional[int] = None
 
     @field_validator("gstin", "invoice_prefix", "receipt_prefix", "credit_note_prefix", mode="before")
@@ -60,6 +62,13 @@ class BillingSettingsIn(_In):
     @classmethod
     def _one_line(cls, v):
         return re.sub(r"[\r\n]+", " ", v)
+
+    @field_validator("review_url")
+    @classmethod
+    def _link(cls, v):
+        if v and not re.fullmatch(r"https://[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/[\x21-\x7e]*)?", v):
+            raise ValueError("Enter the full Google review link, starting with https://")
+        return v
 
     @field_validator("upi_id")
     @classmethod
@@ -93,6 +102,7 @@ class ServiceIn(_In):
     tax_treatment: TaxTreatment = "not_set"
     tax_rate_bp: int = Field(default=0, ge=0, le=10000)
     active: bool = True
+    covers: Literal["", "assessment", "all"] = Field(default="", description="Only for the yearly family plan: the visits it pays for")
     version: Optional[int] = None
 
     _check_sac = field_validator("sac")(classmethod(lambda cls, v: _sac(v)))
@@ -104,6 +114,11 @@ class ServiceIn(_In):
         elif not self.tax_rate_bp:
             raise ValueError("Enter the GST rate for a taxable service.")
         return self
+
+
+class FamilyIn(_In):
+    members: List[str] = Field(max_length=30, description="Patient ids. The person who bought the plan is always on it")
+    version: int
 
 
 class LineIn(_In):

@@ -4,6 +4,7 @@ export interface User {
   id: string;
   email: string;
   full_name: string;
+  clinic_name?: string | null;
   phone: string;
   role: string;
   created_at: string;

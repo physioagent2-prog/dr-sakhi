@@ -14,3 +14,5 @@ anthropic[bedrock]>=2.17,<3
 # Invoice PDFs: embedded fonts (rupee sign) and correct joining of Hindi and Gujarati letters. Both free.
 fpdf2>=2.8.3,<3
 uharfbuzz>=0.45
+# The QR code of the clinic's Google review link, on PDFs and in emails. Pure Python, free.
+segno>=1.6,<2

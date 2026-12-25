@@ -8,7 +8,7 @@ The Android app shows the same screens and needs no new version.
 An owner or admin opens **Billing → Settings** and fills in:
 
 1. **GST**: not registered, registered (regular) or composition. There is no default: the clinic must choose.
-2. GSTIN, state, invoice, receipt and credit note prefixes, first number, payment terms, UPI/bank details, signatory, logo.
+2. GSTIN, state, invoice, receipt and credit note prefixes, first number, payment terms, UPI/bank details, signatory. The logo and letterpad come from the clinic details page.
 3. **Prices**: each service or extra charge with its rate, SAC/HSN and tax treatment.
 
 The app never decides what is taxable. It shows a hint (treatment by a clinic is usually exempt, SAC 999314; wellness and
@@ -26,6 +26,18 @@ the settings, tax treatment and a sample invoice before real use.**
 | Correct | An issued invoice can't be edited. Cancel it (this makes a credit note) and make a corrected copy. |
 | Reverse a payment | Keeps the original entry, adds who, when and why. |
 
+**Standard fees.** Billing → Prices → **Clinic fees** holds the assessment fee, the session fee and the yearly family plan
+(`backend/app/billing/family.py`). Move Better starts with ₹200, ₹1,000 and ₹12,000; another clinic starts with none. Adding
+a visit to an invoice fills in its fee; a session fee agreed in an approved treatment plan goes before the standard one.
+
+**Yearly family plan.** One line on an invoice. Generating that invoice starts 12 months for the buyer; family members (other
+registered patients) are added on the buyer's billing page. A covered visit is billed with a full discount, so the invoice
+shows what it was worth. It covers assessments and all sessions; Prices can limit new plans to assessments. This is fixed when a plan is
+sold. A renewal starts the day after the old plan ends; cancelling the invoice ends the plan.
+
+**Google review.** The link in Billing → Settings → **Google review** is printed with its QR code at the end of every PDF
+(billing and treatment) and added to every invoice email. Empty = nothing is added.
+
 - Amounts are whole paise and rates are basis points, so there are no floating-point rounding errors.
 - CGST + SGST or IGST follows from the clinic's state and the place of supply.
 - Numbers, balances and payments change in DynamoDB transactions: two people can't get the same number or overpay an invoice.
@@ -33,7 +45,7 @@ the settings, tax treatment and a sample invoice before real use.**
 - A payment that looks like a repeat (same reference, or same amount and method on the same day) asks before saving.
 - Every step is in the invoice's History and the clinic audit log.
 
-| Role | Draft, issue, payments, email, PDF | Settings, prices, logo, cancel, reverse |
+| Role | Draft, issue, payments, email, PDF | Settings, prices, cancel, reverse |
 |---|---|---|
 | owner, admin | yes | yes |
 | doctor, staff | yes | no |

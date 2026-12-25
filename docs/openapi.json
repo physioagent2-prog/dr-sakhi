@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Move Better Clinic API",
+    "title": "Dr. Sakhi API",
     "version": "1.0.0"
   },
   "paths": {
@@ -2941,6 +2941,296 @@
         }
       }
     },
+    "/api/clinic/brand": {
+      "get": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Read Brand",
+        "operationId": "read_brand_api_clinic_brand_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/clinic/brand/logo": {
+      "get": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Read Logo",
+        "operationId": "read_logo_api_clinic_brand_logo_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Save Logo",
+        "description": "Send a picture as the request body. The clinic's colours are made from it.",
+        "operationId": "save_logo_api_clinic_brand_logo_put",
+        "requestBody": {
+          "content": {
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Delete Logo",
+        "operationId": "delete_logo_api_clinic_brand_logo_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/clinic/brand/logo/prepare": {
+      "post": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Prepare Logo",
+        "description": "The cleaned logo and its colours, to look at before saving. `name` is the clinic name being typed. Saves nothing.",
+        "operationId": "prepare_logo_api_clinic_brand_logo_prepare_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clinic/brand/letterpad": {
+      "get": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Read Letterpad",
+        "operationId": "read_letterpad_api_clinic_brand_letterpad_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Save Letterpad",
+        "operationId": "save_letterpad_api_clinic_brand_letterpad_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PadIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Delete Letterpad",
+        "operationId": "delete_letterpad_api_clinic_brand_letterpad_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/clinic/brand/letterpad/prepare": {
+      "post": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Prepare Letterpad",
+        "description": "Cleans a photo of a blank letterpad and measures where it is empty. Saves nothing.",
+        "operationId": "prepare_letterpad_api_clinic_brand_letterpad_prepare_post",
+        "requestBody": {
+          "content": {
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PadPreview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/ai/chat": {
       "post": {
         "tags": [
@@ -4272,71 +4562,6 @@
         ]
       }
     },
-    "/api/billing/logo": {
-      "get": {
-        "tags": [
-          "Billing"
-        ],
-        "summary": "Read Logo",
-        "operationId": "read_logo_api_billing_logo_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      },
-      "put": {
-        "tags": [
-          "Billing"
-        ],
-        "summary": "Save Logo",
-        "description": "Send a PNG or JPEG as the request body.",
-        "operationId": "save_logo_api_billing_logo_put",
-        "requestBody": {
-          "content": {
-            "image/*": {
-              "schema": {
-                "type": "string",
-                "format": "binary"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "Billing"
-        ],
-        "summary": "Delete Logo",
-        "operationId": "delete_logo_api_billing_logo_delete",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      }
-    },
     "/api/billing/services": {
       "get": {
         "tags": [
@@ -4659,6 +4884,97 @@
                     "additionalProperties": true
                   },
                   "title": "Response List Payments Api Billing Payments Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/billing/family-plans": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "List Family Plans",
+        "description": "Yearly family plans that are running now or start later, the first to end first",
+        "operationId": "list_family_plans_api_billing_family_plans_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response List Family Plans Api Billing Family Plans Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/billing/family-plans/{plan_id}/members": {
+      "put": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Save Family",
+        "operationId": "save_family_api_billing_family_plans__plan_id__members_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FamilyIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Save Family Api Billing Family Plans  Plan Id  Members Put"
                 }
               }
             }
@@ -5430,6 +5746,1124 @@
         }
       }
     },
+    "/api/documents": {
+      "get": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Overview",
+        "operationId": "overview_api_documents_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/documents/{kind}/templates/{template}": {
+      "get": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Read Template",
+        "operationId": "read_template_api_documents__kind__templates__template__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "treatment",
+                "appointment",
+                "invoice",
+                "receipt"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "template",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Save Template",
+        "operationId": "save_template_api_documents__kind__templates__template__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "treatment",
+                "appointment",
+                "invoice",
+                "receipt"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "template",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Delete Template",
+        "description": "A deleted template can be brought back from the history.",
+        "operationId": "delete_template_api_documents__kind__templates__template__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "treatment",
+                "appointment",
+                "invoice",
+                "receipt"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "template",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{kind}/preview": {
+      "post": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Preview",
+        "description": "The PDF of made-up records in a design that doesn't have to be saved. Saves nothing.",
+        "operationId": "preview_api_documents__kind__preview_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "treatment",
+                "appointment",
+                "invoice",
+                "receipt"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{kind}/templates": {
+      "post": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Create Template",
+        "operationId": "create_template_api_documents__kind__templates_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "treatment",
+                "appointment",
+                "invoice",
+                "receipt"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{kind}/active": {
+      "put": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Use Template",
+        "description": "Every PDF of this kind is printed with it from now on. \"standard\" is the reset: nothing is deleted.",
+        "operationId": "use_template_api_documents__kind__active_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "treatment",
+                "appointment",
+                "invoice",
+                "receipt"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UseIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{kind}/history": {
+      "get": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Read History",
+        "operationId": "read_history_api_documents__kind__history_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "treatment",
+                "appointment",
+                "invoice",
+                "receipt"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Read History Api Documents  Kind  History Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{kind}/history/{version}": {
+      "get": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Read Version",
+        "operationId": "read_version_api_documents__kind__history__version__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "treatment",
+                "appointment",
+                "invoice",
+                "receipt"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{kind}/history/{version}/restore": {
+      "post": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Restore Version",
+        "operationId": "restore_version_api_documents__kind__history__version__restore_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "treatment",
+                "appointment",
+                "invoice",
+                "receipt"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/branding": {
+      "put": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Save Branding",
+        "operationId": "save_branding_api_documents_branding_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Branding"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/documents/branding/apply": {
+      "post": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Apply Branding",
+        "description": "Colours, letters, header and footer of all designs follow Branding again. Layouts stay.",
+        "operationId": "apply_branding_api_documents_branding_apply_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/documents/pictures/{name}": {
+      "get": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Read Picture",
+        "operationId": "read_picture_api_documents_pictures__name__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "alt_logo",
+                "stamp"
+              ],
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Save Picture",
+        "operationId": "save_picture_api_documents_pictures__name__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "alt_logo",
+                "stamp"
+              ],
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Delete Picture",
+        "operationId": "delete_picture_api_documents_pictures__name__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "alt_logo",
+                "stamp"
+              ],
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/signature": {
+      "get": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Read Signature",
+        "description": "Your own. Nobody can open somebody else's.",
+        "operationId": "read_signature_api_documents_signature_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Save Signature",
+        "description": "Your own signature, printed on the plans you approve. `bills`: the owner's is printed on invoices and receipts too.",
+        "operationId": "save_signature_api_documents_signature_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bills",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Bills"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Use Signature",
+        "operationId": "use_signature_api_documents_signature_patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignatureUse"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Delete Signature",
+        "operationId": "delete_signature_api_documents_signature_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/documents/exercises": {
+      "get": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "List Exercises",
+        "operationId": "list_exercises_api_documents_exercises_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response List Exercises Api Documents Exercises Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Save Exercise",
+        "description": "Printed next to every exercise with this name, in every treatment plan.",
+        "operationId": "save_exercise_api_documents_exercises_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response Save Exercise Api Documents Exercises Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/documents/exercises/{slug}/picture": {
+      "get": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Exercise Picture",
+        "operationId": "exercise_picture_api_documents_exercises__slug__picture_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/exercises/prepare": {
+      "post": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Prepare Exercise",
+        "operationId": "prepare_exercise_api_documents_exercises_prepare_post",
+        "requestBody": {
+          "content": {
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Prepare Exercise Api Documents Exercises Prepare Post"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/documents/exercises/{slug}": {
+      "delete": {
+        "tags": [
+          "PDF and Invoice Design"
+        ],
+        "summary": "Delete Exercise",
+        "operationId": "delete_exercise_api_documents_exercises__slug__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Delete Exercise Api Documents Exercises  Slug  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -6177,6 +7611,19 @@
             ],
             "title": "Reply To"
           },
+          "review_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Url",
+            "description": "Google review link, printed as a QR code at the end of every PDF and email. Empty = none; null = never chosen"
+          },
           "version": {
             "anyOf": [
               {
@@ -6253,6 +7700,218 @@
           "time"
         ],
         "title": "BookingIn"
+      },
+      "Box": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "w": {
+            "type": "number",
+            "title": "W"
+          },
+          "h": {
+            "type": "number",
+            "title": "H"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "page",
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "Box",
+        "description": "Where a section stands, as parts of the page, so that a tap on the preview finds it."
+      },
+      "BrandOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "Changes with the name, the logo or the letterpad"
+          },
+          "logo_id": {
+            "type": "string",
+            "title": "Logo Id",
+            "description": "Empty = no logo uploaded"
+          },
+          "own_mark": {
+            "type": "boolean",
+            "title": "Own Mark",
+            "description": "No upload, but the clinic is Move Better: the app shows its mark"
+          },
+          "theme": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Theme",
+            "description": "CSS variables; empty = the app's standard colours"
+          },
+          "pad_id": {
+            "type": "string",
+            "title": "Pad Id"
+          },
+          "pad_area": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PadArea"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "logo_id",
+          "own_mark",
+          "theme",
+          "pad_id"
+        ],
+        "title": "BrandOut"
+      },
+      "Branding": {
+        "properties": {
+          "tagline": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Tagline",
+            "default": ""
+          },
+          "use_alt_logo": {
+            "type": "boolean",
+            "title": "Use Alt Logo",
+            "default": false
+          },
+          "primary": {
+            "type": "string",
+            "pattern": "^(#[0-9A-Fa-f]{6})?$",
+            "title": "Primary",
+            "default": ""
+          },
+          "secondary": {
+            "type": "string",
+            "pattern": "^(#[0-9A-Fa-f]{6})?$",
+            "title": "Secondary",
+            "default": ""
+          },
+          "accent": {
+            "type": "string",
+            "pattern": "^(#[0-9A-Fa-f]{6})?$",
+            "title": "Accent",
+            "default": ""
+          },
+          "heading_font": {
+            "type": "string",
+            "enum": [
+              "",
+              "Inter",
+              "PlusJakartaSans",
+              "Poppins",
+              "Lora",
+              "RobotoCondensed"
+            ],
+            "title": "Heading Font",
+            "default": ""
+          },
+          "body_font": {
+            "type": "string",
+            "enum": [
+              "",
+              "Inter",
+              "PlusJakartaSans",
+              "Poppins",
+              "Lora",
+              "RobotoCondensed"
+            ],
+            "title": "Body Font",
+            "default": ""
+          },
+          "header": {
+            "type": "string",
+            "enum": [
+              "",
+              "letterpad",
+              "classic",
+              "center",
+              "left",
+              "band",
+              "text",
+              "none"
+            ],
+            "title": "Header",
+            "default": ""
+          },
+          "footer": {
+            "type": "string",
+            "enum": [
+              "",
+              "contact",
+              "band",
+              "none"
+            ],
+            "title": "Footer",
+            "default": ""
+          },
+          "show": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "enum": [
+                "doctor",
+                "address",
+                "phone",
+                "email",
+                "website",
+                "gstin",
+                "registration"
+              ]
+            },
+            "type": "object",
+            "title": "Show"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Branding",
+        "description": "Shared by all documents. Name, address, phone, email and logo are on the clinic details page; GSTIN is in Billing settings."
       },
       "CancelIn": {
         "properties": {
@@ -7437,6 +9096,29 @@
         ],
         "title": "EquipmentItem"
       },
+      "FamilyIn": {
+        "properties": {
+          "members": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Members",
+            "description": "Patient ids. The person who bought the plan is always on it"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "members",
+          "version"
+        ],
+        "title": "FamilyIn"
+      },
       "GenerateIn": {
         "properties": {
           "acknowledge_flags": {
@@ -7815,6 +9497,27 @@
         ],
         "title": "LoginRequest"
       },
+      "LogoPreview": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "theme": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Theme"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image",
+          "theme"
+        ],
+        "title": "LogoPreview"
+      },
       "LogoutAllRequest": {
         "properties": {
           "keep_current": {
@@ -7894,6 +9597,39 @@
           "created_at"
         ],
         "title": "Me"
+      },
+      "MediaIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Name"
+          },
+          "video": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Video",
+            "default": ""
+          },
+          "image": {
+            "type": "string",
+            "maxLength": 200000,
+            "title": "Image",
+            "description": "From /exercises/prepare; empty = keep the picture there is",
+            "default": ""
+          },
+          "remove_image": {
+            "type": "boolean",
+            "title": "Remove Image",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "MediaIn"
       },
       "Member": {
         "properties": {
@@ -8088,6 +9824,65 @@
           "fields"
         ],
         "title": "OrganisedText"
+      },
+      "PadArea": {
+        "properties": {
+          "top": {
+            "type": "number",
+            "maximum": 0.6,
+            "minimum": 0.0,
+            "title": "Top"
+          },
+          "bottom": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.4,
+            "title": "Bottom"
+          }
+        },
+        "type": "object",
+        "required": [
+          "top",
+          "bottom"
+        ],
+        "title": "PadArea",
+        "description": "The part of the letterpad to write on, as parts of the page height."
+      },
+      "PadIn": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "maxLength": 500000,
+            "title": "Image",
+            "description": "The picture from /letterpad/prepare; empty = only move the lines"
+          },
+          "area": {
+            "$ref": "#/components/schemas/PadArea"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image",
+          "area"
+        ],
+        "title": "PadIn"
+      },
+      "PadPreview": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "area": {
+            "$ref": "#/components/schemas/PadArea"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image",
+          "area"
+        ],
+        "title": "PadPreview"
       },
       "PasswordCheck": {
         "properties": {
@@ -8763,6 +10558,76 @@
         "title": "PlanOnDashboard",
         "description": "An approved treatment plan with its appointments. No clinical notes: the front desk sees the dashboard too."
       },
+      "PreviewIn": {
+        "properties": {
+          "design": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design",
+            "description": "Empty = the design of `template`"
+          },
+          "template": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[a-z0-9]+$",
+            "title": "Template",
+            "default": "standard"
+          },
+          "branding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Branding"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Branding that isn't saved yet"
+          }
+        },
+        "type": "object",
+        "title": "PreviewIn"
+      },
+      "PreviewOut": {
+        "properties": {
+          "pdf": {
+            "type": "string",
+            "title": "Pdf",
+            "description": "The PDF, base64"
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages"
+          },
+          "boxes": {
+            "items": {
+              "$ref": "#/components/schemas/Box"
+            },
+            "type": "array",
+            "title": "Boxes"
+          },
+          "header": {
+            "type": "string",
+            "title": "Header",
+            "description": "The header that was printed: a letterpad needs upright A4 or A5 paper"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pdf",
+          "pages",
+          "boxes",
+          "header"
+        ],
+        "title": "PreviewOut"
+      },
       "ProposalDecisionIn": {
         "properties": {
           "decision": {
@@ -9204,6 +11069,17 @@
             "title": "Active",
             "default": true
           },
+          "covers": {
+            "type": "string",
+            "enum": [
+              "",
+              "assessment",
+              "all"
+            ],
+            "title": "Covers",
+            "description": "Only for the yearly family plan: the visits it pays for",
+            "default": ""
+          },
           "version": {
             "anyOf": [
               {
@@ -9381,6 +11257,19 @@
         },
         "type": "object",
         "title": "SessionPlanIn"
+      },
+      "SignatureUse": {
+        "properties": {
+          "bills": {
+            "type": "boolean",
+            "title": "Bills"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bills"
+        ],
+        "title": "SignatureUse"
       },
       "SignupRequest": {
         "properties": {
@@ -9891,6 +11780,79 @@
         ],
         "title": "Strategy"
       },
+      "TemplateChange": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Name",
+            "default": ""
+          },
+          "design": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "TemplateChange"
+      },
+      "TemplateIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "design": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design",
+            "description": "Empty = the design of `base`"
+          },
+          "base": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[a-z0-9]*$",
+            "title": "Base",
+            "default": ""
+          },
+          "use": {
+            "type": "boolean",
+            "title": "Use",
+            "description": "Print with it from now on",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TemplateIn"
+      },
       "TokenResponse": {
         "properties": {
           "access_token": {
@@ -10047,6 +12009,21 @@
         },
         "type": "object",
         "title": "UpdateProfileRequest"
+      },
+      "UseIn": {
+        "properties": {
+          "template": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[a-z0-9]+$",
+            "title": "Template"
+          }
+        },
+        "type": "object",
+        "required": [
+          "template"
+        ],
+        "title": "UseIn"
       },
       "User": {
         "properties": {
