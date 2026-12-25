@@ -729,7 +729,6 @@ html body.in-app .af-table .rom-delete-btn { opacity: .7; min-width: 28px; min-h
 }
 /* On a wider screen the column titles say it already */
 @media (min-width: 601px) { .af-table td:not(:first-child) input::placeholder { color: transparent !important; } }
-html body.in-app #assessment-session-select { padding: 10px 26px 10px 12px !important; text-overflow: ellipsis; }
 html body.in-app .vp-as-edit #vp-ed-status, html body.in-app .vp-as-edit #vp-ed-notes { width: 100%; box-sizing: border-box; }
 .vp-as-edit .af-section { padding: 14px 0; border-bottom: 1px solid var(--ds-line-2); }
 .vp-as-sec { margin-top: 14px; font-size: 13px; font-weight: 700; color: var(--ds-p-800); }

@@ -40,7 +40,8 @@ const pick = (page: Page, key: string, ...values: string[]) => Promise.all(value
 
 test("every section of the paper form is on the page, saved, and shown in the patient's record", async ({ page }) => {
   const c = await open(page);
-  expect(await page.locator("#assessment-session-select option").allTextContents()).toEqual(expect.arrayContaining(["Assessment", "Session 2", "Session 3"]));
+  await expect(page.locator("#assessment label[for=assessment-patient-search]")).toContainText("Select patient");
+  await expect(page.locator("[data-tour=as-picker] select, [data-tour=as-picker] .as-chip")).toHaveCount(0);          // one assessment per patient: no session to choose
   await page.click("#mode-btn-manual");
   await expect(page.locator("#as-form h4")).toHaveText(["Diagnosis and referral", "Medical history", "Present complaint", "Functional assessment",
     "Posture and observation", "Range of motion (ROM)", "Muscle strength (MMT)", "Special tests and nerves", "Assessment summary", "Reports and notes"]);
@@ -201,12 +202,35 @@ test("the microphone: stop shows the words, and nothing can be saved or switched
   await expect(page.locator("#an-voice-title")).toHaveText("Tap to stop");
   await expect(page.locator("#inline-record-timer")).toHaveText("00:01");
   await shot(page, "9-recording");
-  await expect(page.locator("#assessment-session-select")).toBeDisabled();
+  await expect(page.locator("#assessment-patient-search")).toBeDisabled();
   expect(await page.evaluate(() => (window as any).saveAssessment())).toBe(false);
   await page.click("#mode-btn-manual");
   await expect(page.locator("#as-note")).toBeVisible();
   await page.click("#inline-record-btn");
   await expect(page.locator("#an-text")).toHaveValue("Limps");
-  await expect(page.locator("#assessment-session-select")).toBeEnabled();
+  await expect(page.locator("#assessment-patient-search")).toBeEnabled();
+  expect(c.errors).toEqual([]);
+});
+
+test("one assessment per patient; earlier ones made at later sessions stay easy to open", async ({ page }) => {
+  const c = await open(page);
+  const save = (n: number, chief_complaint: string) => c.call(`/patients/${c.patient.id}/assessments`, "PUT", { session_number: n, chief_complaint, status: "completed", entry_mode: "manual", extra: { chief_complaint } });
+  const complaint = page.locator("#as-chief_complaint"), chips = page.locator("#as-session-chips .as-chip");
+  const record = async () => { await page.evaluate((id) => (window as any).openViewPanel(id), c.patient.id); await expect(page.locator("#vp-as-1")).toBeVisible(); };
+  await save(1, "First visit pain");
+  await page.evaluate((id) => (window as any).addAssessmentFor(id), c.patient.id);
+  await expect(complaint).toHaveValue("First visit pain");
+  await expect(chips).toHaveCount(0);
+  await record(); await expect(page.locator("#vp-add-assessment-btn")).toBeHidden();       // it has one already
+
+  await save(3, "Older record from session 3");
+  await page.evaluate((id) => (window as any).addAssessmentFor(id), c.patient.id);
+  await expect(complaint).toHaveValue("Older record from session 3");
+  await expect(chips).toHaveText(["Assessment · Done", "Session 3 · Done"]);
+  await chips.first().click();
+  await expect(complaint).toHaveValue("First visit pain");
+  await complaint.fill("First visit pain, better"); await page.evaluate(() => (window as any).saveAssessment());
+  await expect.poll(async () => (await c.latest()).chief_complaint).toBe("First visit pain, better");
+  expect((await c.call(`/patients/${c.patient.id}/assessments`)).map((a: any) => a.chief_complaint).sort()).toEqual(["First visit pain, better", "Older record from session 3"]);
   expect(c.errors).toEqual([]);
 });

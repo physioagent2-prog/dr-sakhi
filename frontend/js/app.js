@@ -213,18 +213,21 @@ function renderNewPatients(waiting) {
         const { a, p } = rows[i], action = e.target.closest('[data-np]')?.dataset.np;
         if (action === 'view') openViewPanel(p.id);
         if (action === 'schedule') navigateToBooking(p.id, p.full_name, a.id);
-        if (action === 'assess') addAssessmentFor(p.id, a.session_number || 1);
+        if (action === 'assess') addAssessmentFor(p.id).then(() => { startingVisit = a.id; });
     }));
 }
 
 /**
- * The first save of an assessment for a patient still waiting for a time means the visit is happening now:
+ * The first save of an assessment for a patient still waiting for a time, or one opened with "Start assessment", means
+ * the visit is happening now:
  * their appointment gets today's date and time, so they move from New patients to the Appointments list.
  */
-async function markVisitStarted(patientId, sessionNumber) {
+let startingVisit = null;   // the waiting appointment whose "Start assessment" was tapped
+
+async function markVisitStarted(patientId, first) {
     try {
         const waiting = (await API.getAppointments()).find(a => a.patient_id === patientId && a.status === 'Pending'
-            && a.session_number === sessionNumber);
+            && (first || a.id === startingVisit));
         if (!waiting) return;
         const now = new Date();
         let minute = now.getHours() * 60 + now.getMinutes();
@@ -339,24 +342,21 @@ async function refreshPatientList() {
     }
 }
 
-/** The session of the patient's newest visit that is not cancelled (1 before any visit). */
-async function currentSession(patientId) {
-    const appts = await API.getPatientProfile(patientId).then(r => r.appointments, () => []);
-    return appts.filter(a => a.status !== 'Cancelled').reduce((m, a) => Math.max(m, Number(a.session_number) || 1), 1);
+/** A patient has one assessment. Older records can have one at several visits: then the newest opens. */
+async function assessmentNumber(patientId) {
+    const saved = await API.listAssessments(patientId).catch(() => []);
+    return saved.reduce((m, a) => Math.max(m, a.session_number), 0) || 1;
 }
 
-/**
- * Opens the assessment for a patient. With no session given it picks the latest session from their
- * appointments; pass a session number to add or continue that session's assessment (also used from
- * the patient panel's "Add assessment").
- */
+/** Opens the patient's assessment. A number opens one certain earlier assessment, from the patient panel. */
 async function selectAssessmentPatient(p, sessionNumber = null) {
     if (stopRecordingFirst()) return;
+    startingVisit = null;
     const searchInput = document.getElementById('assessment-patient-search');
     const hiddenIdInput = document.getElementById('assessment-patient-id');
     searchInput.value = p.full_name;
     hiddenIdInput.value = p.id;
-    showToast(`Clinical Session Initialized: ${p.full_name}`, "info");
+    showToast(`Patient selected: ${p.full_name}`, "info");
 
     // Choose the method again for every patient
     currentAssessmentMode = null;
@@ -369,9 +369,9 @@ async function selectAssessmentPatient(p, sessionNumber = null) {
     document.querySelectorAll('.mode-option-v2').forEach(btn => btn.classList.remove('active'));
 
     patientAssessments = [];
-    if (!sessionNumber) sessionNumber = await currentSession(p.id);
+    if (!sessionNumber) sessionNumber = await assessmentNumber(p.id);
     if (hiddenIdInput.value !== p.id) return;   // another patient was chosen meanwhile
-    setAssessmentSession(sessionNumber);
+    document.getElementById('assessment-number').value = sessionNumber;
     await loadAssessmentForSession();
 }
 
@@ -411,36 +411,26 @@ function fillAssessmentForm(a) {
     voiceStatus('');
 }
 
-/* An assessment belongs to a visit: number 1 is the first one, a later number is a new assessment at that session. */
+/* A patient has one assessment, saved as number 1. Older records can also have one at a later visit. */
 function assessmentLabel(number) {
     return Number(number) > 1 ? `Session ${number}` : 'Assessment';
-}
-
-function setAssessmentSession(number) {
-    const select = document.getElementById('assessment-session-select');
-    const last = Math.max(30, number, ...patientAssessments.map(a => a.session_number));
-    if (select.options.length !== last) {
-        select.innerHTML = Array.from({ length: last }, (_, i) => `<option value="${i + 1}">${assessmentLabel(i + 1)}</option>`).join('');
-    }
-    select.value = String(number);
 }
 
 function renderAssessmentBanner(sessionNumber) {
     const banner = document.getElementById('as-existing-banner');
     if (!banner) return;
     const a = loadedAssessment;
-    const name = assessmentLabel(sessionNumber);
     if (!a) {
         banner.className = 'as-existing-banner new';
-        banner.innerHTML = `<b>${sessionNumber > 1 ? `${name}: new assessment.` : 'New assessment.'}</b> Fill it now or save a draft and finish it later.`;
+        banner.innerHTML = `<b>New assessment.</b> Fill it now or save a draft and finish it later.`;
     } else {
         const draft = assessmentStatus(a) === 'draft';
         const when = a.updated_at ? new Date(a.updated_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
         const how = { voice: 'from a recording', scan: 'from a scanned sheet' }[a.entry_mode] || 'manually';
         banner.className = 'as-existing-banner ' + (draft ? 'draft' : 'done');
         banner.innerHTML = draft
-            ? `<b>${name}: draft saved ${escapeHtml(when)}</b> (${how}). It is loaded below, so continue where you left off.`
-            : `<b>${sessionNumber > 1 ? `${name}: assessment` : name} completed ${escapeHtml(when)}</b> (${how}). It is loaded below, so you can update it.`;
+            ? `<b>Assessment: draft saved ${escapeHtml(when)}</b> (${how}). It is loaded below, so continue where you left off.`
+            : `<b>Assessment completed ${escapeHtml(when)}</b> (${how}). It is loaded below, so you can update it.`;
     }
     banner.style.display = 'block';
     const planBtn = document.getElementById('as-generate-plan');
@@ -449,22 +439,20 @@ function renderAssessmentBanner(sessionNumber) {
         banner.innerHTML += ` <button type="button" class="as-chip done" onclick="openTreatmentPlanFromAssessment()">✨ Generate Treatment Plan</button>`;
     }
 
-    // Every saved session of this patient, to jump between them or start a new one
+    // Only for older records with several assessments: jump between them
     const chips = document.getElementById('as-session-chips');
     if (!chips) return;
-    const maxSaved = patientAssessments.reduce((m, x) => Math.max(m, x.session_number), 0);
-    const nextSession = Math.max(maxSaved, sessionNumber) + 1;
-    chips.innerHTML = patientAssessments.map(x => {
+    chips.innerHTML = patientAssessments.length < 2 ? '' : patientAssessments.map(x => {
         const draft = assessmentStatus(x) === 'draft';
         const on = x.session_number === sessionNumber ? ' on' : '';
         return `<button type="button" class="as-chip ${draft ? 'draft' : 'done'}${on}" onclick="openAssessmentSession(${x.session_number})">${assessmentLabel(x.session_number)} · ${draft ? 'Draft' : 'Done'}</button>`;
-    }).join('') + `<button type="button" class="as-chip add" onclick="openAssessmentSession(${nextSession})">+ Assess at session ${nextSession}</button>`;
+    }).join('');
 }
 
 // Opens AI treatment planning for exactly this patient and assessment session (js/treatment-ai.js).
 function openTreatmentPlanFromAssessment(patientId, sessionNumber) {
     patientId = patientId || document.getElementById('assessment-patient-id').value;
-    sessionNumber = sessionNumber || parseInt(document.getElementById('assessment-session-select').value || 1, 10) || 1;
+    sessionNumber = sessionNumber || parseInt(document.getElementById('assessment-number').value || 1, 10) || 1;
     if (!patientId) { showToast('Select a patient first', 'error'); return; }
     if (!window.TreatmentAI) { showToast('Treatment planning is still loading. Try again in a moment.', 'error'); return; }
     window.TreatmentAI.openFromAssessment(patientId, sessionNumber);
@@ -473,18 +461,18 @@ function openTreatmentPlanFromAssessment(patientId, sessionNumber) {
 // Loads the saved assessment (if any) for the selected patient and session into both forms.
 async function loadAssessmentForSession() {
     const patientId = document.getElementById('assessment-patient-id').value;
-    const sessionNumber = parseInt(document.getElementById('assessment-session-select').value || 1, 10) || 1;
+    const sessionNumber = parseInt(document.getElementById('assessment-number').value || 1, 10) || 1;
     if (!patientId) return;
     const [saved, profile] = await Promise.all([
         API.listAssessments(patientId).catch(err => { showToast('Could not load the saved assessments: ' + err.message, 'error'); return []; }),
         API.getPatientProfile(patientId).catch(err => { console.warn('Could not load the medical history', err); return null; }),
     ]);
-    // Another patient or session was chosen while this one was loading
+    // Another patient was chosen while this one was loading
     if (document.getElementById('assessment-patient-id').value !== patientId
-        || (parseInt(document.getElementById('assessment-session-select').value, 10) || 1) !== sessionNumber) return;
+        || (parseInt(document.getElementById('assessment-number').value, 10) || 1) !== sessionNumber) return;
     patientAssessments = saved;
     loadedAssessment = saved.find(a => a.session_number === sessionNumber) || null;
-    // Nothing seen for this session: if a colleague has saved one meanwhile, saving says so instead of replacing it
+    // No assessment seen: if a colleague has saved one meanwhile, saving says so instead of replacing it
     if (!loadedAssessment) Versions.note('assessment', `${patientId}:${sessionNumber}`, { version: 0 });
     loadedFromRecord = profile ? AssessmentFields.patientAnswers(profile.patient) : null;
     // What the front desk wrote down starts the first assessment
@@ -502,11 +490,11 @@ async function loadAssessmentForSession() {
 
 function openAssessmentSession(sessionNumber) {
     if (stopRecordingFirst()) return;
-    setAssessmentSession(sessionNumber);
+    document.getElementById('assessment-number').value = sessionNumber;
     loadAssessmentForSession();
 }
 
-// From the patient panel: go to Assessment with this patient and session ready, then choose manual or voice.
+// From the patient panel or the dashboard: go to Assess with this patient ready.
 async function addAssessmentFor(patientId, sessionNumber = null) {
     closeViewPanel();
     const navBtn = Array.from(document.querySelectorAll('.nav .nav-btn')).find(b => (b.getAttribute('onclick') || '').includes("'assessment'"));
@@ -518,11 +506,6 @@ async function addAssessmentFor(patientId, sessionNumber = null) {
         try { p = (await API.getPatientProfile(patientId)).patient; } catch (e) { p = null; }
     }
     if (!p) { showToast('Could not open this patient. Please try again.', 'error'); return; }
-    if (!sessionNumber) {
-        const saved = await API.listAssessments(patientId).catch(() => []);
-        const draft = saved.find(a => assessmentStatus(a) === 'draft');
-        sessionNumber = draft ? draft.session_number : (saved.reduce((m, a) => Math.max(m, a.session_number), 0) + 1);
-    }
     await selectAssessmentPatient(p, sessionNumber);
     document.getElementById('as-step-2-container')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -537,10 +520,6 @@ function setupAssessmentSearch() {
     // Prevent multiple listeners
     if (searchInput.hasAttribute('data-has-listener')) return;
     searchInput.setAttribute('data-has-listener', 'true');
-
-    // Changing the session number loads that session's saved assessment (or a blank one)
-    const sessionInput = document.getElementById('assessment-session-select');
-    if (sessionInput) sessionInput.addEventListener('change', () => loadAssessmentForSession());
 
     searchInput.addEventListener('input', (e) => {
         const query = e.target.value.toLowerCase().trim();
@@ -887,8 +866,7 @@ async function sendChat() {
                           document.getElementById('assessment-patient-id')?.value || 
                           null;
         const sessionNum = parseInt(document.getElementById('tp-session-select')?.value || 
-                                    document.getElementById('assessment-session-select')?.value || 
-                                    document.getElementById('assessment-session-select')?.getAttribute('data-max-existing') ||
+                                    document.getElementById('assessment-number')?.value || 
                                     1);
 
         const response = await API.chat(msg, patientId, sessionNum);
@@ -939,10 +917,9 @@ function toggleInlineRecording() {
     }
 }
 
-/** While a recording runs or is written down, the patient and session stay as they are: it belongs to them. */
+/** While a recording runs or is written down, the patient stays as it is: it belongs to them. */
 function holdPatient(on) {
     document.getElementById('assessment-patient-search').disabled = on;
-    document.getElementById('assessment-session-select').disabled = on;
 }
 
 function recordingLook(on) {
@@ -1083,8 +1060,8 @@ async function processAudioTranscription(file, target) {
         ? (val('assessment-patient-id') || val('tp-patient-id'))
         : (val('tpv-patient-id') || val('tp-patient-id') || val('assessment-patient-id'));
     const sessionStr = target === 'notes'
-        ? (val('assessment-session-select') || val('tp-session-select'))
-        : (val('tp-session-select') || val('assessment-session-select'));
+        ? (val('assessment-number') || val('tp-session-select'))
+        : (val('tp-session-select') || val('assessment-number'));
     const sessionNumber = parseInt(sessionStr) || 1;
 
     if (!patientId) {
@@ -1200,9 +1177,9 @@ function setupWaveformVisualizer(stream) {
 /** A recording was turned into text: adds it to the box, below what is already there. */
 function receiveRecording(result, patientId, sessionNumber) {
     voiceStatus('');
-    const session = document.getElementById('assessment-session-select').value;
+    const session = document.getElementById('assessment-number').value;
     if (document.getElementById('assessment-patient-id').value !== patientId || Number(session) !== sessionNumber) {
-        showToast('The recording belongs to the patient or session you had open before, so it was not added here.', 'warning');
+        showToast('The recording belongs to the patient you had open before, so it was not added here.', 'warning');
         return;
     }
     AssessmentNote.addWords(result.transcript);
@@ -1359,7 +1336,7 @@ function tidyConditions(saved) {
 /** Saves the form and the notes as one assessment. Returns true when it was saved. */
 async function saveAssessment(status = 'completed') {
     const patientId = document.getElementById('assessment-patient-id').value;
-    const sessionNumber = parseInt(document.getElementById('assessment-session-select').value || 1);
+    const sessionNumber = parseInt(document.getElementById('assessment-number').value || 1);
     if (!patientId) {
         showToast('Please select a patient first', 'error');
         return false;
@@ -1396,7 +1373,7 @@ async function saveAssessment(status = 'completed') {
         await savePatientAnswers(patientId, form);
         await API.createAssessment(data);
         showToast(status === 'draft'
-            ? `Draft saved for ${assessmentLabel(sessionNumber) === 'Assessment' ? 'the first assessment' : assessmentLabel(sessionNumber)}. Finish it any time from Assess or the patient's record.`
+            ? 'Draft saved. Finish it any time from Assess or the patient\'s record.'
             : 'Assessment saved.');
         await loadAssessmentForSession();
         return true;
@@ -2037,6 +2014,7 @@ async function renderPatientAssessments(patientId) {
     try { rows = await API.listAssessments(patientId); } catch (e) { rows = []; }
     if (patientId !== currentViewPatientId) return;
     vpAssessments = rows;
+    document.getElementById('vp-add-assessment-btn').hidden = rows.length > 0;      // one per patient; the saved one has its own button
     if (!rows.length) {
         box.innerHTML = '<div style="font-size:12px;color:var(--color-text-secondary);padding:10px;text-align:center;">No assessment yet. Tap "Add assessment" to scan a sheet, fill the form or use voice.</div>';
         return;

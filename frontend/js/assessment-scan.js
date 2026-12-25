@@ -144,9 +144,9 @@
     }
     if (stopRecordingFirst()) return;
     shell();
-    S = { patientId: patientId, name: $('assessment-patient-search').value, session: parseInt($('assessment-session-select').value || 1, 10) || 1,
+    S = { patientId: patientId, name: $('assessment-patient-search').value, session: parseInt($('assessment-number').value || 1, 10) || 1,
       pages: [], view: '', auto: true, eye: null, reader: null, reading: false, armed: true, still: 0, nextId: 1, busy: 0 };
-    $('scan-who').textContent = S.name + ' · ' + assessmentLabel(S.session);
+    $('scan-who').textContent = S.name;
     $('scan-ui').classList.add('open'); document.body.classList.add('scanning');
     document.querySelectorAll('#toast-container .ds-toast.info').forEach(function (t) { t.remove(); });
     document.body.style.overflow = 'hidden';
@@ -553,7 +553,7 @@
   }
 
   function review() {
-    var el = $('scan-review'), sub = S.name + ' · ' + assessmentLabel(S.session);
+    var el = $('scan-review'), sub = S.name;
     if (S.view !== 'review') show('review');
     if (waiting().length) {
       el.innerHTML = head('Reading your pages', sub) + '<div class="scan-body">' + thumbs() +
@@ -610,9 +610,9 @@
   }
 
   function apply(blank) {
-    // The patient or session can't change while the scanner covers the page; make sure all the same.
-    if ($('assessment-patient-id').value !== S.patientId || (parseInt($('assessment-session-select').value || 1, 10) || 1) !== S.session) {
-      showToast('The patient or session changed. Please scan again.', 'error'); return;
+    // The patient can't change while the scanner covers the page; make sure all the same.
+    if ($('assessment-patient-id').value !== S.patientId || (parseInt($('assessment-number').value || 1, 10) || 1) !== S.session) {
+      showToast('The patient changed. Please scan again.', 'error'); return;
     }
     if (!blank) {
       var got = rowsFrom(S.checked);
@@ -663,7 +663,7 @@
   }
   window.addEventListener('beforeunload', function (e) { if (Object.keys(uploads).length) { e.preventDefault(); e.returnValue = ''; } });
 
-  function current() { return keyOf($('assessment-patient-id').value, parseInt($('assessment-session-select').value || 1, 10) || 1); }
+  function current() { return keyOf($('assessment-patient-id').value, parseInt($('assessment-number').value || 1, 10) || 1); }
 
   async function refresh(patientId, session) {
     var key = keyOf(patientId, session), scans = [];
@@ -678,7 +678,7 @@
     if (job) html += job.state === 'busy'
       ? '<div class="scan-row"><span class="scan-spin"></span><span>Keeping the original pages: ' + job.sent + ' of ' + job.pages.length + '</span></div>'
       : '<div class="scan-row bad">' + icon('triangle-alert', 18) + '<span>The original pages are not kept yet. ' + esc(job.message) + '</span><button type="button" class="as-chip" data-p="retry">Try again</button></div>';
-    if (pages) html += '<div class="scan-row">' + icon('file-text', 18) + '<span><b>' + pages + (pages === 1 ? ' scanned page' : ' scanned pages') + '</b> kept with this session</span><button type="button" class="as-chip" data-p="view">View</button></div>';
+    if (pages) html += '<div class="scan-row">' + icon('file-text', 18) + '<span><b>' + pages + (pages === 1 ? ' scanned page' : ' scanned pages') + '</b> kept with this assessment</span><button type="button" class="as-chip" data-p="view">View</button></div>';
     el.innerHTML = html; el.style.display = html ? 'block' : 'none';
     var on = function (n, fn) { var b = el.querySelector('[data-p=' + n + ']'); if (b) b.onclick = fn; };
     on('retry', function () { send(job); });
@@ -705,7 +705,7 @@
     var body = box.querySelector('.scan-body');
     try {
       var scans = await API.listScans(patientId, session);
-      body.innerHTML = scans.length ? '' : '<p class="scan-sum">No scanned pages are kept for this session.</p>';
+      body.innerHTML = scans.length ? '' : '<p class="scan-sum">No scanned pages are kept for this assessment.</p>';
       for (var s = 0; s < scans.length; s++) {
         var scan = scans[s], part = document.createElement('section'); part.className = 'scan-card';
         part.innerHTML = '<header><b>Scanned ' + esc(new Date(scan.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) + '</b><button type="button" class="scan-link danger">Delete</button></header><div class="scan-pages"></div>';

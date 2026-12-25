@@ -517,7 +517,7 @@ const API = {
         if (seen !== undefined) body.version = seen;
         const saved = V1.recordIn(await this._versioned('assessment', key,
             () => this._fetch(`/patients/${pid}/assessments`, 'PUT', body)));
-        markVisitStarted(pid, session);  // app.js; every way of saving (form, voice, scan) comes through here
+        markVisitStarted(pid, !seen);  // app.js; every way of saving (form, voice, scan) comes through here
         return saved;
     },
 

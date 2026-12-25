@@ -33,7 +33,8 @@ First structured version.
   text is saved as `extra.note`, shown in the patient's record and read by the AI plan. API:
   `POST /api/patients/{id}/voice-notes/organise`, and `sort=false` on `POST /api/patients/{id}/voice-notes`.
   The patient's record and the AI plan use the new sections; the
-  referring doctor's name is not sent to the AI planner. Sessions are named Assessment, Session 2, Session 3.
+  referring doctor's name is not sent to the AI planner. A patient has one assessment: the session choice
+  beside the patient search is gone. Records that already have several keep them all, and the newest opens first.
 - Dashboard: Pending Appointments is now New patients, with age, gender, phone and problem, and Schedule and Start
   assessment buttons. The problem fills the chief complaint of the first assessment. Saving that assessment books a
   waiting patient for today at the current time, so they move to the Appointments list. No new Android version needed.

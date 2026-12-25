@@ -659,19 +659,16 @@
 
                 <!-- STEP 1: PATIENT IDENTIFICATION (Always Visible) -->
                 <div class="assessment-main-header card-white" data-tour="as-picker" style="padding: 24px; margin-bottom: 30px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; align-items: flex-end;">
-                        <!-- PATIENT & SESSION SELECT -->
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; align-items: flex-start;">
+                        <!-- PATIENT SELECT: one assessment per patient -->
                         <div class="form-group" style="position: relative; margin-bottom: 0;">
-                            <label class="as-step-indicator" for="assessment-patient-search"><span>1</span> Patient &amp; session <button type="button" class="ds-info" data-tip="Search by name or phone. Choose Assessment for the first visit, or the session at which you assess the patient again." aria-label="About patient and session"><span data-ds-icon="info" data-size="15"></span></button></label>
-                            <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, 38%); gap: 10px;">
-                                <div class="searchable-select-wrapper">
-                                    <input type="text" id="assessment-patient-search" placeholder="Type name or phone to search..." class="reg-input" autocomplete="off" style="padding: 12px 16px; border-radius: 8px;">
-                                    <ul id="assessment-search-results" class="search-results-list"></ul>
-                                    <input type="hidden" id="assessment-patient-id">
-                                </div>
-                                <div>
-                                    <select id="assessment-session-select" class="reg-input" style="padding: 12px; border-radius: 8px; font-weight: 600;" aria-label="Session"></select>
-                                </div>
+                            <label class="as-step-indicator" for="assessment-patient-search"><span>1</span> Select patient</label>
+                            <div class="searchable-select-wrapper">
+                                <input type="text" id="assessment-patient-search" placeholder="Type name or phone to search..." class="reg-input" autocomplete="off" style="padding: 12px 16px; border-radius: 8px;">
+                                <ul id="assessment-search-results" class="search-results-list"></ul>
+                                <input type="hidden" id="assessment-patient-id">
+                                <!-- The number the open assessment is saved under: 1, or the visit of an older one -->
+                                <input type="hidden" id="assessment-number" value="1">
                             </div>
                         </div>
 
@@ -696,10 +693,10 @@
                                     <span class="ds-mode-t"><b>Voice notes</b><small>Speak, and your words appear</small></span>
                                 </div>
                             </div>
-                            <!-- Saved assessment for this session (draft or completed) and the patient's other sessions -->
+                            <!-- The patient's saved assessment (draft or completed), and earlier ones if there are several -->
                             <div id="as-existing-banner" class="as-existing-banner" style="display:none;"></div>
                             <div id="as-session-chips" class="as-session-chips"></div>
-                            <!-- Original pages scanned for this session (js/assessment-scan.js) -->
+                            <!-- Original pages scanned for this assessment (js/assessment-scan.js) -->
                             <div id="as-scan-panel" class="scan-panel" style="display:none;"></div>
                         </div>
                         <style>
@@ -711,7 +708,6 @@
                             .as-chip{border:1px solid #cbd5e0;background:#fff;color:#2d3748;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
                             .as-chip.draft{background:#fffaf0;border-color:#f6ad55;color:#9c4221}
                             .as-chip.done{background:#f0fff4;border-color:#68d391;color:#22543d}
-                            .as-chip.add{border-style:dashed;color:#2b6cb0}
                             .as-chip.on{outline:2px solid #3AAECC;outline-offset:1px}
                             span.as-chip{cursor:default}
                             .btn-draft{background:#fff!important;color:#1B3A5C!important;border:1.5px solid #1B3A5C!important;box-shadow:none!important}
