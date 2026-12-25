@@ -32,7 +32,7 @@ from ..treatment.models import (
     SavePlanIn,
     StaffIn,
 )
-from ..treatment.pdf import appointment_plan_pdf, build_pdf
+from ..treatment.pdf import appointment_plan_pdf, build_pdf, exercise_names
 from ..treatment.store import TreatmentStore, plan_id_for
 from .appointments import staff_fields
 from .patients import require_patient, stale
@@ -619,7 +619,11 @@ def make_pdf(patient_id: str, plan_id: str, ctx: Context = Depends(clinician)):
     st = _store(ctx)
     saved = st.get_document(patient_id, plan_id)
     doc = _saved_document(saved, plan) or _fresh_document(ctx, plan)
-    pdf = build_pdf(doc, (plan.get("approved_at") or "")[:10], letterhead.pad(ctx.repo))
+    care = plan.get("care") or {}
+    printed = {**doc, "staff": {"name": care.get("staff_name") or "", "designation": care.get("staff_designation") or ""},
+               "appointments": [a for a in _appointments(ctx, plan) if a["status"] != "Cancelled"] if care else []}
+    pad = letterhead.pad(ctx.repo, "treatment", plan.get("approved_by") or "", exercise_names(doc))
+    pdf = build_pdf(printed, (plan.get("approved_at") or "")[:10], pad)
     digest = hashlib.sha256(pdf).hexdigest()
     st.add_pdf_record(patient_id, plan_id, {"based_on_version": plan["approved_version_no"], "sha256": digest,
                                             "bytes": len(pdf), "by": ctx.user_id,
@@ -649,6 +653,6 @@ def make_appointment_pdf(patient_id: str, plan_id: str, ctx: Context = Depends(c
         "care": plan["care"], "goal": ", ".join(content["strategy"].get("primary_goals") or []), "appointments": appointments,
         "minutes": scheduling.hours(ctx.repo)["session_minutes"],
         "instructions": ["Please come 10 minutes before your time and wear comfortable clothes.",
-                         *(content["safety"].get("precautions") or [])[:4]]}, letterhead.pad(ctx.repo))
+                         *(content["safety"].get("precautions") or [])[:4]]}, letterhead.pad(ctx.repo, "appointment"))
     ctx.audit("treatment.appointment_pdf", "patient", patient_id, plan_id=plan_id, appointments=len(appointments))
     return _pdf(pdf, "Appointment plan", patient["full_name"])

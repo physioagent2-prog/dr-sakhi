@@ -287,7 +287,7 @@ def invoice_document(invoice_id: str, ctx: Context = Depends(get_context)):
     """The invoice with its payments up to now. A draft is marked DRAFT and has no number."""
     st, d, _ = _full(ctx, invoice_id)
     _document_audit(ctx, d, "invoice")
-    return _pdf(pdf.invoice_pdf(d, letterhead.pad(ctx.repo)),
+    return _pdf(pdf.invoice_pdf(d, letterhead.pad(ctx.repo, "invoice")),
                 pdf.file_name("Invoice", d["head"]["number"] or "draft", d["head"]["patient_name"]))
 
 
@@ -297,7 +297,7 @@ def credit_note_document(invoice_id: str, ctx: Context = Depends(get_context)):
     if not d["credit_note"]:
         raise service.not_found("Credit note")
     _document_audit(ctx, d, "credit_note")
-    return _pdf(pdf.credit_note_pdf(d, letterhead.pad(ctx.repo)),
+    return _pdf(pdf.credit_note_pdf(d, letterhead.pad(ctx.repo, "invoice")),
                 pdf.file_name("Credit note", d["credit_note"]["number"], d["head"]["patient_name"]))
 
 
@@ -309,7 +309,7 @@ def receipt_document(invoice_id: str, payment_id: str, ctx: Context = Depends(ge
     if payment is None:
         raise service.not_found("Payment")
     _document_audit(ctx, d, "receipt")
-    return _pdf(pdf.receipt_pdf(d, payment, letterhead.pad(ctx.repo)),
+    return _pdf(pdf.receipt_pdf(d, payment, letterhead.pad(ctx.repo, "receipt")),
                 pdf.file_name("Receipt", payment["receipt_number"], d["head"]["patient_name"]))
 
 
@@ -319,7 +319,8 @@ def receipt_document(invoice_id: str, payment_id: str, ctx: Context = Depends(ge
 def email_document(invoice_id: str, body: EmailIn, ctx: Context = Depends(get_context)):
     """Emails a document to the patient's registered address. The answer's `status` says whether Amazon SES took it."""
     st, d, patient = _full(ctx, invoice_id)
-    rec = mailer.send_document(st, d, patient, body.model_dump(mode="json"), st.settings(), letterhead.pad(ctx.repo), ctx.actor)
+    pad = letterhead.pad(ctx.repo, "receipt" if body.document == "receipt" else "invoice")
+    rec = mailer.send_document(st, d, patient, body.model_dump(mode="json"), st.settings(), pad, ctx.actor)
     ctx.audit("invoice.email", "invoice", invoice_id, patient_id=patient["id"], document=body.document, status=rec["status"])
     return mailer.shown(rec)
 

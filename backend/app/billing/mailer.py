@@ -99,7 +99,7 @@ def compose(d: dict, kind: str, payment: Optional[dict], pad: Optional[dict] = N
     """Subject, text and HTML. The itemised treatment stays in the attached PDF, not in the email itself."""
     head, clinic, terms = d["head"], d["seller"]["name"], d["payment_terms"]
     status_text = {"paid": "Paid", "partially_paid": "Partially paid", "unpaid": "Unpaid", "cancelled": "Cancelled"}[head["payment_status"]]
-    look = (pad or {}).get("email") or {"dark": "#0F628A", "tint": "#EEF8FD"}
+    look = (pad or {}).get("mail_colours") or {"dark": "#0F628A", "tint": "#EEF8FD"}
     review_url = (pad or {}).get("review_url") or ""
     after = "If anything looks wrong, just reply to this email."
     if kind == "receipt":

@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from . import db
 from .config import ROOT_DIR, get_settings
 from .routes import ai as ai_routes
-from .routes import appointments, auth, billing, clinic, clinical, dashboard, patients
+from .routes import appointments, auth, billing, clinic, clinical, dashboard, documents, patients
 from .routes import brand as brand_routes
 from .routes import scans as scan_routes
 from .routes import treatment as treatment_routes
@@ -98,6 +98,7 @@ def create_app() -> FastAPI:
     app.include_router(ai_routes.router, prefix="/api/ai", tags=["AI assistant"])
     app.include_router(treatment_routes.router, prefix="/api/treatment", tags=["AI treatment planning"])
     app.include_router(billing.router, prefix="/api/billing", tags=["Billing"])
+    app.include_router(documents.router, prefix="/api/documents", tags=["PDF and Invoice Design"])
 
     @app.get("/api/health", response_model=Health, tags=["System"])
     def health():
