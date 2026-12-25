@@ -45,7 +45,7 @@ First structured version.
   is set up: `docs/BILLING.md`. API: `/api/billing/*`. No new Android version needed.
 - New section "Extra details" (it replaces "Doctor's notes"): whatever a recording or a paper says beside the other
   sections is kept there, related or not. Personal details and a treatment plan found on a paper are kept in it as well;
-  those two are never used by the AI plan.
+  the AI plan gets only the age, gender and occupation of those, when the registration does not have them.
 - Scan paper: sheets with another layout, other headings or notes outside the boxes are now sorted by meaning, with a
   prompt of their own. The page is still read on the device; only the text goes to the AI, never the picture, and
   without the patient's name, address, phone number and email. What was read clearly under a known heading stays as it is on

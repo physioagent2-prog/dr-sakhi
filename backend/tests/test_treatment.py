@@ -1,6 +1,7 @@
 """AI treatment planning, end to end with the mocked model (AI_MOCK=true, no AWS, no cost)."""
 
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
@@ -508,3 +509,26 @@ def test_age_typed_at_registration_is_used_without_a_date_of_birth():
     assert cx._patient_age({"date_of_birth": f"{today.year - 30}-01-01", "extra": {"age": 40}}) == 30
     assert cx._patient_age({"extra": {"age": None}}) is None
     assert cx._patient_age({}) is None
+
+
+def test_age_gender_and_occupation_reach_the_plan_and_nothing_else_about_the_person():
+    def sent(patient, personal):
+        rows = {"chief_complaint": "Knee pain", "personal_details": personal}
+        note = {"entry_mode": "scan", "session_number": 1, "extra": {"note": {"rows": rows}}}
+        repo = SimpleNamespace(get_patient=lambda _: patient, list_clinical=lambda kind, _: [note] if kind == "assessment" else [])
+        res = {"equipment": [], "services": [], "facilities": [], "treatment_rooms": 1, "staff_counts": {},
+               "session_minutes": 45, "home_visit": False}
+        return cx.for_ai(cx.patient_context(repo, "p"), res, {"red_flags": [], "missing": [], "conflicts": []})
+
+    paper = "Name: Asha Mehta\nAge: 52   Sex: F\nDOB: 03/04/1973\nAddress: 12 Palm Road\nOccupation: Tailor   Mobile: 98765 43210"
+    # As registered; the paper only fills what is empty there
+    out = sent({"full_name": "Asha Mehta", "date_of_birth": f"{date.today().year - 40}-01-01", "gender": "Female",
+                "occupation": "Teacher", "address": "Surat"}, paper)
+    assert [out["patient"][k] for k in ("age", "gender", "occupation")] == [40, "Female", "Teacher"]
+    out = sent({"full_name": "Asha Mehta"}, paper)
+    assert [out["patient"][k] for k in ("age", "gender", "occupation")] == [52, "Female", "Tailor"]
+    assert not [x for x in ("Asha", "Mehta", "Palm", "98765", "1973", "Surat") if x in str(out)]
+    assert cx.noted_person("Age/Sex: 45/M") == {"age": 45, "gender": "Male"}
+    one_line = "Age: 45 yrs, Gender: Male, Occupation: farmer, Phone: 1"
+    assert cx.noted_person(one_line) == {"age": 45, "gender": "Male", "occupation": "farmer"}
+    assert cx.noted_person("Occupation:\nName: X") == {} and cx.noted_person("") == {}

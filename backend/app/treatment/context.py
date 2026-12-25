@@ -174,7 +174,8 @@ OWN_FIELD = {"chief_complaint": "chief_complaint", "onset": "onset", "associated
              "functional_limitations": "functional_limitations"}
 HISTORY_ROWS = {"conditions": "Known conditions", "allergies": "Allergies", "medications": "Current medications",
                 "previous_injuries": "Previous injuries or surgeries"}
-# Kept with the assessment, but not needed for a plan: who the patient is, and the plan a paper already had
+# Kept with the assessment, but not sent for a plan: who the patient is (only age, gender and occupation are used, see
+# noted_person), and the plan a paper already had
 NOT_FOR_PLAN = ("referred_by", "personal_details", "paper_plan")
 
 
@@ -184,6 +185,25 @@ def _note_rows(a: dict) -> Dict[str, str]:
     out = {k: v.strip() for k, v in rows.items() if isinstance(v, str) and v.strip()} if isinstance(rows, dict) else {}
     if not out and a.get("entry_mode") == "voice" and (a.get("transcript") or "").strip():
         return {"doctor_notes": a["transcript"].strip()}     # could not be sorted when it was saved: the words themselves
+    return out
+
+
+def noted_person(text: str) -> dict:
+    """Age, gender and occupation out of the personal details of a recording or a sheet: all of them that a plan needs."""
+    out: Dict = {}
+    text = text or ""
+    m = re.search(r"\bage\b[^\d\n]{0,20}(\d{1,3})(?![\d/.-]*\d)", text, re.I)
+    if m and 0 < int(m.group(1)) <= 120:
+        out["age"] = int(m.group(1))
+    m = (re.search(r"\b(?:sex|gender)\b[^\S\n]*[:.-]*[^\S\n]*(female|male|other|f|m)\b", text, re.I)
+         or re.search(r"\bage\s*/\s*(?:sex|gender)\b[^\n]*?\d\s*(?:y(?:ea)?rs?|y)?\s*[/,\s]\s*(female|male|f|m)\b", text, re.I))
+    if m:
+        out["gender"] = {"f": "Female", "m": "Male"}.get(m.group(1).lower(), m.group(1).capitalize())
+    m = re.search(r"\boccupation\b[^\S\n]*[:.-]*[^\S\n]*([^\n\t]+?)"
+                  r"(?=\s{2,}|[,;]?\s*\b(?:phone|mobile|contact|address|name|age|sex|gender|dob|date|email)\b|\t|\n|$)",
+                  text, re.I)
+    if m and re.search(r"[^\W\d_]{2}", m.group(1)):
+        out["occupation"] = m.group(1).strip(" .,;")
     return out
 
 
@@ -256,15 +276,17 @@ def patient_context(repo, patient_id: str, assessment_session: Optional[int] = N
         history_text = "\n".join(x for x in (history_text, *noted) if x)
         history_sections = [*history_sections, {"label": "From the assessment notes", "items": noted}]
         history_meds = "\n".join(x for x in (history_meds, rows.get("medications")) if x)
+    person = noted_person(rows.get("personal_details", ""))        # only for what the registration does not have
+    age = _patient_age(patient)
     return {
         "patient": {
             "id": patient.get("id"),
             "full_name": patient.get("full_name", ""),
-            "age": _patient_age(patient),
+            "age": age if age is not None else person.get("age"),
             "date_of_birth": patient.get("date_of_birth"),
-            "gender": patient.get("gender", ""),
+            "gender": patient.get("gender") or person.get("gender", ""),
             "phone": patient.get("phone", ""),
-            "occupation": patient.get("occupation", ""),
+            "occupation": patient.get("occupation") or anonymous(person.get("occupation", ""), patient.get("full_name", "")),
             "medical_history": history_text,
             "medical_history_sections": history_sections,
             "medications": meds or history_meds,
