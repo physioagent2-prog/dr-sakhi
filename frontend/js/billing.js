@@ -23,7 +23,7 @@
   const EMAIL = { sending: ['Sending', 'info'], sent: ['Sent', 'info'], delivered: ['Delivered', 'ok'], delayed: ['Delayed', 'warn'], bounced: ['Not delivered', 'err'], complained: ['Marked as spam', 'err'], failed: ['Failed', 'err'], unconfirmed: ['Not confirmed', 'warn'] };
   const LOG = { draft_created: 'Draft created', draft_saved: 'Draft saved', issued: 'Invoice generated', payment_recorded: 'Payment recorded', payment_reversed: 'Payment reversed', cancelled: 'Invoice cancelled', email_sent: 'Email sent', email_failed: 'Email failed', email_unconfirmed: 'Email not confirmed', email_delivered: 'Email delivered', email_delayed: 'Email delayed', email_bounced: 'Email not delivered', email_complained: 'Email marked as spam' };
   const FEE = { assessment: 'fee-assessment', session: 'fee-session', year: 'fee-family-year' };   // the standard fees (backend/app/billing/family.py)
-  const COVERS = { assessment: 'Assessments only', all: 'Assessments and all sessions' };
+  const COVERS = { all: 'Assessments and all sessions', assessment: 'Assessments only' };
   const FILTERS = [['', 'All invoices'], ['draft', 'Drafts'], ['unpaid', 'Unpaid'], ['partially_paid', 'Partially paid'], ['overdue', 'Overdue'], ['paid', 'Paid'], ['cancelled', 'Cancelled']];
 
   const fresh = () => ({ uid: '', view: 'list', tab: 'invoices', q: '', state: '', set: null, services: null, inv: null, ed: null, patients: null, busy: false });
@@ -185,7 +185,7 @@
         <p class="bil-muted">${E(COVERS[p.covers])}, free for everyone below.${own ? '' : ` Bought by ${E(p.holder_name)}.`}</p>
         ${p.members.map(m => `<div class="bil-item"><div class="bil-grow"><b>${E(m.full_name)}</b><small>${m.id === p.holder_id ? 'Bought the plan' : E(m.phone || 'Family member')}</small></div>${m.id === p.holder_id ? '' : btn('family-off', 'Remove', '', 'ds-btn-ghost', `data-plan="${E(p.id)}" data-id="${E(m.id)}"`)}</div>`).join('')}
         ${btn('family-add', 'Add family member', 'plus', 'ds-btn-soft', `data-plan="${E(p.id)}"`)}</div>`;
-    }).join('') || `<p class="bil-muted">One yearly fee for the whole family: ${E(COVERS[fee.covers] || COVERS.assessment).toLowerCase()}, for 12 months.</p>${sell('Start the plan')}`}
+    }).join('') || `<p class="bil-muted">One yearly fee for the whole family: ${E(COVERS[fee.covers] || COVERS.all).toLowerCase()}, for 12 months.</p>${sell('Start the plan')}`}
       ${plans.some(p => p.running && p.holder_id === d.patient.id) && plans.filter(p => p.running).length === 1 ? sell('Renew') : ''}</div>`;
   }
   const familyPlan = id => S.pat.family_plans.find(p => p.id === id);
@@ -209,7 +209,7 @@
     const fees = S.services.filter(s => FEE_IDS.includes(s.id)), others = S.services.filter(s => !FEE_IDS.includes(s.id));
     const known = new Set(S.services.map(s => s.name.toLowerCase())), ideas = (S.set.clinic.services || []).filter(n => !known.has(n.toLowerCase()));
     return `<div class="card-white" id="bil-fees"><h3>Clinic fees</h3><p class="bil-muted">Filled in by themselves when you bill a visit. You can still change the amount on any invoice.</p>
-      ${fees.map(s => `<div class="bil-item ${s.active ? '' : 'off'}"><div class="bil-grow"><b>${E(s.name)}</b><small>${FEE_USE[s.id]}${s.id === FEE.year ? ' · ' + E(COVERS[s.covers] || COVERS.assessment) : ''}${mode() === 'registered' ? ' · ' + E(taxLabel(s)) : ''}${s.active ? '' : ' · Not offered now'}</small></div><b>${s.rate_paise || s.active ? rs(s.rate_paise) : 'Not set'}</b>${canEdit() ? btn('service', 'Edit', '', '', `data-id="${E(s.id)}"`) : ''}</div>`).join('')}</div>
+      ${fees.map(s => `<div class="bil-item ${s.active ? '' : 'off'}"><div class="bil-grow"><b>${E(s.name)}</b><small>${FEE_USE[s.id]}${s.id === FEE.year ? ' · ' + E(COVERS[s.covers] || COVERS.all) : ''}${mode() === 'registered' ? ' · ' + E(taxLabel(s)) : ''}${s.active ? '' : ' · Not offered now'}</small></div><b>${s.rate_paise || s.active ? rs(s.rate_paise) : 'Not set'}</b>${canEdit() ? btn('service', 'Edit', '', '', `data-id="${E(s.id)}"`) : ''}</div>`).join('')}</div>
       <div class="card-white"><div class="bil-row"><div><h3>Other services and charges</h3><p class="bil-muted">Anything else you charge for. Changing a price never changes invoices already made.</p></div>${canEdit() ? btn('service', 'Add', 'plus', 'ds-btn-primary') : ''}</div>
       ${others.map(s => `<div class="bil-item ${s.active ? '' : 'off'}"><div class="bil-grow"><b>${E(s.name)}</b><small>${s.kind === 'charge' ? 'Extra charge' : 'Session'}${s.category ? ' · ' + E(s.category) : ''}${s.sac ? ' · SAC/HSN ' + E(s.sac) : ''} · ${E(taxLabel(s))}${s.active ? '' : ' · Not offered now'}</small></div><b>${rs(s.rate_paise)}</b>${canEdit() ? btn('service', 'Edit', '', '', `data-id="${E(s.id)}"`) : ''}</div>`).join('') || DS.empty({ icon: 'indian-rupee', title: 'Nothing else yet', text: canEdit() ? 'Add other treatments, products or a home visit charge.' : 'The clinic owner or an admin can add prices.' })}
       ${canEdit() && ideas.length ? `<div class="bil-ideas"><span class="bil-muted">From your clinic profile:</span>${ideas.map(n => btn('service', E(n), 'plus', '', `data-name="${E(n)}"`)).join('')}</div>` : ''}</div>`;
@@ -220,7 +220,7 @@
     const fee = FEE_IDS.includes(id), was = id && (s.rate_paise || s.active);
     modal(id ? 'Edit price' : 'Add a price', `
       ${field('Name', `<input id="sv-name" maxlength="120" value="${E(s.name)}">`)}
-      <div class="bil-2">${id === FEE.year ? field('What it covers', select('sv-covers', Object.entries(COVERS), s.covers || 'assessment'), 'For new plans. Plans already sold stay as they are.') : ''}${fee ? '' : field('Type', select('sv-kind', [['service', 'Treatment session'], ['charge', 'Extra charge or product']], s.kind))}${field('Price (₹)', `<input id="sv-rate" inputmode="decimal" value="${was ? plain(s.rate_paise) || '0' : ''}">`)}</div>
+      <div class="bil-2">${id === FEE.year ? field('What it covers', select('sv-covers', Object.entries(COVERS), s.covers || 'all'), 'For new plans. Plans already sold stay as they are.') : ''}${fee ? '' : field('Type', select('sv-kind', [['service', 'Treatment session'], ['charge', 'Extra charge or product']], s.kind))}${field('Price (₹)', `<input id="sv-rate" inputmode="decimal" value="${was ? plain(s.rate_paise) || '0' : ''}">`)}</div>
       <div class="bil-2">${field('Category', `<input id="sv-cat" maxlength="60" value="${E(s.category)}">`, 'Optional')}${field('SAC or HSN code', `<input id="sv-sac" inputmode="numeric" maxlength="8" value="${E(s.sac)}">`)}</div>
       <div class="bil-2">${field('GST', select('sv-tax', Object.entries(TAX), s.tax_treatment))}<div id="sv-rate-box" ${s.tax_treatment === 'taxable' ? '' : 'hidden'}>${field('GST rate (%)', `<input id="sv-bp" inputmode="decimal" value="${plain(s.tax_rate_bp)}">`)}</div></div>
       <p class="bil-hint">${TAX_HINT}</p>

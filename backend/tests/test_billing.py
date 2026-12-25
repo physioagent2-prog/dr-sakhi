@@ -265,7 +265,7 @@ def test_a_family_plan_starts_with_its_invoice_and_covers_the_family(clinic):
     clinic.fails("stale_version", "PUT", url, {"members": [], "version": plan["version"]})
     assert [p["holder_name"] for p in clinic.ok("GET", "/family-plans")] == ["Asha Mehta"]
     visits = {s["title"]: s["covered"] for s in clinic.ok("GET", f"/patients/{ravi['id']}")["sessions"]}
-    assert visits == {"Assessment": True, "Follow-up": False}
+    assert visits == {"Assessment": True, "Follow-up": True}
 
     # A corrected invoice keeps the plan's dates and family; a renewal follows on the old plan.
     clinic.ok("POST", f"/invoices/{inv['head']['id']}/cancel", {"reason": "Wrong address", "version": inv["head"]["version"]})
@@ -273,11 +273,11 @@ def test_a_family_plan_starts_with_its_invoice_and_covers_the_family(clinic):
     clinic.issue(clinic.ok("POST", f"/invoices/{inv['head']['id']}/correct"))
     again = clinic.ok("GET", f"/patients/{ravi['id']}")["family_plans"][0]
     assert (again["starts_on"], len(again["members"])) == (plan["starts_on"], 2)
-    clinic.ok("PUT", "/services/fee-family-year", {**fees(clinic)["fee-family-year"], "covers": "all"})
+    clinic.ok("PUT", "/services/fee-family-year", {**fees(clinic)["fee-family-year"], "covers": "assessment"})
     clinic.invoice(asha, [year_line()])
     new = clinic.ok("GET", f"/patients/{ravi['id']}")["family_plans"][0]
     assert date.fromisoformat(new["starts_on"]) == date.fromisoformat(plan["ends_on"]) + timedelta(days=1)
-    assert new["covers"] == "all" and again["covers"] == "assessment" and len(new["members"]) == 2
+    assert new["covers"] == "assessment" and again["covers"] == "all" and len(new["members"]) == 2
 
 
 def test_a_family_plan_lasts_twelve_months():
@@ -285,6 +285,8 @@ def test_a_family_plan_lasts_twelve_months():
     assert family._a_year_on(date(2028, 2, 29)) == date(2029, 2, 28)
     plan = {"status": "active", "starts_on": "2026-01-01", "ends_on": "2026-12-31", "covers": "all"}
     assert family.covers(plan, "2026-12-31", False) and not family.covers(plan, "2027-01-01", True)
+    plan["covers"] = "assessment"
+    assert family.covers(plan, "2026-06-01", True) and not family.covers(plan, "2026-06-01", False)
 
 
 def test_the_fee_agreed_in_the_treatment_plan_is_offered(ready):

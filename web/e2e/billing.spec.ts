@@ -210,7 +210,7 @@ test("standard fees, the yearly family plan and the Google review link", async (
   await c.settings({ gst_mode: "unregistered", review_url: "" });
   for (const s of await c.post("/billing/services", {}, "GET")) {
     const rate = ({ "fee-assessment": 20000, "fee-session": 100000, "fee-family-year": 1200000 } as Record<string, number>)[s.id];
-    if (rate) await c.post(`/billing/services/${s.id}`, { ...s, rate_paise: rate, active: true, covers: rate === 1200000 ? "assessment" : "" }, "PUT");
+    if (rate) await c.post(`/billing/services/${s.id}`, { ...s, rate_paise: rate, active: true, covers: rate === 1200000 ? "all" : "" }, "PUT");
   }
   const son = await c.post("/patients", { full_name: `Ravi ${c.name}`, gender: "Male", phone: "+91 90000 00001" });
   const minute = Date.now() % 540;   // a free time of day

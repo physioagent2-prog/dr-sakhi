@@ -22,7 +22,7 @@ _BLANK = {"category": "", "description": "", "kind": "service", "sac": "", "tax_
           "covers": "", "version": 0}
 FEES = ({**_BLANK, "id": ASSESSMENT, "name": "Assessment", "rate_paise": 200_00},
         {**_BLANK, "id": SESSION, "name": "Physiotherapy session", "rate_paise": 1_000_00},
-        {**_BLANK, "id": YEAR, "name": "Yearly family plan", "rate_paise": 12_000_00, "kind": "charge", "covers": "assessment"})
+        {**_BLANK, "id": YEAR, "name": "Yearly family plan", "rate_paise": 12_000_00, "kind": "charge", "covers": "all"})
 FEE_IDS = tuple(f["id"] for f in FEES)
 MAX_MEMBERS = 15
 
@@ -72,7 +72,7 @@ def start_ops(st: BillingStore, head: dict, lines: List[dict]) -> list:
     else:
         start, members = date.fromisoformat(head["invoice_date"]), [head["patient_id"]]
         fee = next((s for s in st.services() if s["id"] == YEAR), {})
-        what = fee.get("covers") or "assessment"
+        what = fee.get("covers") or "all"
         last = max((p for p in plans if p["holder_id"] == head["patient_id"] and running(p)), key=lambda p: p["ends_on"], default=None)
         if last:
             start, members = date.fromisoformat(last["ends_on"]) + timedelta(days=1), last["members"]

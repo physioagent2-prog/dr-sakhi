@@ -32,7 +32,7 @@ a visit to an invoice fills in its fee; a session fee agreed in an approved trea
 
 **Yearly family plan.** One line on an invoice. Generating that invoice starts 12 months for the buyer; family members (other
 registered patients) are added on the buyer's billing page. A covered visit is billed with a full discount, so the invoice
-shows what it was worth. What it covers (assessments only, or all sessions too) is chosen in Prices and fixed when a plan is
+shows what it was worth. It covers assessments and all sessions; Prices can limit new plans to assessments. This is fixed when a plan is
 sold. A renewal starts the day after the old plan ends; cancelling the invoice ends the plan.
 
 **Google review.** The link in Billing → Settings → **Google review** is printed with its QR code at the end of every PDF
