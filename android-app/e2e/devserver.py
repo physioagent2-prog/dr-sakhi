@@ -1,4 +1,4 @@
-"""Local copy of the Move Better server for the APK end-to-end test (CI only).
+"""Local copy of the Dr. Sakhi server for the APK end-to-end test (CI only).
 
 Everything AWS (DynamoDB, Cognito) is faked in memory with moto, so the test never touches the live servers
 and costs nothing. Run from the repo root:  python android-app/e2e/devserver.py

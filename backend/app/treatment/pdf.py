@@ -4,7 +4,7 @@ from datetime import date
 from typing import List, Optional, Sequence
 
 from ..billing.calc import rupees
-from ..billing.pdf import BAD, BRAND, GREY, INK, LINE, MARGIN, TINT, WIDTH, Page, _all_text
+from ..billing.pdf import BAD, GREY, INK, LINE, MARGIN, WIDTH, Page, _all_text
 from ..scheduling import clock, long_day
 
 STATUS_WORDS = {"Confirmed": "Scheduled"}
@@ -18,14 +18,14 @@ def _lines(v) -> List[str]:
 
 class _Doc(Page):
     def big_title(self, text: str) -> None:
-        self.style(15, True, BRAND)
+        self.style(15, True, self.brand)
         self.cell(WIDTH, 8, text, align="C", new_x="LMARGIN", new_y="NEXT")
         self.ln(2)
 
     def heading(self, text: str) -> None:
         self.room(20)
         self.ln(3.5)
-        self.style(11, True, BRAND)
+        self.style(11, True, self.brand)
         self.cell(WIDTH, 6, text, new_x="LMARGIN", new_y="NEXT")
         self.set_draw_color(*LINE)
         self.line(MARGIN, self.get_y(), MARGIN + WIDTH, self.get_y())
@@ -47,7 +47,7 @@ class _Doc(Page):
         for item in _lines(items):
             self.room(size * 0.5)
             y = self.get_y()
-            self.set_fill_color(*BRAND)
+            self.set_fill_color(*self.brand)
             self.ellipse(MARGIN + 1.5, y + size * 0.19, 1.1, 1.1, "F")
             self.style(size)
             self.set_xy(MARGIN + 5, y)
@@ -222,9 +222,9 @@ def appointment_plan_pdf(d: dict, pad: Optional[dict] = None) -> bytes:
     pdf.bullets(d["instructions"])
     pdf.ln(2)
     if (pad or {}).get("phone"):
-        pdf.set_fill_color(*TINT)
+        pdf.set_fill_color(*pdf.tint)
         pdf.room(10)
-        pdf.style(9, True, BRAND)
+        pdf.style(9, True, pdf.brand)
         pdf.cell(WIDTH, 8, f"To change an appointment, call {pad['phone']}", align="C", fill=True, new_x="LMARGIN", new_y="NEXT")
     pdf.review()
     return bytes(pdf.output())

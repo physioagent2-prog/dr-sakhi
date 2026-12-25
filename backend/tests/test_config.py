@@ -24,7 +24,7 @@ def test_mobile_app_served_at_app(client):
     for path in ("/app", "/app/", "/app/index.html"):
         r = client.get(path, follow_redirects=False)
         assert r.status_code == 200, path
-        assert "Move Better" in r.text
+        assert "Dr. Sakhi" in r.text and "Move Better" not in r.text
     assert client.get("/app/js/api.js").status_code == 200
 
 

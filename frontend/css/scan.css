@@ -3,10 +3,10 @@
 /* ---------- the main way in, above the two smaller ones ---------- */
 html body.in-app .scan-primary {
   display: flex; align-items: center; gap: 14px; width: 100%; padding: 18px 16px; border: 0; border-radius: 18px; cursor: pointer; text-align: left;
-  color: #fff; background: linear-gradient(135deg, var(--ds-p-700), var(--ds-p-800)); box-shadow: 0 10px 24px -12px rgba(16, 63, 99, .75); font: inherit;
+  color: #fff; background: linear-gradient(135deg, var(--ds-p-700), var(--ds-p-800)); box-shadow: 0 10px 24px -12px rgba(var(--ds-c800), .75); font: inherit;
   transition: box-shadow var(--ds-fast), transform var(--ds-fast);
 }
-html body.in-app .scan-primary:hover { box-shadow: 0 14px 28px -12px rgba(16, 63, 99, .9); transform: translateY(-1px); }
+html body.in-app .scan-primary:hover { box-shadow: 0 14px 28px -12px rgba(var(--ds-c800), .9); transform: translateY(-1px); }
 .scan-primary-ic { width: 50px; height: 50px; border-radius: 14px; background: rgba(255, 255, 255, .16); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .scan-primary-t { flex: 1; min-width: 0; }
 .scan-primary-t b { display: block; font-family: var(--ds-display); font-size: 17px; letter-spacing: -.01em; }
@@ -47,7 +47,7 @@ html body.in-app .scan-other .mode-option-v2 { flex: 1 1 0 !important; min-width
 .scan-stage video, .scan-stage svg#scan-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
 .scan-stage video { object-fit: contain; }
 #scan-quad { fill: rgba(255, 255, 255, .10); stroke: #fff; stroke-width: 3; stroke-linejoin: round; opacity: 0; transition: opacity .18s, fill .18s, stroke .18s; }
-#scan-quad.on { opacity: 1; } #scan-quad.good { fill: rgba(48, 182, 218, .24); stroke: var(--ds-p-400); stroke-width: 4; }
+#scan-quad.on { opacity: 1; } #scan-quad.good { fill: rgba(var(--ds-c400), .24); stroke: var(--ds-p-400); stroke-width: 4; }
 #scan-guide { fill: none; stroke: rgba(255, 255, 255, .85); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; transition: opacity .18s; } #scan-guide.off { opacity: 0; }
 .scan-hint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); padding: 9px 16px; border-radius: 99px; background: rgba(8, 24, 27, .82); font-size: 14px; font-weight: 600; text-align: center; line-height: 1.35; }
 .scan-hint:empty { display: none; } .scan-hint.good { background: var(--ds-p-700); }

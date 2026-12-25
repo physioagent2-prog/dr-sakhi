@@ -4,7 +4,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="auth-page">
       <section className="auth-brand">
-        <div className="brand-mark brand-mark-lg">MB</div>
+        <img className="brand-mark-lg" src="/favicon.svg" alt="Dr. Sakhi" />
         <h2>Better clinic management. More time for patient care.</h2>
         <p>Patients, appointments, assessments and treatment plans in one place.</p>
       </section>

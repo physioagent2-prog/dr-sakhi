@@ -334,20 +334,6 @@ def test_every_pdf_ends_with_the_review_link(ready):
     assert "Google" not in text_of(ready.ok("GET", f"{base}/pdf"))
 
 
-def test_logo(clinic):
-    picture = io.BytesIO()
-    Image.new("RGB", (80, 40), "teal").save(picture, "PNG")
-    put = lambda data: clinic.c.put(API + "/logo", headers=clinic.auth, content=data)  # noqa: E731
-    assert put(b"<svg onload=x>").status_code == 415 and put(picture.getvalue()[:60]).status_code == 415
-    assert put(b"\x89PNG" + b"0" * 70000).status_code == 413
-    assert put(picture.getvalue()).status_code == 204
-    r = clinic.c.get(API + "/logo", headers=clinic.auth)
-    assert r.content == picture.getvalue() and "no-store" in r.headers["cache-control"]
-    clinic.settings()
-    inv = clinic.invoice(clinic.patient(), [line()])
-    assert len(PdfReader(io.BytesIO(clinic.ok("GET", f"/invoices/{inv['head']['id']}/pdf"))).pages[0].images) == 1
-
-
 # ---------- from sessions to an issued invoice ----------
 
 def test_sessions_are_billed_once_and_only_when_issued(ready):

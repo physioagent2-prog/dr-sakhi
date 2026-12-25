@@ -131,7 +131,7 @@
     });
     if (S.tab === 'payments') return load(async () => { const p = await api('/payments'); return () => frame(paymentsHtml(p)); });
     if (S.tab === 'family') return load(async () => { const p = await api('/family-plans'); return () => frame(familyListHtml(p)); });
-    return load(async () => { await basics(true); return () => { frame(S.tab === 'services' ? servicesHtml() : settingsHtml()); if (S.tab === 'settings') showLogo(); }; });
+    return load(async () => { await basics(true); return () => { frame(S.tab === 'services' ? servicesHtml() : settingsHtml()); }; });
   }
   const fetchInvoices = () => api(`/invoices?q=${encodeURIComponent(S.q)}&state=${S.state}`);
 
@@ -262,8 +262,7 @@
         ${field('Bank details', area('st-bank', s.bank_details, 400, 2))}${field('Payment instructions', area('st-pay', s.payment_instructions, 600, 2))}</div>
       <div class="card-white"><h3>Google review</h3><p class="bil-muted">A QR code and this link are added at the end of every PDF and every email to a patient.</p>
         ${field('Google review link', input('st-review', s.review_url, 300, 'type="url" inputmode="url" autocapitalize="none" placeholder="https://"'), 'Leave it empty to add nothing.')}${s.review_url ? `<a class="bil-link" href="${E(s.review_url)}" target="_blank" rel="noopener">Open the link to check it</a>` : ''}</div>
-      <div class="card-white"><h3>Logo</h3><div class="bil-logo"><div id="st-logo">${S.set.has_logo ? '' : '<span class="bil-muted">No logo yet</span>'}</div>
-        <label class="ds-btn bil-file">${I('images', 16)}<span>Choose picture</span><input type="file" id="st-file" accept="image/png,image/jpeg"></label>${S.set.has_logo ? btn('logo-off', 'Remove', 'trash-2', 'ds-btn-ghost') : ''}</div></div>
+      <div class="card-white"><h3>Logo and letterpad</h3><p class="bil-muted">Your invoices use the logo, name and letterpad of the clinic details page.</p>${canEdit() ? btn('look', 'Open clinic details', 'building-2') : ''}</div>
       <div class="card-white"><h3>Email</h3>${emailState()}
         <div class="bil-2">${field('Sender name', input('st-sender', s.sender_name, 100, `placeholder="${E(c.name)}"`), 'What patients see as the sender')}${field('Reply-to address', input('st-reply', s.reply_to, 200, 'type="email"'), 'Where patients\' replies go. Empty = the clinic\'s email')}</div></div>
       ${canEdit() ? `<div class="bil-savebar">${btn('save-settings', 'Save settings', 'check', 'ds-btn-primary')}</div>` : ''}</fieldset>`;
@@ -288,35 +287,12 @@
       await showList('settings'); toast('Billing settings saved.');
     });
   }
-  async function raw(path, method, data) {   // logo and PDFs: not JSON
+  async function raw(path, method, data) {   // PDFs: not JSON
     const token = await API.getAccessToken();
     const res = await fetch(`${API_BASE_URL}/billing${path}`, { method: method || 'GET', body: data, credentials: 'same-origin', headers: token ? { Authorization: 'Bearer ' + token } : {} })
       .catch(() => { throw new Error('Something went wrong. Please check your connection and try again.'); });
     if (!res.ok) throw new Error(API._message(await res.json().catch(() => null), res.status));
     return res;
-  }
-  async function showLogo() {
-    if (!S.set.has_logo) return;
-    try {
-      const url = URL.createObjectURL(await (await raw('/logo')).blob()), img = new Image();
-      img.alt = 'Clinic logo'; img.onload = () => URL.revokeObjectURL(url); img.src = url;
-      const box = $('#st-logo'); if (box) box.replaceChildren(img);
-    } catch (_) { /* the rest of the settings still work */ }
-  }
-  /** Shrinks the picture on the device, so any photo or logo file fits. */
-  async function shrink(file) {
-    const url = URL.createObjectURL(file);
-    try {
-      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Please choose a PNG or JPEG picture.')); i.src = url; });
-      for (const size of [500, 350, 240, 160]) {
-        const k = Math.min(1, size / Math.max(img.width, img.height)), c = document.createElement('canvas');
-        c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-        if (blob && blob.size <= 58 * 1024) return blob;
-      }
-      throw new Error('This picture is too detailed. Please choose a simpler logo.');
-    } finally { URL.revokeObjectURL(url); }
   }
 
   // ------------------------------------------------------------------ patient -> new invoice
@@ -641,7 +617,7 @@
     pdf: b => run(b, () => download(b.dataset.path)),
     service: b => serviceModal(b.dataset.id, b.dataset.name),
     'save-settings': saveSettings,
-    'logo-off': b => run(b, async () => { await api('/logo', 'DELETE'); toast('Logo removed.'); S.set.has_logo = false; $('#st-logo').innerHTML = '<span class="bil-muted">No logo yet</span>'; b.remove(); }),
+    look: () => window.ClinicProfile.openProfile(),
     leave: () => {
       if (!S.ed.dirty) return leaveEditor();
       modal('Leave without saving?', '<p>Your changes to this draft are not saved yet.</p>', 'Leave', () => { closeModal(); leaveEditor(); }, 'Stay');
@@ -698,7 +674,6 @@
     const t = e.target;
     if (t.id === 'bil-state') { S.state = t.value; showList('invoices'); }
     else if (t.name === 'st-mode') $('#st-gst').hidden = t.value === 'unregistered';
-    else if (t.id === 'st-file') { const f = t.files[0]; t.value = ''; if (f) run(null, async () => { await raw('/logo', 'PUT', await shrink(f)); S.set.has_logo = true; await showLogo(); toast('Logo saved.'); }); }
     else if (!S.ed) return;
     else if (t.dataset.ref) { const s = S.ed.p.sessions.find(x => x.ref === t.dataset.ref); if (t.checked) addSession(s); else S.ed.lines = S.ed.lines.filter(l => l.session_ref !== s.ref); changed(true); }
     else if (t.id === 'ed-price') S.ed.price = t.value;

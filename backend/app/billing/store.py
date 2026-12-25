@@ -134,15 +134,18 @@ class BillingStore:
             raise StaleVersion() from None
         return rec
 
-    def logo(self) -> Optional[bytes]:
-        item = self.t.get_item(Key={"PK": self.clinic_pk, "SK": "LOGO"}).get("Item")
+    def picture(self, sk: str) -> Optional[bytes]:
+        item = self.t.get_item(Key={"PK": self.clinic_pk, "SK": sk}).get("Item")
         return bytes(item["image"]) if item else None
 
-    def save_logo(self, image: Optional[bytes]) -> None:
+    def save_picture(self, sk: str, image: Optional[bytes]) -> None:
         if image is None:
-            self.t.delete_item(Key={"PK": self.clinic_pk, "SK": "LOGO"})
+            self.t.delete_item(Key={"PK": self.clinic_pk, "SK": sk})
         else:
-            self.t.put_item(Item={"PK": self.clinic_pk, "SK": "LOGO", "type": "billing_logo", "image": Binary(image)})
+            self.t.put_item(Item={"PK": self.clinic_pk, "SK": sk, "type": "clinic_picture", "image": Binary(image)})
+
+    def logo(self) -> Optional[bytes]:
+        return self.picture("LOGO")
 
     def services(self) -> List[dict]:
         items = self.t.query_partition("PK", self.clinic_pk, Key("SK").begins_with("SERVICE#"))

@@ -219,7 +219,7 @@ test("the profile circle shows the clinic's letters, not the person's", async ({
   expect(await letters("Physiocare")).toBe("P");
   expect(await letters("Move Better Physiotherapy Clinic")).toBe("MBP");
   expect(await letters("Smith's Centre of Rehab & Sports")).toBe("SCR");
-  expect(await letters("")).toBe("MB");
+  expect(await letters("")).toBe("");
   await expect(page.locator("#a-avatar")).toHaveText("MB");
   await page.locator("#a-avatar").click();
   await expect(page.locator("#a-sheet .who .av")).toHaveText("MB");

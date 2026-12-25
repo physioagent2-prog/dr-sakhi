@@ -42,11 +42,15 @@ class Page(FPDF):
     def __init__(self, title: str, footer: str, stamp: str, text: str, pad: Optional[dict] = None):
         super().__init__(format="A4", unit="mm")
         self._footer, self._stamp, self._pad = footer, stamp, pad
+        colours = (pad or {}).get("colours") or {}
+        self.brand, self.tint = colours.get("dark", BRAND), colours.get("tint", TINT)
+        self.stripe = tuple((v + 255) // 2 for v in self.tint)      # every second row of a table
+        self.top = letterhead.top(pad) if pad else 14.0
         text += _all_text(pad or {})
         self.set_title(title)
-        self.set_creator("Move Better")
+        self.set_creator((pad or {}).get("clinic") or "")
         self.set_margins(MARGIN, 14, MARGIN)
-        self.set_auto_page_break(True, 17)
+        self.set_auto_page_break(True, letterhead.bottom(pad) if pad else 17)
         self.add_font("Inter", "", FONTS / "Inter-Regular.ttf")
         self.add_font("Inter", "B", FONTS / "Inter-Bold.ttf")
         extra = [name for name, chars in SCRIPTS if chars.search(text)]
@@ -62,20 +66,20 @@ class Page(FPDF):
     def header(self):
         if self._pad:
             letterhead.draw(self, self._pad)
-            self.set_xy(MARGIN, letterhead.BELOW)
+            self.set_xy(MARGIN, self.top)
         if self._stamp:
             self.style(58, True, (238, 226, 224))
             with self.rotation(38, 105, 150):
                 self.set_xy(0, 138)
                 self.cell(210, 24, self._stamp, align="C")
-            self.set_xy(MARGIN, letterhead.BELOW if self._pad else 14)
+            self.set_xy(MARGIN, self.top)
 
     def footer(self):
-        self.set_y(-15)
+        self.set_y(2 - self.b_margin)
         self.set_draw_color(*LINE)
         self.line(MARGIN, self.get_y(), MARGIN + WIDTH, self.get_y())
         self.style(7, False, GREY)
-        self.set_y(-13)
+        self.set_y(4 - self.b_margin)
         self.cell(WIDTH - 25, 5, self._footer)
         self.cell(25, 5, f"Page {self.page_no()} of {{nb}}", align="R")
 
@@ -89,7 +93,7 @@ class Page(FPDF):
 
     def room(self, height: float) -> bool:
         """Starts a new page when `height` doesn't fit. True if it did."""
-        if self.get_y() + height > self.h - 17:
+        if self.get_y() + height > self.h - self.b_margin:
             self.add_page()
             return True
         return False
@@ -108,7 +112,7 @@ class Page(FPDF):
 
     def label(self, text: str) -> None:
         self.room(16)
-        self.style(7.5, True, BRAND)
+        self.style(7.5, True, self.brand)
         self.cell(WIDTH, 5, text.upper(), new_x="LMARGIN", new_y="NEXT")
 
     def paragraph(self, text: str, size: float = 8, color: Sequence[int] = INK) -> None:
@@ -119,7 +123,7 @@ class Page(FPDF):
               size: float = 7.8) -> None:
         """Rows never split across pages, and the heading repeats. A second line after \\n is printed small and grey."""
         def heading() -> None:
-            self.set_fill_color(*BRAND)
+            self.set_fill_color(*self.brand)
             self.style(7.2, True, (255, 255, 255))
             for i, (text, w) in enumerate(zip(head, widths, strict=True)):
                 self.cell(w, 7, text, align="L" if i in left else "R", fill=True)
@@ -141,7 +145,7 @@ class Page(FPDF):
                 heading()
             top = self.get_y()
             if n % 2:
-                self.set_fill_color(247, 250, 253)
+                self.set_fill_color(*self.stripe)
                 self.rect(MARGIN, top, sum(widths), height, "F")
             x = MARGIN
             for i, (big, small) in enumerate(cells):
@@ -167,7 +171,7 @@ class Page(FPDF):
         self.room(REVIEW)
         self.ln(3)
         top = self.get_y()
-        self.set_fill_color(*TINT)
+        self.set_fill_color(*self.tint)
         self.rect(MARGIN, top, WIDTH, 28, "F", round_corners=True, corner_radius=3)
         self.image(io.BytesIO(qr_png(url)), x=MARGIN + 1.5, y=top + 1.5, w=25, h=25, link=url, alt_text="QR code of our Google review page")
         x = MARGIN + 32
@@ -175,7 +179,7 @@ class Page(FPDF):
         for n in range(5):
             self.star(x + 2.3 + n * 5.4, top + 5.4, 2.3, style="F")
         self.set_xy(x, top + 9)
-        self.style(12, True, BRAND)
+        self.style(12, True, self.brand)
         self.cell(140, 6, "Rate us on Google", new_x="LEFT", new_y="NEXT")
         self.style(8.5, False, INK)
         self.cell(140, 5, "Your feedback helps us and other patients. Scan the code with your phone camera, or open:",
@@ -232,7 +236,7 @@ def _masthead(pdf: Page, seller: dict, title: str, number: str, status: Optional
     pdf.set_xy(MARGIN + 102, top)
     pdf.style(13, True, INK)
     pdf.multi_cell(80, 6, title.upper(), align="R", new_x="LEFT", new_y="NEXT")
-    pdf.style(10, True, BRAND)
+    pdf.style(10, True, pdf.brand)
     pdf.cell(80, 6, number, align="R", new_x="LEFT", new_y="NEXT")
     if status:
         pdf.pill(*status, MARGIN + WIDTH, pdf.get_y() + 1)
@@ -243,7 +247,7 @@ def _masthead(pdf: Page, seller: dict, title: str, number: str, status: Optional
 def _facts(pdf: Page, left_title: str, left: Sequence[str], right: Sequence[Tuple[str, str]]) -> None:
     top = pdf.get_y()
     first, *rest = [v for v in left if v]
-    bottom = pdf.block(MARGIN, 96, [(left_title.upper(), 7.5, True, BRAND), (first, 10.5, True, INK),
+    bottom = pdf.block(MARGIN, 96, [(left_title.upper(), 7.5, True, pdf.brand), (first, 10.5, True, INK),
                                     *[(v, 8, False, GREY) for v in rest]])
     y = top
     for name, value in right:
@@ -264,7 +268,7 @@ def _sum_rows(pdf: Page, rows: Sequence[Tuple[str, str, str]], beside: Sequence[
         if text:
             pdf.style(8)
             height += len(pdf.lines(86, text, 4)) * 4 + 7
-            left += [(heading.upper(), 7.5, True, BRAND), (text, 8, False, INK), (" ", 3, False, INK)]
+            left += [(heading.upper(), 7.5, True, pdf.brand), (text, 8, False, INK), (" ", 3, False, INK)]
     pdf.room(max(height, sum(9 if kind == "final" else 5.4 for *_, kind in rows)) + 2)
     top = pdf.get_y()
     bottom = pdf.block(MARGIN, 88, left)
@@ -274,10 +278,10 @@ def _sum_rows(pdf: Page, rows: Sequence[Tuple[str, str, str]], beside: Sequence[
         h = 8 if final else 5.4
         pdf.set_x(MARGIN + 96)
         if final:
-            pdf.set_fill_color(*TINT)
-        pdf.style(10 if final else 8.3, bool(kind), BRAND if final else INK if kind else GREY)
+            pdf.set_fill_color(*pdf.tint)
+        pdf.style(10 if final else 8.3, bool(kind), pdf.brand if final else INK if kind else GREY)
         pdf.cell(50, h, " " + name, fill=final)
-        pdf.style(10 if final else 8.3, bool(kind), BRAND if final else INK)
+        pdf.style(10 if final else 8.3, bool(kind), pdf.brand if final else INK)
         pdf.cell(36, h, value + " ", align="R", fill=final, new_x="LMARGIN", new_y="NEXT")
     pdf.set_xy(MARGIN, max(bottom, pdf.get_y()))
 
@@ -324,7 +328,7 @@ def _lines_table(pdf: Page, d: dict) -> None:
         pdf.table(["#", "Date", "Description", "SAC/HSN", "Qty", "Rate", "Discount", "Value", "GST", "Amount"],
                   [6, 20, 42, 14, 8, 19, 16, 19, 17, 21], rows, (0, 1, 2, 3), 7.4)
     else:
-        pdf.table(["#", "Date", "Description", "Qty", "Rate", "Discount", "Amount"], [7, 23, 68, 12, 24, 22, 26], rows, (0, 1, 2))
+        pdf.table(["#", "Date", "Description", "Qty", "Rate", "Discount", "Amount"], [9, 23, 66, 12, 24, 22, 26], rows, (0, 1, 2))
 
 
 def _tax_table(pdf: Page, d: dict) -> None:
@@ -418,10 +422,10 @@ def receipt_pdf(d: dict, payment: dict, pad: Optional[dict] = None) -> bytes:
            [("Receipt date", day(payment["receipt_date"])), ("Payment date", day(payment["paid_on"])),
             ("Against invoice", head["number"]), ("Invoice date", day(head["invoice_date"]))])
     top = pdf.get_y()
-    pdf.set_fill_color(*TINT)
+    pdf.set_fill_color(*pdf.tint)
     pdf.rect(MARGIN, top, WIDTH, 27, "F", round_corners=True, corner_radius=3)
     pdf.set_y(top + 4)
-    pdf.block(MARGIN + 6, WIDTH - 12, [("Amount received", 8, False, GREY), (rupees(payment["amount_paise"]), 19, True, BRAND),
+    pdf.block(MARGIN + 6, WIDTH - 12, [("Amount received", 8, False, GREY), (rupees(payment["amount_paise"]), 19, True, pdf.brand),
                                            (amount_in_words(payment["amount_paise"]), 8.5, False, INK)])
     pdf.set_xy(MARGIN, top + 32)
     rows = [["Payment method", PAYMENT_METHODS[payment["method"]]], ["Transaction reference", payment["reference"] or "-"],

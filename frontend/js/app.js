@@ -909,7 +909,7 @@ function displayChatMessage(role, text) {
     msgDiv.className = `chat-msg ${role}`;
     msgDiv.innerHTML = `
         <div class="chat-bubble">
-            <div class="chat-sender">${role === 'ai' ? 'Move Better AI' : 'You'}</div>
+            <div class="chat-sender">${role === 'ai' ? 'Clinic Assistant' : 'You'}</div>
             <div class="chat-text">${text.replace(/\n/g, '<br>')}</div>
         </div>
     `;
@@ -1982,7 +1982,7 @@ function renderPatientView(data) {
     
     const medical = AssessmentFields.historyIn(p.medical_history);
     document.getElementById('vp-history-conditions').innerHTML = medical.conditions
-        .map(c => `<span class="cond-badge" style="background:rgba(16, 63, 99, 0.05); padding:3px 10px; border-radius:12px; font-size:11px; margin-right:6px; display:inline-block; margin-bottom:6px; border:1px solid rgba(16, 63, 99, 0.1);">${escapeHtml(AssessmentFields.bare(c))}</span>`)
+        .map(c => `<span class="cond-badge" style="background:rgba(var(--ds-c800), 0.05); padding:3px 10px; border-radius:12px; font-size:11px; margin-right:6px; display:inline-block; margin-bottom:6px; border:1px solid rgba(var(--ds-c800), 0.1);">${escapeHtml(AssessmentFields.bare(c))}</span>`)
         .join('') || '--';
     document.getElementById('vp-history-meds').textContent = medical.medications || '--';
     document.getElementById('vp-history-allergies').textContent = medical.allergies || '--';
@@ -2904,7 +2904,7 @@ async function generateStreamingTreatmentPlan(patientId) {
     msgDiv.className = 'chat-msg ai';
     msgDiv.innerHTML = `
         <div class="chat-bubble chat-streaming-bubble">
-            <div class="chat-sender">Move Better AI · Writing...</div>
+            <div class="chat-sender">Clinic Assistant · Writing...</div>
             <div id="${streamBubbleId}" class="chat-text"></div>
         </div>
     `;
@@ -2986,13 +2986,13 @@ async function generateStreamingTreatmentPlan(patientId) {
             const latest = pAppts[0];
             updatePlanMetadata(latest?.session_number || 1, latest?.date || new Date().toISOString());
             
-            // Initialize Personalized Greeting for Dr. Kajal
+            // Initialize Personalized Greeting
             const patientName = document.getElementById('tpv-patient-search').value;
             const welcomeCard = document.getElementById('chat-welcome-card');
             const welcomeText = document.getElementById('chat-welcome-text');
             if (welcomeCard && welcomeText) {
                 welcomeCard.style.display = 'block';
-                welcomeText.innerHTML = `How can I assist you, <strong>Dr. Kajal J. Patel</strong>, with patient <strong>${patientName || 'this patient'}</strong>? I have analyzed all assessments and session transcripts.`;
+                welcomeText.innerHTML = `How can I assist you, <strong>${escapeHtml((window.currentUser && window.currentUser.full_name) || 'Doctor')}</strong>, with patient <strong>${patientName || 'this patient'}</strong>? I have analyzed all assessments and session transcripts.`;
                 // Clear old messages when patient changes
                 document.querySelectorAll('.chat-msg').forEach(m => m.remove());
             }
@@ -3201,7 +3201,7 @@ async function sendClinicalChat() {
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     aiMsgDiv.innerHTML = `
         <div class="chat-bubble">
-            <div class="chat-sender">Move Better AI</div>
+            <div class="chat-sender">Clinic Assistant</div>
             <div id="${streamId}" class="chat-text">...</div>
             <div class="chat-time">${time}</div>
         </div>
@@ -3422,7 +3422,7 @@ async function initiateCaseAnalysis() {
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     aiMsgDiv.innerHTML = `
         <div class="chat-bubble">
-            <div class="chat-sender">Move Better AI · Case Audit</div>
+            <div class="chat-sender">Clinic Assistant · Case Audit</div>
             <div id="${streamId}" class="chat-text">...</div>
             <div class="chat-time">${time}</div>
         </div>
@@ -3594,7 +3594,7 @@ function displayClinicalChatMessage(role, text) {
     
     msgDiv.innerHTML = `
         <div class="chat-bubble">
-            <div class="chat-sender">${role === 'user' ? 'Dr. Kajal' : 'Move Better AI'}</div>
+            <div class="chat-sender">${role === 'user' ? 'You' : 'Clinic Assistant'}</div>
             <div class="chat-text">${formattedText}</div>
             <div class="chat-time">${time}</div>
         </div>

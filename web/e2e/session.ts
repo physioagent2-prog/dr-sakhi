@@ -7,14 +7,16 @@ import { join } from "node:path";
 // session per backend. Each test hands its cookies on to the next: a refresh token works only once.
 const fileFor = (api: string) => join(tmpdir(), `drsakhi-e2e-${new URL(api).port}.json`);
 
-/** Call once at the top of a test file. Returns signIn(page), which gives the headers for calls to the API. */
-export function demoSession(api: string) {
+/** Call once at the top of a test file. Returns signIn(page), which gives the headers for calls to the API.
+ *  The welcome after a new clinic look (tested in brand.spec.ts) is closed whenever it is in the way. */
+export function demoSession(api: string, { closeWelcome = true } = {}) {
   const file = fileFor(api);
   test.afterEach(async ({ context }) => {
     const cookies = await context.cookies();
     if (cookies.length) writeFileSync(file, JSON.stringify(cookies));
   });
   return async (page: Page): Promise<{ Authorization: string }> => {
+    if (closeWelcome) await page.addLocatorHandler(page.locator(".bw-hello:not(.bye)"), (hello) => hello.getByRole("button").click());
     let answer;
     if (existsSync(file)) {
       await page.context().addCookies(JSON.parse(readFileSync(file, "utf8")));

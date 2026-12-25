@@ -23,7 +23,7 @@ def _read_version() -> str:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    APP_NAME: str = "Move Better Clinic API"
+    APP_NAME: str = "Dr. Sakhi API"
     # local = your computer, test = AWS test environment, prod = AWS production
     APP_ENV: Literal["local", "test", "prod"] = "local"
 
@@ -127,7 +127,6 @@ class Settings(BaseSettings):
     EMAIL_DAILY_PER_CLINIC: int = 50
     EMAIL_DAILY_LIMIT: int = 200
     # Clinic logo on invoices, stored in DynamoDB
-    BILLING_LOGO_MAX_KB: int = 60
 
     # Serve the built web app (web/dist) from the API on the same port
     SERVE_WEB: bool = True

@@ -60,7 +60,7 @@
     var parts = (user().full_name || '').trim().split(/\s+/).filter(Boolean);
     var name = !parts.length ? '' : /^dr\.?$/i.test(parts[0]) ? 'Dr. ' + (parts[parts.length - 1] || '') : parts[0];
     var all = [
-      { id: 'welcome', center: true, art: 'welcome', title: 'Welcome to Move Better' + (name ? ', ' + name : ''),
+      { id: 'welcome', center: true, art: 'welcome', title: 'Welcome' + (name ? ', ' + name : ''),
         body: 'A two-minute tour of how your clinic runs here: from registering a patient to an approved treatment plan PDF. You can skip it now and restart it any time from Help & guides.',
         list: [['house', 'Dashboard'], ['user-plus', 'Patients'], ['clipboard-list', 'Assessments'], ['clipboard-check', 'Treatment plans'], ['calendar-days', 'Appointments'], ['file-down', 'PDF reports'], ['building-2', 'Clinic profile']] },
       { id: 'dash', screen: 'dashboard', target: '[data-tour=dash-hero]', icon: 'house', title: 'Dashboard: your clinic today',
@@ -78,7 +78,7 @@
       { id: 'pdf', screen: 'treatment-plan', target: '#txp-main', icon: 'file-down', title: 'PDF on your letterhead', clinical: true,
         body: 'At the bottom: the Appointment Plan with every date and time, and the treatment plan for the patient.' },
       { id: 'clinic', screen: 'dashboard', target: '[data-tour=nav-more]', icon: 'building-2', title: 'Clinic profile and settings',
-        body: (canEditClinic() ? 'More holds Clinic Profile (hours, services, rooms and equipment used for the plans), Team (invite colleagues, set roles), Devices & security and Admin.'
+        body: (canEditClinic() ? 'More holds Clinic Profile (your logo, name and letterpad, hours, services, rooms and equipment used for the plans), Team (invite colleagues, set roles), Devices & security and Admin.'
           : 'More holds Clinic Profile (view your clinic\'s details), Team and Devices & security. Only the owner or an admin can change the clinic profile.') + ' Help & guides is there too.' },
       { id: 'done', target: '#a-help', icon: 'circle-check', title: 'You\'re all set',
         body: 'Tap this help button any time for quick guides, answers to common questions, or to take this tour again.', finish: true }
@@ -233,7 +233,7 @@
   var checking = false;
   function appReady() {
     var app = $('#app-section');
-    return app && getComputedStyle(app).display !== 'none' && !$('#cp-root') && !$('.ac-bg') && !$('#view-overlay.open') && !$('#sched-overlay.open');
+    return app && getComputedStyle(app).display !== 'none' && !$('#cp-root') && !$('.bw') && !$('.ac-bg') && !$('#view-overlay.open') && !$('#sched-overlay.open');
   }
   function signedIn() { var app = $('#app-section'); return !!app && getComputedStyle(app).display !== 'none'; }
   async function maybeStart() {
@@ -244,6 +244,9 @@
       // Wait for clinic setup (and any open dialog) to close, however long a new clinic takes to fill it in.
       // Stops waiting only if the user signs out.
       while (!appReady() && signedIn()) await new Promise(function (r) { setTimeout(r, 1000); });
+      if (!appReady() || api._suppress) return;
+      var hello = window.Brand && await window.Brand.welcome(st.tips_seen);
+      if (hello) { st.tips_seen = st.tips_seen.filter(function (k) { return k.indexOf('welcome-') !== 0; }).slice(0, 29).concat(hello); save(); }
       if (!appReady() || api._suppress) return;
       if (st.status === 'not_started' || !st.status) open(0);
       else if (st.status === 'in_progress') open(Math.min(st.step || 0, STEPS().length - 1));
@@ -345,7 +348,7 @@
     var flow = [['user-plus', 'Register'], ['calendar-days', 'Schedule'], ['clipboard-list', 'Assess'], ['clipboard-check', 'Plan'], ['circle-check', 'Approve'], ['activity', 'Sessions'], ['file-down', 'PDF']]
       .filter(function (x, i) { return clinical() || i < 2; });
     return '<div class="ds-help-panel" role="dialog" aria-modal="true" aria-labelledby="ds-help-t">' +
-      '<div class="ds-help-head"><div><h2 id="ds-help-t">Help &amp; guides</h2><p>Short guides for every part of Move Better</p></div>' +
+      '<div class="ds-help-head"><div><h2 id="ds-help-t">Help &amp; guides</h2><p>Short guides for every part of the app</p></div>' +
       '<button type="button" class="ds-help-x" data-h="close" aria-label="Close help">' + I('x', 20) + '</button></div>' +
       '<div class="ds-help-body">' +
       '<label class="ds-help-search">' + I('search', 18) + '<input type="search" id="ds-help-q" placeholder="Search guides and questions" aria-label="Search help"></label>' +

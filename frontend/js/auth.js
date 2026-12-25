@@ -304,6 +304,7 @@ function showApp(user) {
     var authPage = $('auth-page');
     if (authPage) authPage.style.display = 'none';
     if (typeof setupAuthenticatedUI === 'function') setupAuthenticatedUI();
+    if (window.Brand) window.Brand.onSignedIn(user);
     // First sign-in: opens clinic onboarding when the doctor has no completed clinic profile yet
     if (window.ClinicProfile) window.ClinicProfile.onSignedIn(user);
 }
@@ -345,19 +346,23 @@ async function doLogout(reason) {
     clearSession();
     if (window.DrSakhiSession) window.DrSakhiSession.announce('logout', userId);
     if (window.ClinicProfile) window.ClinicProfile.onSignedOut();
+    if (window.Brand) window.Brand.onSignedOut();
+    try { if (reason) sessionStorage.setItem(LOGOUT_REASON_KEY, reason); } catch (e) {}
     if (window.AndroidBridge && typeof window.AndroidBridge.logout === 'function') {
         try { window.AndroidBridge.logout(); } catch (e) {}
         loggingOut = false;
         return;
     }
-    try { if (reason) sessionStorage.setItem(LOGOUT_REASON_KEY, reason); } catch (e) {}
     window.location.reload();
 }
 
-function showLogoutReason() {
+function takeLogoutReason() {
     var reason = null;
     try { reason = sessionStorage.getItem(LOGOUT_REASON_KEY); sessionStorage.removeItem(LOGOUT_REASON_KEY); } catch (e) {}
-    if (reason && M.CODES[reason]) setAlert('login-alert', 'warn', M.CODES[reason]);
+    return reason;
+}
+function showLogoutReason(reason) {
+    if (reason && M.CODES[reason]) setAlert('login-alert', reason === 'clinic_updated' ? 'success' : 'warn', M.CODES[reason]);
 }
 
 
@@ -386,11 +391,12 @@ async function checkSession() {
             reconnectTimer = setTimeout(checkSession, 5000);
             return;
         }
+        var reason = takeLogoutReason();   // before clearSession(), which empties the session storage
         clearSession();
         showAuthPage();
         // A session that ended (expired, signed out elsewhere, access removed) says why; a first visit says nothing.
         if (e && e.code && e.code !== 'signed_out' && M.CODES[e.code]) setAlert('login-alert', 'warn', M.CODES[e.code]);
-        else showLogoutReason();
+        else showLogoutReason(reason);
         if (redirect) redirect.after(); else resumePendingVerification();
     }
 }
@@ -970,7 +976,7 @@ function readAuthRedirect() {
         }
         if (mode === 'verified') {
             if ($('verified-title')) $('verified-title').textContent = "You're all set!";
-            if ($('verified-text')) $('verified-text').textContent = 'Your email is verified. Sign in to continue (in the Move Better app too).';
+            if ($('verified-text')) $('verified-text').textContent = 'Your email is verified. Sign in to continue (in the Dr. Sakhi app too).';
             var b = $('verified-continue-btn');
             if (b) { b.style.display = ''; b.dataset.target = 'login'; }
             verifiedEmail = q.get('email') || '';

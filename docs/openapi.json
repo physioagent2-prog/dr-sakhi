@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Move Better Clinic API",
+    "title": "Dr. Sakhi API",
     "version": "1.0.0"
   },
   "paths": {
@@ -2941,6 +2941,236 @@
         }
       }
     },
+    "/api/clinic/brand": {
+      "get": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Read Brand",
+        "operationId": "read_brand_api_clinic_brand_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/clinic/brand/logo": {
+      "get": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Read Logo",
+        "operationId": "read_logo_api_clinic_brand_logo_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Save Logo",
+        "description": "Send a picture as the request body. The clinic's colours are made from it.",
+        "operationId": "save_logo_api_clinic_brand_logo_put",
+        "requestBody": {
+          "content": {
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Delete Logo",
+        "operationId": "delete_logo_api_clinic_brand_logo_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/clinic/brand/letterpad": {
+      "get": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Read Letterpad",
+        "operationId": "read_letterpad_api_clinic_brand_letterpad_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Save Letterpad",
+        "operationId": "save_letterpad_api_clinic_brand_letterpad_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PadIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Delete Letterpad",
+        "operationId": "delete_letterpad_api_clinic_brand_letterpad_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/clinic/brand/letterpad/prepare": {
+      "post": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Prepare Letterpad",
+        "description": "Cleans a photo of a blank letterpad and measures where it is empty. Saves nothing.",
+        "operationId": "prepare_letterpad_api_clinic_brand_letterpad_prepare_post",
+        "requestBody": {
+          "content": {
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PadPreview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/ai/chat": {
       "post": {
         "tags": [
@@ -4263,71 +4493,6 @@
                 }
               }
             }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      }
-    },
-    "/api/billing/logo": {
-      "get": {
-        "tags": [
-          "Billing"
-        ],
-        "summary": "Read Logo",
-        "operationId": "read_logo_api_billing_logo_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      },
-      "put": {
-        "tags": [
-          "Billing"
-        ],
-        "summary": "Save Logo",
-        "description": "Send a PNG or JPEG as the request body.",
-        "operationId": "save_logo_api_billing_logo_put",
-        "requestBody": {
-          "content": {
-            "image/*": {
-              "schema": {
-                "type": "string",
-                "format": "binary"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "Billing"
-        ],
-        "summary": "Delete Logo",
-        "operationId": "delete_logo_api_billing_logo_delete",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
           }
         },
         "security": [
@@ -6358,6 +6523,61 @@
         ],
         "title": "BookingIn"
       },
+      "BrandOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "Changes with the name, the logo or the letterpad"
+          },
+          "logo_id": {
+            "type": "string",
+            "title": "Logo Id",
+            "description": "Empty = no logo uploaded"
+          },
+          "own_mark": {
+            "type": "boolean",
+            "title": "Own Mark",
+            "description": "No upload, but the clinic is Move Better: the app shows its mark"
+          },
+          "theme": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Theme",
+            "description": "CSS variables; empty = the app's standard colours"
+          },
+          "pad_id": {
+            "type": "string",
+            "title": "Pad Id"
+          },
+          "pad_area": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PadArea"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "logo_id",
+          "own_mark",
+          "theme",
+          "pad_id"
+        ],
+        "title": "BrandOut"
+      },
       "CancelIn": {
         "properties": {
           "reason": {
@@ -8215,6 +8435,65 @@
           "fields"
         ],
         "title": "OrganisedText"
+      },
+      "PadArea": {
+        "properties": {
+          "top": {
+            "type": "number",
+            "maximum": 0.6,
+            "minimum": 0.0,
+            "title": "Top"
+          },
+          "bottom": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.4,
+            "title": "Bottom"
+          }
+        },
+        "type": "object",
+        "required": [
+          "top",
+          "bottom"
+        ],
+        "title": "PadArea",
+        "description": "The part of the letterpad to write on, as parts of the page height."
+      },
+      "PadIn": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "maxLength": 500000,
+            "title": "Image",
+            "description": "The picture from /letterpad/prepare; empty = only move the lines"
+          },
+          "area": {
+            "$ref": "#/components/schemas/PadArea"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image",
+          "area"
+        ],
+        "title": "PadIn"
+      },
+      "PadPreview": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "area": {
+            "$ref": "#/components/schemas/PadArea"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image",
+          "area"
+        ],
+        "title": "PadPreview"
       },
       "PasswordCheck": {
         "properties": {

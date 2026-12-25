@@ -5,20 +5,17 @@ Only the owner and admins change billing settings and prices, reverse a payment 
 Every amount in requests and answers is in whole paise.
 """
 
-import io
 from typing import List, Literal, Optional
 
 from botocore.exceptions import ClientError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.routing import APIRoute
-from PIL import Image
 
 from .. import letterhead, repository
 from ..billing import calc, family, gst, mailer, pdf, service
 from ..billing.calc import BillingError
 from ..billing.models import BillingSettingsIn, CancelIn, DraftIn, EmailIn, FamilyIn, IssueIn, NewDraftIn, PaymentIn, ReverseIn, ServiceIn
 from ..billing.store import BillingStore
-from ..config import get_settings
 from ..security import Context, get_context, require_roles
 from .patients import require_patient, stale
 from .scans import BUSY
@@ -78,7 +75,7 @@ def _pdf(data: bytes, name: str) -> Response:
     return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
-# ---------- settings, logo and price list ----------
+# ---------- settings and price list ----------
 
 @router.get("/settings")
 def read_settings(ctx: Context = Depends(get_context)):
@@ -86,7 +83,7 @@ def read_settings(ctx: Context = Depends(get_context)):
     saved, clinic, offered = st.settings(), profile.get("clinic") or {}, profile.get("services") or {}
     return {"settings": {**BillingSettingsIn().model_dump(mode="json"), "version": 0, **saved,
                          "review_url": letterhead.review_url(saved, clinic.get("name"))}, "saved": bool(saved),
-            "has_logo": st.logo() is not None, "can_edit": ctx.role in repository.CLINIC_EDIT_ROLES,
+            "can_edit": ctx.role in repository.CLINIC_EDIT_ROLES,
             "email": mailer.status(ctx.clinic_id), "states": gst.STATES, "today": calc.today_ist().isoformat(),
             "clinic": {"gst_number": (profile.get("credentials") or {}).get("gst_number", ""), "name": clinic.get("name", ""),
                        "state": clinic.get("state", ""), "services": [*offered.get("selected", []), *offered.get("custom", [])]}}
@@ -102,40 +99,6 @@ def save_settings(body: BillingSettingsIn, ctx: Context = Depends(manager)):
     saved = st.save_settings(data, body.version, ctx.user_id)
     ctx.audit("billing.settings_saved", "clinic", ctx.clinic_id, fields=sorted(k for k, v in data.items() if old.get(k) != v))
     return saved
-
-
-@router.get("/logo", response_class=Response)
-def read_logo(ctx: Context = Depends(get_context)):
-    image = BillingStore(ctx.repo).logo()
-    if image is None:
-        raise service.not_found("Logo")
-    return Response(image, media_type="image/png" if image[:4] == b"\x89PNG" else "image/jpeg")
-
-
-@router.put("/logo", status_code=status.HTTP_204_NO_CONTENT, openapi_extra={
-    "requestBody": {"required": True, "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}}})
-async def save_logo(request: Request, ctx: Context = Depends(manager)):
-    """Send a PNG or JPEG as the request body."""
-    image, limit = await request.body(), get_settings().BILLING_LOGO_MAX_KB
-    if len(image) > limit * 1024:
-        raise BillingError("logo_too_large", f"The logo is too large (limit {limit} KB).", 413)
-    try:
-        with Image.open(io.BytesIO(image), formats=("PNG", "JPEG")) as picture:
-            if max(picture.size) > 2000:
-                raise ValueError("too many pixels")
-            picture.load()
-    except Exception:  # noqa: BLE001 (Pillow raises many kinds of error for a broken file)
-        raise BillingError("logo_invalid", "Please choose a PNG or JPEG picture.", 415) from None
-    BillingStore(ctx.repo).save_logo(image)
-    ctx.audit("billing.logo_saved", "clinic", ctx.clinic_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.delete("/logo", status_code=status.HTTP_204_NO_CONTENT)
-def delete_logo(ctx: Context = Depends(manager)):
-    BillingStore(ctx.repo).save_logo(None)
-    ctx.audit("billing.logo_removed", "clinic", ctx.clinic_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/services")

@@ -95,10 +95,12 @@ def _verified(identity: str) -> bool:
 
 # ---------- the message ----------
 
-def compose(d: dict, kind: str, payment: Optional[dict], review_url: str = "") -> dict:
+def compose(d: dict, kind: str, payment: Optional[dict], pad: Optional[dict] = None) -> dict:
     """Subject, text and HTML. The itemised treatment stays in the attached PDF, not in the email itself."""
     head, clinic, terms = d["head"], d["seller"]["name"], d["payment_terms"]
     status_text = {"paid": "Paid", "partially_paid": "Partially paid", "unpaid": "Unpaid", "cancelled": "Cancelled"}[head["payment_status"]]
+    look = (pad or {}).get("email") or {"dark": "#0F628A", "tint": "#EEF8FD"}
+    review_url = (pad or {}).get("review_url") or ""
     after = "If anything looks wrong, just reply to this email."
     if kind == "receipt":
         subject = f"Payment receipt {payment['receipt_number']} from {clinic}"
@@ -139,18 +141,18 @@ def compose(d: dict, kind: str, payment: Optional[dict], review_url: str = "") -
                     f'<td style="padding:6px 0;text-align:right;font-weight:600">{escape(v)}</td></tr>' for k, v in rows)
     how = ('<p style="margin:18px 0 4px;font-weight:600">How to pay</p>'
            f'<p style="margin:0">{escape(pay).replace(chr(10), "<br>")}</p>') if pay else ""
-    review = ('<table role="presentation" style="width:100%;margin:20px 0 0;background:#EEF8FD;border-radius:10px"><tr>'
+    review = (f'<table role="presentation" style="width:100%;margin:20px 0 0;background:{look["tint"]};border-radius:10px"><tr>'
               f'<td style="width:112px;padding:12px"><a href="{escape(review_url)}"><img src="cid:{QR_ID}" width="104" height="104" '
               'alt="QR code of our Google review page" style="display:block;border:0"></a></td>'
               '<td style="padding:12px 14px 12px 4px"><div style="color:#F5B014;font-size:18px;letter-spacing:2px">'
               '&#9733;&#9733;&#9733;&#9733;&#9733;</div>'
               '<p style="margin:2px 0 10px">How was your visit? Your feedback helps us and other patients.</p>'
-              f'<a href="{escape(review_url)}" style="display:inline-block;background:#0F628A;color:#fff;text-decoration:none;'
+              f'<a href="{escape(review_url)}" style="display:inline-block;background:{look["dark"]};color:#fff;text-decoration:none;'
               'font-weight:600;padding:9px 16px;border-radius:8px">Rate us on Google</a></td></tr></table>') if review_url else ""
     html = ('<div style="background:#F3F8FC;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;'
             'line-height:1.5;color:#0E2338">'
             f'<div style="max-width:520px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden">'
-            f'<div style="background:#0F628A;color:#fff;padding:16px 24px;font-size:18px;font-weight:700">{escape(clinic)}</div>'
+            f'<div style="background:{look["dark"]};color:#fff;padding:16px 24px;font-size:18px;font-weight:700">{escape(clinic)}</div>'
             f'<div style="padding:22px 24px"><p style="margin:0 0 12px">{escape(hello)}</p><p style="margin:0 0 14px">{escape(intro)}</p>'
             '<table role="presentation" style="width:100%;border-collapse:collapse;border-top:1px solid #DDE7F0;'
             'border-bottom:1px solid #DDE7F0">'
@@ -250,7 +252,7 @@ def send_document(st: BillingStore, d: dict, patient: dict, data: dict, settings
             number, attachment = d["credit_note"]["number"], pdf.credit_note_pdf(d, pad)
         else:
             number, attachment = head["number"], pdf.invoice_pdf(d, pad)
-        content = compose(d, kind, payment, (pad or {}).get("review_url", ""))
+        content = compose(d, kind, payment, pad)
         rec = {"id": email_id, "invoice_id": head["id"], "document": kind, "number": number, "payment_id": data["payment_id"], "to": to,
                "from_email": sender, "subject": content["subject"], "status": "sending", "failure": "", "attempts": 0, "message_id": "",
                "created_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), "created_by": actor["user_id"]}

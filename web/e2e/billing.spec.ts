@@ -80,8 +80,7 @@ test("sessions to a paid GST invoice: prices, review, generate, email, payments,
   await page.fill("#st-terms", "Please pay within 7 days.");
   await act(page, "save-settings").click();
   await expect(page.locator(".ds-toast", { hasText: "settings saved" })).toBeVisible();
-  await page.setInputFiles("#st-file", { name: "logo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") });
-  await expect(page.locator("#st-logo img")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open clinic details" })).toBeVisible();   // the logo is changed there (brand.spec.ts)
   await shot(page, "1-settings");
 
   // Prices
@@ -244,6 +243,7 @@ test("standard fees, the yearly family plan and the Google review link", async (
   await expect(page.locator("#ed-sum .final b")).toHaveText("₹12,000.00");
   await act(page, "review").click(); await act(page, "issue").click();
   await expect(page.locator(".bil-big b")).toHaveText("₹12,000.00");
+  await expect(page.locator("#billing h2").first()).toHaveText(/^INV/);     // the draft shows the same amount: wait for the invoice itself
   await page.evaluate((id) => (window as any).Billing.forPatient(id, "patient"), c.patient.id);
   await expect(page.locator("#bil-family")).toContainText("Active");
   await act(page, "family-add").click();

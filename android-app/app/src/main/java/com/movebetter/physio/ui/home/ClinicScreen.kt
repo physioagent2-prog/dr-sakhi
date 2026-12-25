@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -55,9 +56,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.movebetter.physio.R
 import com.movebetter.physio.ui.theme.Ink
+import com.movebetter.physio.ui.theme.Green
 import com.movebetter.physio.ui.theme.Muted
+import com.movebetter.physio.ui.theme.DeepGreen
 import com.movebetter.physio.ui.theme.Page
-import com.movebetter.physio.ui.theme.Blue
+import com.movebetter.physio.ui.theme.Teal
 import com.movebetter.physio.ui.theme.White
 import kotlinx.coroutines.delay
 
@@ -128,14 +131,14 @@ private fun mediaResource(request: PermissionRequest): String? =
         it == PermissionRequest.RESOURCE_AUDIO_CAPTURE || it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
     }
 
-/** The Move Better mark (same artwork as the launcher icon) on a white tile. */
+/** The Dr. Sakhi mark (same artwork as the launcher icon) on its green tile. */
 @Composable
 private fun LogoMark() {
     Box(
-        Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(White),
+        Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(DeepGreen, Green))),
         contentAlignment = Alignment.Center
     ) {
-        Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = "Move Better",
+        Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = "Dr. Sakhi",
             modifier = Modifier.requiredSize(108.dp))
     }
 }
@@ -213,7 +216,7 @@ fun ClinicScreen(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 WebView(ctx).apply {
-                    setBackgroundColor(android.graphics.Color.parseColor("#F3F8FC"))
+                    setBackgroundColor(android.graphics.Color.parseColor("#F4F8F7"))
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = true
@@ -327,9 +330,9 @@ fun ClinicScreen(
             ) {
                 LogoMark()
                 Spacer(Modifier.height(14.dp))
-                Text("Move Better", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Dr. Sakhi", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(22.dp))
-                CircularProgressIndicator(color = Blue, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
+                CircularProgressIndicator(color = Teal, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
             }
         }
 
@@ -341,7 +344,7 @@ fun ClinicScreen(
             ) {
                 LogoMark()
                 Spacer(Modifier.height(18.dp))
-                Text("Can't reach Move Better", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("Can't reach the clinic server", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Check your internet connection and try again.\n($why)",
@@ -356,7 +359,7 @@ fun ClinicScreen(
                     },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Blue)
+                    colors = ButtonDefaults.buttonColors(containerColor = Teal)
                 ) { Text("Try again", color = White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
             }
         }

@@ -8,7 +8,7 @@ The Android app shows the same screens and needs no new version.
 An owner or admin opens **Billing → Settings** and fills in:
 
 1. **GST**: not registered, registered (regular) or composition. There is no default: the clinic must choose.
-2. GSTIN, state, invoice, receipt and credit note prefixes, first number, payment terms, UPI/bank details, signatory, logo.
+2. GSTIN, state, invoice, receipt and credit note prefixes, first number, payment terms, UPI/bank details, signatory. The logo and letterpad come from the clinic details page.
 3. **Prices**: each service or extra charge with its rate, SAC/HSN and tax treatment.
 
 The app never decides what is taxable. It shows a hint (treatment by a clinic is usually exempt, SAC 999314; wellness and
@@ -45,7 +45,7 @@ sold. A renewal starts the day after the old plan ends; cancelling the invoice e
 - A payment that looks like a repeat (same reference, or same amount and method on the same day) asks before saving.
 - Every step is in the invoice's History and the clinic audit log.
 
-| Role | Draft, issue, payments, email, PDF | Settings, prices, logo, cancel, reverse |
+| Role | Draft, issue, payments, email, PDF | Settings, prices, cancel, reverse |
 |---|---|---|
 | owner, admin | yes | yes |
 | doctor, staff | yes | no |

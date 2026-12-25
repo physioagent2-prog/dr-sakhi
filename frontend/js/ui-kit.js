@@ -16,7 +16,7 @@
   }
 
   /* ---------- Illustrations (flat, calm, clinical; drawn for Move Better) ---------- */
-  var SKIN = '#E9B994', HAIR = '#22343C', SHIRT = '#0F628A', PANTS = '#1F3A4D';
+  var SKIN = '#E9B994', HAIR = '#22343C', SHIRT = 'var(--ds-p-700)', PANTS = '#1F3A4D';
   function limb(d, color, w) { return '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round"/>'; }
   function figureReach(x, y, s) {   // standing side-stretch, one arm reaching overhead
     return '<g transform="translate(' + x + ' ' + y + ') scale(' + (s || 1) + ')">' +
@@ -44,10 +44,10 @@
       limb('M-5 52 L-7 116', PANTS, 15) + limb('M5 52 L7 116', PANTS, 15) +
       '<path d="M-16 120 h12 M4 120 h12" stroke="' + HAIR + '" stroke-width="7" stroke-linecap="round"/>' +
       '<path d="M-16 0 h32 l4 58 h-40z" fill="#FFFFFF" stroke="#CDE0EC" stroke-width="2" stroke-linejoin="round"/>' +
-      '<path d="M-6 0 l6 14 l6 -14" fill="none" stroke="#6E7DEB" stroke-width="3" stroke-linejoin="round"/>' +
-      '<path d="M-10 4 c-6 10 -4 18 2 22 c6 4 6 10 6 14" fill="none" stroke="#5160D8" stroke-width="2.5" stroke-linecap="round"/><circle cx="-2" cy="42" r="3.5" fill="#5160D8"/>' +
+      '<path d="M-6 0 l6 14 l6 -14" fill="none" stroke="var(--ds-s-500)" stroke-width="3" stroke-linejoin="round"/>' +
+      '<path d="M-10 4 c-6 10 -4 18 2 22 c6 4 6 10 6 14" fill="none" stroke="var(--ds-s-600)" stroke-width="2.5" stroke-linecap="round"/><circle cx="-2" cy="42" r="3.5" fill="var(--ds-s-600)"/>' +
       limb('M14 6 L24 28 L10 38', '#FFFFFF', 10) +
-      '<rect x="-14" y="24" width="22" height="28" rx="3" fill="#D6EFF9" stroke="#0F628A" stroke-width="2"/><path d="M-9 32 h12 M-9 38 h12 M-9 44 h8" stroke="#0F628A" stroke-width="2" stroke-linecap="round"/>' +
+      '<rect x="-14" y="24" width="22" height="28" rx="3" fill="var(--ds-p-100)" stroke="var(--ds-p-700)" stroke-width="2"/><path d="M-9 32 h12 M-9 38 h12 M-9 44 h8" stroke="var(--ds-p-700)" stroke-width="2" stroke-linecap="round"/>' +
       '<circle cx="9" cy="38" r="5" fill="' + SKIN + '"/>' +
       '<rect x="-4" y="-12" width="8" height="10" rx="3" fill="' + SKIN + '"/>' +
       '<circle cx="0" cy="-22" r="13" fill="' + SKIN + '"/><path d="M-13 -22 c0 -12 8 -15 14 -15 c8 0 13 5 12 14 c-3 -5 -9 -8 -16 -6 c-4 1 -7 3 -10 7z" fill="' + HAIR + '"/>' +
@@ -55,10 +55,10 @@
   }
   function leaves(x, y, s) {
     return '<g transform="translate(' + x + ' ' + y + ') scale(' + (s || 1) + ')">' +
-      '<path d="M0 0 C-2 -20 -2 -40 4 -62" stroke="#0F628A" stroke-width="2.5" fill="none" stroke-linecap="round"/>' +
-      '<path d="M2 -30 C-14 -34 -22 -46 -20 -58 C-8 -54 0 -44 2 -30z" fill="#30B6DA"/>' +
-      '<path d="M3 -44 C16 -48 24 -60 22 -72 C10 -68 3 -58 3 -44z" fill="#1A9AC3"/>' +
-      '<path d="M1 -14 C14 -16 22 -26 22 -36 C10 -34 2 -26 1 -14z" fill="#A9DEF1"/>' +
+      '<path d="M0 0 C-2 -20 -2 -40 4 -62" stroke="var(--ds-p-700)" stroke-width="2.5" fill="none" stroke-linecap="round"/>' +
+      '<path d="M2 -30 C-14 -34 -22 -46 -20 -58 C-8 -54 0 -44 2 -30z" fill="var(--ds-p-400)"/>' +
+      '<path d="M3 -44 C16 -48 24 -60 22 -72 C10 -68 3 -58 3 -44z" fill="var(--ds-p-500)"/>' +
+      '<path d="M1 -14 C14 -16 22 -26 22 -36 C10 -34 2 -26 1 -14z" fill="var(--ds-p-200)"/>' +
       '<path d="M-10 0 h22 l-3 16 h-16z" fill="#F2796B"/></g>';
   }
   function pulse(y, color, op) {
@@ -69,50 +69,50 @@
   }
   var ART = {
     hero: function () {
-      return wrap('<ellipse cx="170" cy="112" rx="132" ry="90" fill="#E6F5FC"/><circle cx="262" cy="46" r="26" fill="#E0E3FC"/>' +
-        pulse(96, '#F2796B', .55) + '<rect x="96" y="186" width="160" height="9" rx="4.5" fill="#A9DEF1"/>' +
+      return wrap('<ellipse cx="170" cy="112" rx="132" ry="90" fill="var(--ds-p-75)"/><circle cx="262" cy="46" r="26" fill="var(--ds-s-100)"/>' +
+        pulse(96, '#F2796B', .55) + '<rect x="96" y="186" width="160" height="9" rx="4.5" fill="var(--ds-p-200)"/>' +
         figureReach(176, 66, 1) + leaves(270, 186, .9) +
-        '<g transform="translate(64 150)"><rect x="-4" y="12" width="40" height="8" rx="4" fill="#1F3A4D"/><rect x="-12" y="4" width="10" height="24" rx="4" fill="#6E7DEB"/><rect x="34" y="4" width="10" height="24" rx="4" fill="#6E7DEB"/></g>', 'Patient doing a guided stretch');
+        '<g transform="translate(64 150)"><rect x="-4" y="12" width="40" height="8" rx="4" fill="#1F3A4D"/><rect x="-12" y="4" width="10" height="24" rx="4" fill="var(--ds-s-500)"/><rect x="34" y="4" width="10" height="24" rx="4" fill="var(--ds-s-500)"/></g>', 'Patient doing a guided stretch');
     },
     welcome: function () {
-      return wrap('<ellipse cx="160" cy="112" rx="140" ry="92" fill="#E6F5FC"/><circle cx="56" cy="50" r="20" fill="#FFE9E4"/><circle cx="276" cy="58" r="14" fill="#E0E3FC"/>' +
-        pulse(102, '#1A9AC3', .35) + '<rect x="40" y="186" width="240" height="9" rx="4.5" fill="#A9DEF1"/>' +
+      return wrap('<ellipse cx="160" cy="112" rx="140" ry="92" fill="var(--ds-p-75)"/><circle cx="56" cy="50" r="20" fill="#FFE9E4"/><circle cx="276" cy="58" r="14" fill="var(--ds-s-100)"/>' +
+        pulse(102, 'var(--ds-p-500)', .35) + '<rect x="40" y="186" width="240" height="9" rx="4.5" fill="var(--ds-p-200)"/>' +
         figureTherapist(112, 66, 1) + figureLunge(214, 76, .92), 'Physiotherapist guiding a patient through rehabilitation');
     },
     recovery: function () {
-      return wrap('<ellipse cx="160" cy="112" rx="136" ry="90" fill="#F1F2FE"/>' +
-        '<path d="M40 170 C90 160 110 120 150 118 C200 116 220 70 282 52" fill="none" stroke="#1A9AC3" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 10"/>' +
-        '<circle cx="40" cy="170" r="9" fill="#fff" stroke="#6E7DEB" stroke-width="3"/><circle cx="150" cy="118" r="9" fill="#fff" stroke="#1A9AC3" stroke-width="3"/>' +
-        '<circle cx="282" cy="52" r="12" fill="#0F628A"/><path d="M276 52 l4 4 l8 -8" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
+      return wrap('<ellipse cx="160" cy="112" rx="136" ry="90" fill="var(--ds-s-50)"/>' +
+        '<path d="M40 170 C90 160 110 120 150 118 C200 116 220 70 282 52" fill="none" stroke="var(--ds-p-500)" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 10"/>' +
+        '<circle cx="40" cy="170" r="9" fill="#fff" stroke="var(--ds-s-500)" stroke-width="3"/><circle cx="150" cy="118" r="9" fill="#fff" stroke="var(--ds-p-500)" stroke-width="3"/>' +
+        '<circle cx="282" cy="52" r="12" fill="var(--ds-p-700)"/><path d="M276 52 l4 4 l8 -8" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
         figureLunge(110, 52, .7) + leaves(250, 190, .7), 'Recovery journey from assessment to goal');
     },
     calendar: function () {
-      return wrap('<ellipse cx="160" cy="112" rx="120" ry="84" fill="#E6F5FC"/>' +
-        '<rect x="96" y="52" width="128" height="116" rx="14" fill="#fff" stroke="#D6EFF9" stroke-width="2"/><rect x="96" y="52" width="128" height="28" rx="14" fill="#0F628A"/><rect x="96" y="66" width="128" height="14" fill="#0F628A"/>' +
-        '<g fill="#D6EFF9">' + [0, 1, 2, 3].map(function (r) { return [0, 1, 2, 3, 4].map(function (c) { return '<rect x="' + (108 + c * 22) + '" y="' + (90 + r * 18) + '" width="14" height="10" rx="3"/>'; }).join(''); }).join('') + '</g>' +
-        '<rect x="152" y="108" width="14" height="10" rx="3" fill="#F2796B"/><circle cx="226" cy="156" r="22" fill="#fff" stroke="#1A9AC3" stroke-width="3"/><path d="M226 144 v12 l8 6" stroke="#0F628A" stroke-width="3" fill="none" stroke-linecap="round"/>', 'Calendar');
+      return wrap('<ellipse cx="160" cy="112" rx="120" ry="84" fill="var(--ds-p-75)"/>' +
+        '<rect x="96" y="52" width="128" height="116" rx="14" fill="#fff" stroke="var(--ds-p-100)" stroke-width="2"/><rect x="96" y="52" width="128" height="28" rx="14" fill="var(--ds-p-700)"/><rect x="96" y="66" width="128" height="14" fill="var(--ds-p-700)"/>' +
+        '<g fill="var(--ds-p-100)">' + [0, 1, 2, 3].map(function (r) { return [0, 1, 2, 3, 4].map(function (c) { return '<rect x="' + (108 + c * 22) + '" y="' + (90 + r * 18) + '" width="14" height="10" rx="3"/>'; }).join(''); }).join('') + '</g>' +
+        '<rect x="152" y="108" width="14" height="10" rx="3" fill="#F2796B"/><circle cx="226" cy="156" r="22" fill="#fff" stroke="var(--ds-p-500)" stroke-width="3"/><path d="M226 144 v12 l8 6" stroke="var(--ds-p-700)" stroke-width="3" fill="none" stroke-linecap="round"/>', 'Calendar');
     },
     clipboard: function () {
-      return wrap('<ellipse cx="160" cy="112" rx="120" ry="84" fill="#F1F2FE"/>' +
-        '<rect x="112" y="44" width="96" height="132" rx="12" fill="#fff" stroke="#E0E3FC" stroke-width="2"/><rect x="140" y="36" width="40" height="16" rx="6" fill="#5160D8"/>' +
-        '<path d="M128 80 h64 M128 100 h64 M128 120 h44" stroke="#E0E3FC" stroke-width="6" stroke-linecap="round"/>' +
-        '<circle cx="196" cy="150" r="20" fill="#0F628A"/><path d="M187 150 l6 6 l12 -12" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
+      return wrap('<ellipse cx="160" cy="112" rx="120" ry="84" fill="var(--ds-s-50)"/>' +
+        '<rect x="112" y="44" width="96" height="132" rx="12" fill="#fff" stroke="var(--ds-s-100)" stroke-width="2"/><rect x="140" y="36" width="40" height="16" rx="6" fill="var(--ds-s-600)"/>' +
+        '<path d="M128 80 h64 M128 100 h64 M128 120 h44" stroke="var(--ds-s-100)" stroke-width="6" stroke-linecap="round"/>' +
+        '<circle cx="196" cy="150" r="20" fill="var(--ds-p-700)"/><path d="M187 150 l6 6 l12 -12" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
         '<path d="M60 120 c0 -14 18 -14 18 0 c0 14 -18 26 -18 26 s-18 -12 -18 -26 c0 -14 18 -14 18 0z" transform="translate(10 -40)" fill="#F2796B" opacity=".85"/>', 'Clinical record');
     },
     knee: function () {   // simple anatomical joint (femur, patella, tibia)
-      return wrap('<ellipse cx="160" cy="105" rx="110" ry="86" fill="#E6F5FC"/>' +
+      return wrap('<ellipse cx="160" cy="105" rx="110" ry="86" fill="var(--ds-p-75)"/>' +
         '<path d="M140 22 C138 60 134 80 128 96 C124 108 132 118 146 116 C156 114 164 116 172 118 C188 120 196 108 190 96 C184 84 180 60 180 22z" fill="#FBF6EE" stroke="#C9B79C" stroke-width="2.5"/>' +
         '<path d="M132 130 C140 124 150 124 160 126 C172 124 182 124 190 130 C186 140 182 150 180 190 H142 C140 150 136 140 132 130z" fill="#FBF6EE" stroke="#C9B79C" stroke-width="2.5"/>' +
         '<ellipse cx="160" cy="104" rx="15" ry="18" fill="#FFF" stroke="#C9B79C" stroke-width="2.5"/>' +
         '<path d="M126 108 C140 126 180 126 194 108" fill="none" stroke="#F2796B" stroke-width="6" stroke-linecap="round" opacity=".7"/>' +
-        '<path d="M116 60 C104 90 104 130 116 160 M204 60 C216 90 216 130 204 160" fill="none" stroke="#1A9AC3" stroke-width="3" stroke-dasharray="3 8" stroke-linecap="round"/>', 'Knee joint');
+        '<path d="M116 60 C104 90 104 130 116 160 M204 60 C216 90 216 130 204 160" fill="none" stroke="var(--ds-p-500)" stroke-width="3" stroke-dasharray="3 8" stroke-linecap="round"/>', 'Knee joint');
     },
     plan: function () {
-      return wrap('<ellipse cx="160" cy="112" rx="128" ry="88" fill="#E6F5FC"/>' +
-        '<rect x="70" y="50" width="120" height="130" rx="12" fill="#fff" stroke="#D6EFF9" stroke-width="2"/>' +
-        '<path d="M88 76 h60 M88 96 h84 M88 116 h72 M88 136 h80" stroke="#D6EFF9" stroke-width="7" stroke-linecap="round"/>' +
-        '<circle cx="88" cy="160" r="6" fill="#1A9AC3"/><path d="M100 160 h50" stroke="#A9DEF1" stroke-width="7" stroke-linecap="round"/>' +
-        '<g transform="translate(222 92)"><circle r="34" fill="#0F628A"/><path d="M-12 -2 l6 -14 l6 14 l14 6 l-14 6 l-6 14 l-6 -14 l-14 -6z" fill="#fff"/><circle cx="16" cy="-16" r="4" fill="#D6EFF9"/></g>' +
+      return wrap('<ellipse cx="160" cy="112" rx="128" ry="88" fill="var(--ds-p-75)"/>' +
+        '<rect x="70" y="50" width="120" height="130" rx="12" fill="#fff" stroke="var(--ds-p-100)" stroke-width="2"/>' +
+        '<path d="M88 76 h60 M88 96 h84 M88 116 h72 M88 136 h80" stroke="var(--ds-p-100)" stroke-width="7" stroke-linecap="round"/>' +
+        '<circle cx="88" cy="160" r="6" fill="var(--ds-p-500)"/><path d="M100 160 h50" stroke="var(--ds-p-200)" stroke-width="7" stroke-linecap="round"/>' +
+        '<g transform="translate(222 92)"><circle r="34" fill="var(--ds-p-700)"/><path d="M-12 -2 l6 -14 l6 14 l14 6 l-14 6 l-6 14 l-6 -14 l-14 -6z" fill="#fff"/><circle cx="16" cy="-16" r="4" fill="var(--ds-p-100)"/></g>' +
         figureLunge(246, 150, .45), 'Treatment plan');
     }
   };
