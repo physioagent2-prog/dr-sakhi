@@ -470,9 +470,9 @@
                         <h2 class="ds-hero-hi" id="ds-hero-hi">Welcome back</h2>
                         <div class="msg ds-hero-msg" id="dashboard-welcome">Fetching your clinic overview…</div>
                         <div class="ds-quick" role="group" aria-label="Quick actions">
-                            <button type="button" class="ds-quick-btn" onclick="DSShell.go('register')"><span data-ds-icon="user-plus" data-size="18"></span>Register patient</button>
-                            <button type="button" class="ds-quick-btn" onclick="DSShell.go('assessment')"><span data-ds-icon="clipboard-pen-line" data-size="18"></span>New assessment</button>
-                            <button type="button" class="ds-quick-btn" onclick="DSShell.go('treatment-plan')"><span data-ds-icon="sparkles" data-size="18"></span>Treatment plans</button>
+                            <button type="button" class="ds-quick-btn" data-can="patients.register" onclick="DSShell.go('register')"><span data-ds-icon="user-plus" data-size="18"></span>Register patient</button>
+                            <button type="button" class="ds-quick-btn" data-can="assessments.create" onclick="DSShell.go('assessment')"><span data-ds-icon="clipboard-pen-line" data-size="18"></span>New assessment</button>
+                            <button type="button" class="ds-quick-btn" data-can="plans.view" onclick="DSShell.go('treatment-plan')"><span data-ds-icon="sparkles" data-size="18"></span>Treatment plans</button>
                         </div>
                     </div>
                     <div class="ds-hero-art" data-ds-art="hero" aria-hidden="true"></div>
@@ -505,7 +505,7 @@
                     </div>
                 </div>
                 <div class="grid2 ds-dash-grid">
-                    <div class="card-white ds-board" id="dashboard-schedule-card" data-tour="dash-board">
+                    <div class="card-white ds-board" id="dashboard-schedule-card" data-can="appointments.view" data-tour="dash-board">
                         <div class="b-header-top">
                             <div class="b-title">
                                 <h2><span class="ds-h-ic" data-ds-icon="calendar-days" data-size="18"></span>Appointments</h2>
@@ -540,7 +540,7 @@
                     </div>
                     <div class="ds-dash-side">
                         <!-- NEW PATIENTS PANEL: patients with an appointment that has no time yet -->
-                        <div class="card-white ds-pending-card" data-tour="dash-pending">
+                        <div class="card-white ds-pending-card" data-can="appointments.view" data-tour="dash-pending">
                             <div class="ds-card-head">
                                 <div>
                                     <h2><span class="ds-h-ic warn" data-ds-icon="user-plus" data-size="18"></span>New patients</h2>
@@ -559,7 +559,7 @@
                             <div id="plans-board-list" class="pb-list"></div>
                         </div>
                         <!-- WEEK CHART: drawn from the appointments the dashboard already loaded (no extra request) -->
-                        <div class="card-white ds-week-card">
+                        <div class="card-white ds-week-card" data-can="appointments.view">
                             <div class="ds-card-head">
                                 <div>
                                     <h2><span class="ds-h-ic info" data-ds-icon="trending-up" data-size="18"></span>Sessions this week</h2>
@@ -686,7 +686,7 @@
                         <div id="as-step-2-container" class="form-group" style="margin-bottom: 0; display: none;">
                             <label class="as-step-indicator"><span>2</span> How do you want to record it?</label>
                             <!-- Scanning the paper sheet is the main way; the form and voice stay one tap away. -->
-                            <button type="button" id="mode-btn-scan" class="scan-primary" onclick="AssessmentScan.open()">
+                            <button type="button" id="mode-btn-scan" class="scan-primary" data-can="assessments.scan" onclick="AssessmentScan.open()">
                                 <span class="scan-primary-ic" data-ds-icon="scan-text" data-size="26"></span>
                                 <span class="scan-primary-t"><b>Scan paper assessment</b><small>Take a photo or upload. The text appears by itself.</small></span>
                                 <span class="scan-primary-go" data-ds-icon="chevron-right" data-size="20"></span>
@@ -697,7 +697,7 @@
                                     <span class="ds-mode-ic" data-ds-icon="pencil" data-size="20"></span>
                                     <span class="ds-mode-t"><b>Fill the form</b><small>All sections of the evaluation form</small></span>
                                 </div>
-                                <div id="mode-btn-audio" class="mode-option-v2" role="button" tabindex="0" onclick="selectAssessmentMode('audio'); document.getElementById('an-voice').scrollIntoView({ behavior: 'smooth', block: 'center' })" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+                                <div id="mode-btn-audio" class="mode-option-v2" data-can="assessments.voice" role="button" tabindex="0" onclick="selectAssessmentMode('audio'); document.getElementById('an-voice').scrollIntoView({ behavior: 'smooth', block: 'center' })" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
                                     <span id="dot-audio" class="status-dot"></span>
                                     <span class="ds-mode-ic" data-ds-icon="mic" data-size="20"></span>
                                     <span class="ds-mode-t"><b>Voice notes</b><small>Speak, and your words appear</small></span>
@@ -762,9 +762,9 @@
 
                     <div class="assessment-footer ds-as-footer" style="display:flex; align-items:center; gap: 20px;">
                         <button type="button" id="an-proceed" class="btn btn-primary" onclick="proceedWithNotes()" hidden>Proceed</button>
-                        <button type="button" id="as-save" class="btn btn-primary" onclick="saveAssessment()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save assessment</button>
+                        <button type="button" id="as-save" class="btn btn-primary" data-can="assessments.finalize" onclick="saveAssessment()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save assessment</button>
                         <button type="button" class="btn btn-primary btn-draft" onclick="saveAssessment('draft')" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save as draft</button>
-                        <button type="button" id="as-generate-plan" class="btn btn-primary txp-gen-btn" style="display:none; padding: 14px 30px; font-size: 14px; font-weight: 700;" onclick="openTreatmentPlanFromAssessment()"><span data-ds-icon="sparkles" data-size="18"></span> Start treatment plan</button>
+                        <button type="button" id="as-generate-plan" class="btn btn-primary txp-gen-btn" data-can="plans.view" style="display:none; padding: 14px 30px; font-size: 14px; font-weight: 700;" onclick="openTreatmentPlanFromAssessment()"><span data-ds-icon="sparkles" data-size="18"></span> Start treatment plan</button>
                     </div>
 
                     <!-- After Proceed: what was not mentioned. Only a reminder, nothing here is required. -->
@@ -929,7 +929,7 @@
                     <p id="vp-meta">--</p>
                 </div>
                 <div style="display: flex; gap: 8px;">
-                    <button id="vp-edit-btn" class="a-btn" onclick="togglePatientEdit(true)" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white;">Edit profile</button>
+                    <button id="vp-edit-btn" class="a-btn" data-can="patients.edit" onclick="togglePatientEdit(true)" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white;">Edit profile</button>
                     <button class="view-close-btn" onclick="closeViewPanel()">&#10005;</button>
                 </div>
             </div>
@@ -983,15 +983,23 @@
                     <button type="submit" form="vp-edit-form" class="done-btn" style="margin:0">Save changes</button>
                 </div>
 
-                <div class="vp-section">
+                <div class="vp-section" data-can="recovery.view">
+                    <div class="vp-section-title">Recovery</div>
+                    <div class="bil-links">
+                        <button type="button" class="ds-btn ds-btn-soft" onclick="Recovery.open(currentViewPatientId)">Updates and timeline</button>
+                        <button type="button" class="ds-btn" data-can="feedback.ask" onclick="Page.run(Recovery.askFeedback, currentViewPatientId)">Ask for feedback</button>
+                    </div>
+                </div>
+
+                <div class="vp-section" data-can="billing.view">
                     <div class="vp-section-title">Billing</div>
                     <div class="bil-links">
-                        <button type="button" class="ds-btn ds-btn-soft" onclick="const id = currentViewPatientId; closeViewPanel(); Billing.forPatient(id, 'invoice')">Create invoice</button>
+                        <button type="button" class="ds-btn ds-btn-soft" data-can="billing.create" onclick="const id = currentViewPatientId; closeViewPanel(); Billing.forPatient(id, 'invoice')">Create invoice</button>
                         <button type="button" class="ds-btn" onclick="const id = currentViewPatientId; closeViewPanel(); Billing.forPatient(id, 'patient')">Invoices and balance</button>
                     </div>
                 </div>
 
-                <div class="vp-section">
+                <div class="vp-section" data-can="patients.history">
                     <div class="vp-section-title">Medical history</div>
                     
                     <!-- VIEW MODE -->
@@ -1023,10 +1031,10 @@
                     </div>
                 </div>
 
-                <div class="vp-section">
+                <div class="vp-section" data-can="assessments.view">
                     <div class="vp-section-title" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
                         <span>Assessments</span>
-                        <button class="a-btn" id="vp-add-assessment-btn" onclick="addAssessmentFor(currentViewPatientId)">+ Add assessment</button>
+                        <button class="a-btn" id="vp-add-assessment-btn" data-can="assessments.create" onclick="addAssessmentFor(currentViewPatientId)">+ Add assessment</button>
                     </div>
                     <div id="vp-assessment-list"></div>
                 </div>
@@ -1075,6 +1083,7 @@
                         <button type="button" class="status-pill confirmed" data-status="Confirmed" onclick="selectStatus('Confirmed')">✔ Scheduled</button>
                         <button type="button" class="status-pill pending" data-status="Pending" onclick="selectStatus('Pending')">Pending</button>
                         <button type="button" class="status-pill completed" data-status="Completed" onclick="selectStatus('Completed')" hidden>Completed</button>
+                        <button type="button" class="status-pill cancelled" data-status="Missed" onclick="selectStatus('Missed')" hidden>Missed</button>
                         <button type="button" class="status-pill cancelled" data-status="Cancelled" onclick="selectStatus('Cancelled')">✖ Cancelled</button>
                         <button type="button" class="status-pill pending" data-status="NoTime" onclick="selectStatus('NoTime')" hidden>Restore without a time</button>
                     </div>
@@ -1142,27 +1151,30 @@
     <script src="js/assessment-fields.js?v=1"></script>
     <script src="js/assessment-form.js?v=1"></script>
     <script src="js/assessment-note.js?v=2"></script>
-    <script src="js/app.js?v=1016"></script>
+    <script src="js/app.js?v=1017"></script>
     <script src="js/ui-kit.js?v=8"></script>
     <script src="js/page.js?v=1"></script>
     <script src="js/access.js?v=1"></script>
     <script src="js/team.js?v=1"></script>
     <script src="js/staff-profile.js?v=1"></script>
+    <script src="js/recovery.js?v=1"></script>
+    <script src="js/notices.js?v=1"></script>
+    <script src="js/monitoring.js?v=1"></script>
     <script src="js/ui-enhance.js?v=3"></script>
     <script src="js/scheduler-fix.js?v=1001"></script>
     <script src="js/android.js?v=1014"></script>
     <script src="js/clinic-profile.js?v=12"></script>
     <script src="js/account.js?v=4"></script>
     <script src="js/plan-schedule.js?v=1"></script>
-    <script src="js/treatment-ai.js?v=9"></script>
+    <script src="js/treatment-ai.js?v=10"></script>
     <script src="js/scan-parse.js?v=2"></script>
     <script src="js/assessment-scan.js?v=5"></script>
-    <script src="js/billing.js?v=5"></script>
+    <script src="js/billing.js?v=6"></script>
     <script src="js/doc-designer.js?v=1"></script>
     <script src="js/tour.js?v=14"></script>
 
     <!-- TRASH BIN FAB -->
-    <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 2 months">
+    <div id="trash-fab" class="trash-fab" data-can="appointments.cancel" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 2 months">
         <span class="trash-icon" data-ds-icon="trash-2" data-size="22" aria-hidden="true">🗑️</span>
         <div id="trash-badge" class="trash-badge">0</div>
     </div>

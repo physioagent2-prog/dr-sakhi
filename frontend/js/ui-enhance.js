@@ -32,16 +32,18 @@
     var drafts = as.length - completed.length;
     var latest = completed.length ? completed.reduce(function (m, a) { return (a.session_number || 0) > (m.session_number || 0) ? a : m; }, completed[0]) : null;
     var I = window.DS ? DS.icon : function () { return ''; }, E = window.DS ? DS.esc : String;
+    var can = function (k) { return !window.Access || window.Access.can(k); };
+    var planned = appts.some(function (a) { return a.plan_id; });
     var steps = [
       { ic: 'user-plus', t: 'Registered', s: p.created_at ? new Date(p.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '', on: true },
       { ic: 'calendar-days', t: 'Sessions', s: appts.length ? appts.length + ' booked' + (done ? ' · ' + done + ' done' : '') : 'None yet', on: appts.length > 0 },
       { ic: 'clipboard-check', t: 'Assessment', s: loading && !as.length ? '…' : completed.length ? completed.length + ' completed' + (drafts ? ' · ' + drafts + ' draft' : '') : drafts ? drafts + ' draft' : 'Not yet', on: completed.length > 0, warn: !completed.length && drafts > 0 },
-      { ic: 'sparkles', t: 'Treatment plan', s: latest ? 'Ready to plan' : 'After assessment', on: false, cta: !!latest }
-    ];
+      { ic: 'sparkles', t: 'Treatment plan', s: planned ? 'Started' : latest ? 'Ready to plan' : 'After assessment', on: planned, cta: !!latest && !planned }
+    ].filter(function (st) { return (st.t !== 'Assessment' || can('assessments.view')) && (st.t !== 'Treatment plan' || can('plans.view')); });
     box.innerHTML = '<div class="ds-journey-h">' + I('route', 16) + 'Recovery journey</div><ol class="ds-journey-steps">' + steps.map(function (st, i) {
       return '<li class="' + (st.on ? 'on' : '') + (st.warn ? ' warn' : '') + (st.cta ? ' cta' : '') + '"><span class="dot">' + I(st.on ? 'check' : st.ic, 15) + '</span><b>' + E(st.t) + '</b><small>' + E(st.s) + '</small></li>';
     }).join('') + '</ol>' +
-      (latest ? '<button type="button" class="ds-btn ds-btn-soft ds-journey-cta" data-pid="' + E(p.id) + '" data-sn="' + (latest.session_number || 1) + '">' + I('sparkles', 16) + 'Open treatment plan (session ' + (latest.session_number || 1) + ')</button>' : '');
+      (latest && can('plans.view') ? '<button type="button" class="ds-btn ds-btn-soft ds-journey-cta" data-pid="' + E(p.id) + '" data-sn="' + (latest.session_number || 1) + '">' + I('sparkles', 16) + 'Open treatment plan (session ' + (latest.session_number || 1) + ')</button>' : '');
     box.dataset.pid = p.id;
     var cta = box.querySelector('.ds-journey-cta');
     if (cta) cta.onclick = function () {

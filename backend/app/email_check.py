@@ -13,6 +13,8 @@ import dns.exception
 import dns.resolver
 from email_validator import EmailNotValidError, validate_email
 
+from .config import get_settings
+
 logger = logging.getLogger("drsakhi.email_check")
 
 # Common throwaway-inbox services. Free to extend.
@@ -66,6 +68,6 @@ def check(email: str) -> tuple:
         return False, f"Did you mean @{TYPO_DOMAINS[domain]}? {BAD}"
     if domain in DISPOSABLE_DOMAINS:
         return False, "Temporary email addresses can't be used. " + BAD
-    if not _domain_accepts_mail(domain):
+    if get_settings().EMAIL_DNS_CHECK and not _domain_accepts_mail(domain):
         return False, BAD
     return True, ""

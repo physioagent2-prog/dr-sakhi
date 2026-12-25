@@ -16,7 +16,9 @@ from pydantic import BaseModel, Field
 
 from .. import feedback, letterhead, recovery, repository
 from ..billing.store import BillingStore
+from ..monitoring import plan_status
 from ..security import Context, require
+from ..treatment.store import TreatmentStore
 from .patients import require_patient
 
 router = APIRouter()
@@ -38,20 +40,22 @@ def _sessions(appts: List[dict]) -> List[dict]:
     return sorted((a for a in appts if a["status"] == "Completed" and a["date"]), key=lambda a: (a["date"], a["time"]))
 
 
-def _coming(appts: List[dict]) -> bool:
-    return any(a["status"] in ("Confirmed", "Pending") and not recovery.over(a) for a in appts)
-
-
 @router.get("/ask")
 def who_to_ask(ctx: Context = Depends(asker)) -> List[dict]:
     by_patient: dict = {}
     for a in ctx.repo.list_appointments():
         by_patient.setdefault(a["patient_id"], []).append(a)
     settings, asked = recovery.settings(ctx.repo), feedback.all_asked(ctx.repo)
+    plans = {c["plan_id"]: c for c in TreatmentStore(ctx.repo).list_care()}
+
+    def finished(appts: List[dict]) -> bool:
+        last = (_sessions(appts) or [{}])[-1].get("plan_id")
+        return last in plans and plan_status(plans[last], [a for a in appts if a.get("plan_id") == last])["status"] == "Completed"
+
     out = []
     for p in ctx.repo.list_patients():
         appts, last = by_patient.get(p["id"], []), asked.get(p["id"])
-        why = feedback.why_ask(_sessions(appts), _coming(appts), last, settings)
+        why = feedback.why_ask(_sessions(appts), finished(appts), last, settings)
         # Sessions from before the clinic used this are not a reason to write to everybody at once
         if why and _sessions(appts)[-1]["date"] >= settings["since"] and ctx.sees(p):
             out.append(
@@ -115,8 +119,6 @@ def ask_patient(body: AskIn, ctx: Context = Depends(asker)) -> dict:
 
 
 def _care(ctx: Context, patient_id: str, plan_id: str) -> dict:
-    from ..treatment.store import TreatmentStore
-
     return (TreatmentStore(ctx.repo).get_plan(patient_id, plan_id) or {}).get("care") or {} if plan_id else {}
 
 

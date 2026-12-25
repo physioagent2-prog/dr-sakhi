@@ -372,7 +372,7 @@
       '<h3 class="ds-help-h">Frequently asked questions</h3><div class="ds-faq">' +
       FAQ.map(function (q) { return '<details class="ds-guide ds-q"><summary><span><b>' + E(q[0]) + '</b></span>' + I('chevron-right', 18, 'ds-guide-chev') + '</summary><p>' + E(q[1].replace('{trash}', trashTime())) + '</p></details>'; }).join('') +
       '</div><p class="ds-help-none" hidden>No guides match. Try another word.</p>' +
-      '<p class="ds-help-foot">Signed in as ' + E(user().full_name || user().email || '') + (role() ? ' · ' + E({ owner: 'Owner', admin: 'Admin', doctor: 'Doctor', staff: 'Front desk' }[role()] || role()) : '') + '</p>' +
+      '<p class="ds-help-foot">Signed in as ' + E(user().full_name || user().email || '') + ((user().access || {}).title ? ' · ' + E(user().access.title) : '') + '</p>' +
       '</div></div>';
   }
   var Help = {

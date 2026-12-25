@@ -366,7 +366,7 @@ const API = {
         if (updateData.session_number) body.session_number = parseInt(updateData.session_number, 10) || 1;
         if (updateData.status) {
             const s = String(updateData.status).toLowerCase();
-            body.status = { pending: 'Pending', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled' }[s] || 'Pending';
+            body.status = { pending: 'Pending', confirmed: 'Confirmed', completed: 'Completed', missed: 'Missed', cancelled: 'Cancelled' }[s] || 'Pending';
         }
         if ('staff_id' in updateData) body.staff_id = String(updateData.staff_id || '');
         if ('notes' in updateData) body.notes = V1.str(updateData.notes).slice(0, 2000);

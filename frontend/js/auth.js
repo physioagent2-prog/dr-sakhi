@@ -307,6 +307,7 @@ function showApp(user) {
     if (typeof setupAuthenticatedUI === 'function') setupAuthenticatedUI();
     if (window.Brand) window.Brand.onSignedIn(user);
     if (window.StaffProfile) window.StaffProfile.onSignedIn();
+    if (window.Notices) window.Notices.onSignedIn();
     // First sign-in: opens clinic onboarding when the doctor has no completed clinic profile yet
     if (window.ClinicProfile) window.ClinicProfile.onSignedIn(user);
 }

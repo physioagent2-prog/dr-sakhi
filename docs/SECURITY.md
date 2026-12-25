@@ -13,18 +13,25 @@ changes out safely. Everything here uses free AWS features (IAM, STS, DynamoDB, 
 | Membership (user in clinic, with role) | — | `MEMBER#<user_id> / CLINIC#<clinic_id>` |
 | Invite (add a colleague by email) | — | `INVITE#<email> / CLINIC#<clinic_id>` |
 
-Every user works in exactly one clinic at a time. Roles:
+Every user works in exactly one clinic at a time.
 
-| Role | Patients and appointments | Clinical notes (assessments, plans, voice, scanned pages) | Clinic profile, team, audit log |
-|---|---|---|---|
-| owner | yes | yes | yes (only the owner can make admins) |
-| admin | yes | yes | yes |
-| doctor | yes | yes | no |
-| staff (front desk) | yes | **no** | no |
+What a person may do is a list of single permissions (`backend/app/permissions.py`, the only place they are defined):
 
-Billing: every role can draft, issue and email invoices and record payments. Only owners and admins can change billing
-settings and prices, cancel an invoice or reverse a payment. Session dates and service names on a bill are visible to staff;
-clinical notes are not.
+1. The clinic gives every staff member a designation (Physiotherapist, Front desk, Billing executive, ...). Each has usual permissions.
+2. The owner switches single permissions on or off for one person under **More > Staff Access & Permissions**. Only the
+   differences are saved, on that person's membership (`overrides`), so two people with the same designation never affect
+   each other. The owner always has everything, and nobody can change their own access.
+3. Every change is written to the access history (who, when, which switch, reason), which can't be edited.
+4. A change counts from the person's next request: the server reads the membership each time, never a list from the app. The
+   answer carries `X-Access-Version`, so an open app updates its menus without a new sign-in.
+
+People without "See all patients" see only the patients whose plan or appointments are theirs, in lists, search, counts and PDFs.
+
+Recovery updates are never overwritten: a correction is a new entry with a reason, and the first text stays readable. The
+staff member, plan, session and time of an update come from the appointment, never from the request.
+
+Patient feedback (`/feedback/...`) is the only page without a sign-in. Its link is signed, works for one patient and one answer,
+ends after 60 days, and shows only the clinic's name, logo and the patient's first name.
 
 A doctor who signs up gets their own clinic. An owner or admin adds a colleague in **Team** by email;
 the colleague joins the clinic the next time they sign in or sign up with that email.
@@ -48,7 +55,7 @@ the colleague joins the clinic the next time they sign in or sign up with that e
    directly at all. A bug in application code still can't cross clinics: AWS refuses the call.
 4. **Same check in code.** `tenancy.GuardedTable` refuses any key outside the clinic before a call is
    made (this is what protects local development and the tests, where IAM doesn't run).
-5. **Roles** are checked on each route (`require_roles`), and sensitive team changes need the password
+5. **Permissions** are checked on each route (`require("billing.create")`), and sensitive team changes need the password
    entered within the last 10 minutes (`require_recent_auth`, answered by `POST /api/auth/reauth`).
 
 ## 3. Sign-in and sessions

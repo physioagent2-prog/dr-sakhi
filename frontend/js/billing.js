@@ -54,7 +54,10 @@
   const canEdit = () => !!(S.set && S.set.can_edit);
   const mode = () => (S.set ? S.set.settings.gst_mode : 'not_set');
   const root = () => $('#billing');
-  const btn = (act, label, icon, cls, extra) => `<button type="button" class="ds-btn ${cls || ''}" data-act="${act}" ${extra || ''}>${icon ? I(icon, 16) : ''}<span>${label}</span></button>`;
+  // What each button needs (backend/app/permissions.py). Others are for everyone who may open billing
+  const NEEDS = { new: 'billing.create', edit: 'billing.create', issue: 'billing.create', 'save-draft': 'billing.create', delete: 'billing.create', pay: 'billing.payments', 'pay-card': 'billing.payments',
+    reverse: 'billing.refund', cancel: 'billing.refund', correct: 'billing.create', email: 'documents.email', pdf: 'documents.bills', service: 'billing.prices', 'save-settings': 'billing.prices', 'new-family': 'billing.create', 'sell-family': 'billing.create' };
+  const btn = (act, label, icon, cls, extra) => `<button type="button" class="ds-btn ${cls || ''}" ${NEEDS[act] ? `data-can="${NEEDS[act]}"` : ''} data-act="${act}" ${extra || ''}>${icon ? I(icon, 16) : ''}<span>${label}</span></button>`;
 
   // ------------------------------------------------------------------ loading
   function guard() {   // another person signed in on this device: never show the previous person's bills
@@ -111,7 +114,7 @@
     return `<div class="ds-page-head bil-head"><span class="ds-ph-ic">${I('receipt-indian-rupee', 22)}</span><div class="bil-grow"><h2>${title}</h2><p>${text}</p></div>${actions || ''}</div>`;
   }
   function tabs() {
-    const t = [['invoices', 'Invoices'], ['payments', 'Payments'], ['family', 'Family plans'], ['services', 'Prices'], ['settings', 'Settings']];
+    const t = [['invoices', 'Invoices'], ['payments', 'Payments'], ['family', 'Family plans'], ['services', 'Prices'], ...(!window.Access || window.Access.can('billing.prices') ? [['settings', 'Settings']] : [])];
     return `<div class="bil-tabs" role="tablist">${t.map(([k, l]) => `<button type="button" role="tab" aria-selected="${S.tab === k}" class="${S.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${l}</button>`).join('')}</div>`;
   }
   function frame(inner) {

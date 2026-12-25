@@ -79,14 +79,15 @@ def ask(repo, patient_id: str, about: dict, who: dict, old: Optional[dict]) -> d
     return new
 
 
-def why_ask(done: List[dict], coming: bool, last: Optional[dict], settings: dict) -> str:
-    """Why this patient could be asked now, by the clinic's own settings. "" when it is not the time. `done` = completed sessions."""
+def why_ask(done: List[dict], finished: bool, last: Optional[dict], settings: dict) -> str:
+    """Why this patient could be asked now, by the clinic's own settings. "" when it is not the time. `done` = completed
+    sessions, `finished` = all sessions of the plan are done."""
     if last and (is_open(last) or days_ago(last) < settings["feedback_gap_days"]):
         return ""
     since = [a for a in done if not last or a["date"] > last["day"]]
     if not since:
         return ""
-    if settings["feedback_at_end"] and since[-1].get("plan_id") and not coming:
+    if settings["feedback_at_end"] and finished:
         return "Sessions finished"
     if settings["feedback_every"] and len(since) >= settings["feedback_every"]:
         return f"{len(since)} session{'s' if len(since) > 1 else ''} done"

@@ -13,7 +13,8 @@
   };
 
   // ------------------------------------------------------------------ helpers
-  const $ = (s, r) => (r || document).querySelector(s);
+  const $ = (s, r) => (r || document).querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  const can = k => !window.Access || window.Access.can(k);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = (m, t) => showToast(esc(m), t || 'success');
   const lines = v => Array.isArray(v) ? v.join('\n') : (v || '');
@@ -208,7 +209,7 @@
           ${plans.length > 1 ? `<select class="txp-input" aria-label="Plan" onchange="TreatmentAI.openPatient('${S.pid}', { planId: this.value })">${plans.map(p =>
             `<option value="${esc(p.id)}" ${p.id === S.planId ? 'selected' : ''}>Plan of ${day(p.created_at)} · ${p.approved_at ? 'Approved' : 'Draft'}</option>`).join('')}</select>` : ''}
           ${newer ? '<span class="txp-small">There is a newer assessment.</span>' : ''}
-          <button type="button" class="txp-link" onclick="TreatmentAI.newPlan(${newer ? newest : S.plan ? S.plan.assessment_session : newest})">${ic('plus', 15)} Start a new plan</button>
+          <button type="button" class="txp-link" data-can="plans.generate" onclick="TreatmentAI.newPlan(${newer ? newest : S.plan ? S.plan.assessment_session : newest})">${ic('plus', 15)} Start a new plan</button>
         </div>` : '');
   }
 
@@ -284,7 +285,7 @@
     if (!S.session) {
       const draft = (S.ctx.context.assessment_sessions || []).length;
       $('#txp-instr').innerHTML = `<div class="txp-card">${DS.empty({ icon: 'clipboard-list', title: draft ? 'The assessment is not finished' : 'No assessment yet', text: 'Complete the assessment first. The plan is made from it.' })}
-        <div class="txp-actions center"><button class="btn btn-primary" onclick="addAssessmentFor('${S.pid}')">${draft ? 'Continue the assessment' : 'Start assessment'}</button></div></div>`;
+        <div class="txp-actions center"><button class="btn btn-primary" data-can="assessments.create" onclick="addAssessmentFor('${S.pid}')">${draft ? 'Continue the assessment' : 'Start assessment'}</button></div></div>`;
       return;
     }
     $('#txp-instr').innerHTML = `
@@ -349,7 +350,7 @@
     const confirm = proposed() && !S.making && !(asking && last.kind === 'ready');
     const known = ((S.plan || {}).last_generation || {}).red_flags_ok || [], flags = S.ctx.flags.red_flags.some(f => !known.includes(f)), off = S.overview && !S.overview.ai_enabled;
     box.innerHTML = `
-      <div class="txp-card txp-chat" data-tour="plan-chat">
+      <div class="txp-card txp-chat" data-can="assistant.chat" data-tour="plan-chat">
         <h3 class="txp-hic"><span class="txp-bot">${ic('message-square-text', 17)}</span>Treatment Assistant</h3>
         <div class="txp-msgs" id="txp-msgs" aria-live="polite">${S.chat.map(msgHtml).join('')
           || (S.sending ? '' : `<div class="txp-chat-empty">Tap Send to start. You can change the message first.</div>`)}${S.sending || S.chatBusy ? '<div class="txp-msg assistant"><div class="txp-bubble txp-dots"><i></i><i></i><i></i></div></div>' : ''}</div>
@@ -385,7 +386,7 @@
     const st = m.proposal_status;
     const prop = st && st !== 'none' ? `
       <div class="txp-prop ${st}"><b>Suggested change</b><ul>${(m.changes || []).map(ch => `<li>${esc(changeText(ch))}</li>`).join('')}</ul>
-        ${st === 'pending' ? `<button class="btn btn-primary" onclick="TreatmentAI.decide('${m.id}','approve')">Apply</button> <button class="btn btn-outline" onclick="TreatmentAI.decide('${m.id}','reject')">No, keep the plan</button>`
+        ${st === 'pending' ? `<button class="btn btn-primary" data-can="assistant.apply" onclick="TreatmentAI.decide('${m.id}','approve')">Apply</button> <button class="btn btn-outline" onclick="TreatmentAI.decide('${m.id}','reject')">No, keep the plan</button>`
           : `<i>${st === 'approved' ? 'Applied' : 'Not applied'}</i>`}</div>` : '';
     return `<div class="txp-msg ${m.role}"><div class="txp-bubble">${esc(m.text).replace(/\n/g, '<br>')}</div>${prop}</div>`;
   }
@@ -509,7 +510,7 @@
       return;
     }
     if (!c) { box.innerHTML = ''; return; }
-    const tabs = [['strategy', 'Strategy'], ['phases', 'Phases'], ['exercises', 'Exercises'], ['home', 'Home programme'], ['safety', 'Safety'], ['history', 'Plan History']];
+    const tabs = [['strategy', 'Strategy'], ['phases', 'Phases'], ['exercises', 'Exercises'], ['home', 'Home programme'], ['safety', 'Safety'], ...(can('plans.history') ? [['history', 'Plan History']] : [])];
     const issues = [...new Set((c.exercises || []).filter(e => e.review !== 'rejected').flatMap(e => (e.flags || []).map(f => `${e.name}: ${f}`)))];
     box.innerHTML = `
       <div class="txp-card" id="txp-editor" data-tour="plan-editor">
@@ -518,10 +519,17 @@
         <div class="txp-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${S.tab === k}" class="${S.tab === k ? 'on' : ''}" onclick="TreatmentAI.tabTo('${k}')">${l}</button>`).join('')}</div>
         <div id="txp-tab">${tabHtml()}</div>
         <div class="txp-savebar"><span id="txp-save-state" class="txp-muted">Saved</span>
-          <button class="btn btn-outline" onclick="TreatmentAI.keep()">Save to history</button>
-          <button class="btn btn-primary" id="txp-approve" onclick="TreatmentAI.approve()" ${approvedNow() ? 'hidden' : ''}>${ic('circle-check')} Approve Treatment Plan</button></div>
+          <button class="btn btn-outline" data-can="plans.edit" onclick="TreatmentAI.keep()">Save to history</button>
+          <button class="btn btn-primary" id="txp-approve" data-can="plans.approve" onclick="TreatmentAI.approve()" ${approvedNow() ? 'hidden' : ''}>${ic('circle-check')} Approve Treatment Plan</button></div>
       </div>`;
     if (S.tab === 'history') loadHistory();
+    lock();
+  }
+  /** Without the right to change the plan, it can only be read. */
+  function lock() {
+    if (can('plans.edit') || S.tab === 'history') return;
+    $$('#txp-tab input, #txp-tab textarea, #txp-tab select').forEach(x => { x.disabled = true; });
+    $$('#txp-tab button').forEach(x => { x.hidden = true; });
   }
   const approvedNow = () => S.plan.status === 'approved' && Boolean(care()) && !S.dirty;
   const stateHtml = () => approvedNow() ? '<span class="txp-state ok">Approved</span>'
@@ -629,6 +637,7 @@
   function rerenderTab() {
     const t = $('#txp-tab'); if (!t) return;
     t.innerHTML = tabHtml();
+    lock();
     document.querySelectorAll('#txp-editor .txp-tabs button').forEach(b => { const on = b.dataset.tab === S.tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     if (S.tab === 'history') loadHistory();
   }
@@ -722,7 +731,7 @@
         <div class="txp-hrow"><div><b>${dayTime(v.created_at)}</b><span>${esc(note(v))}</span></div>
           <span class="txp-state ${v.status === 'approved' ? 'ok' : ''}">${v.status === 'approved' ? 'Approved' : v.status === 'superseded' ? 'Approved earlier' : 'Draft'}</span>
           <button type="button" class="txp-link" onclick="TreatmentAI.view(${v.no})">View</button>
-          ${i ? `<button type="button" class="txp-link" onclick="TreatmentAI.restore(${v.no})">Use this plan</button>` : '<span class="txp-muted txp-small">Latest</span>'}</div>`).join('') || 'Nothing here yet.';
+          ${i ? `<button type="button" class="txp-link" data-can="plans.edit" onclick="TreatmentAI.restore(${v.no})">Use this plan</button>` : '<span class="txp-muted txp-small">Latest</span>'}</div>`).join('') || 'Nothing here yet.';
     } catch (e) { const box = $('#txp-history'); if (box) box.textContent = errMsg(e); }
   }
   async function view(no) {
@@ -771,7 +780,8 @@
     const c = content(), st = c.strategy, p = S.ctx.context.patient, old = care() || {}, me = (window.currentUser || {}).id;
     let prices = [];
     try {
-      const [, services] = await Promise.all([Slots.load(), API._fetch('/billing/services', 'GET')]);
+      await Slots.load();
+      const services = can('billing.view') ? await API._fetch('/billing/services', 'GET') : [];
       prices = services.filter(s => s.active && s.kind === 'service' && s.rate_paise && s.id !== 'fee-assessment');
     } catch (_) { /* the fee can be typed */ }
     const doctors = Slots.options().members.filter(m => ['owner', 'admin', 'doctor'].includes(m.role) || /doctor|physio/i.test(m.designation));
@@ -828,7 +838,7 @@
     return [...by.values()].sort((a, b) => a.session_number - b.session_number);
   }
   function openNumbers() {
-    const has = new Set(active().map(a => a.session_number));
+    const has = new Set(active().filter(a => a.status !== 'Missed').map(a => a.session_number));     // a missed session can be booked again
     return Array.from({ length: care().total_sessions }, (_, i) => i + 1).filter(n => !has.has(n));
   }
 
@@ -839,7 +849,7 @@
     box.innerHTML = `
       <div class="txp-card" data-tour="plan-staff">
         <div class="txp-row-between"><h3 class="txp-hic">${ic('users')} Assign Treatment Staff</h3>
-          ${k.staff_id && !S.staffOpen ? '<button type="button" class="txp-link" onclick="TreatmentAI.staffList(true)">Change</button>' : ''}</div>
+          ${k.staff_id && !S.staffOpen ? '<button type="button" class="txp-link" data-can="plans.schedule" onclick="TreatmentAI.staffList(true)">Change</button>' : ''}</div>
         ${k.staff_id && !S.staffOpen ? `<div class="txs-one"><span class="txp-pt-av">${esc(initials(k.staff_name))}</span><span><b>${esc(k.staff_name)}</b><small>${esc(k.staff_designation)}${who ? '' : ' (no longer in the clinic)'}</small></span></div>`
           : `<div class="txs-grid" role="radiogroup" aria-label="Staff member">${Slots.options().members.map(m => `
             <button type="button" class="txs-card ${m.id === k.staff_id ? 'on' : ''}" role="radio" aria-checked="${m.id === k.staff_id}" onclick="TreatmentAI.assign('${m.id}')">
@@ -856,19 +866,19 @@
             <b>Session ${a.session_number}</b><span>${a.date ? Slots.longDay(a.date) : 'No date yet'}</span><span>${Slots.clock(a.time)}</span>
             <span class="a-badge ${a.status.toLowerCase()}">${statusLabel(a.status, Boolean(a.date && a.time))}</span>${ic('chevron-right', 16)}
             ${a.staff_id && a.staff_id !== k.staff_id ? `<small>with ${esc(a.staff_name)}</small>` : ''}</button>`).join('')}</div>` : ''}
-        ${left.length ? `<div class="txp-actions"><button class="btn btn-primary txp-big" onclick="TreatmentAI.schedule()">${list.length ? `Schedule ${left.length} more` : `Schedule ${plural(left.length, 'appointment')}`}</button></div>` : ''}
+        ${left.length ? `<div class="txp-actions"><button class="btn btn-primary txp-big" data-can="plans.schedule" onclick="TreatmentAI.schedule()">${list.length ? `Schedule ${left.length} more` : `Schedule ${plural(left.length, 'appointment')}`}</button></div>` : ''}
       </div>` : ''}
       <div class="txp-card txp-pdf-cta" data-tour="plan-pdf">
-        ${active().length ? `<button class="btn btn-primary" onclick="TreatmentAI.apptPdf()">${ic('file-down')} Generate Appointment Plan PDF</button>` : ''}
-        <button class="btn btn-outline" onclick="TreatmentAI.openDocument()">${ic('file-text')} Treatment plan PDF</button>
-        <button class="btn btn-outline" onclick="TreatmentAI.bill()">${ic('receipt-indian-rupee')} Create invoice</button></div>`;
+        ${active().length ? `<button class="btn btn-primary" data-can="documents.plans" onclick="TreatmentAI.apptPdf()">${ic('file-down')} Generate Appointment Plan PDF</button>` : ''}
+        <button class="btn btn-outline" data-can="documents.plans" onclick="TreatmentAI.openDocument()">${ic('file-text')} Treatment plan PDF</button>
+        <button class="btn btn-outline" data-can="billing.create" onclick="TreatmentAI.bill()">${ic('receipt-indian-rupee')} Create invoice</button></div>`;
   }
   const initials = name => String(name || '?').replace(/^dr\.?\s+/i, '').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 
   async function assign(id, onlyPlan) {
     if (id === care().staff_id && !onlyPlan) { S.staffOpen = false; renderCare(); return; }
     if (!(await flush())) return;
-    const m = Slots.member(id), coming = active().filter(a => a.status !== 'Completed' && a.date >= Slots.today() && a.staff_id !== id).length;
+    const m = Slots.member(id), coming = active().filter(a => !['Completed', 'Missed'].includes(a.status) && a.date >= Slots.today() && a.staff_id !== id).length;
     if (onlyPlan === undefined && care().staff_id && coming) {
       modal(`<h3>Give the ${plural(coming, 'coming appointment')} to ${esc(m.name)} too?</h3>
         <div class="txp-actions"><button class="btn btn-primary" onclick="TreatmentAI.closeModal();TreatmentAI.assign('${id}', false)">Yes, move them</button>

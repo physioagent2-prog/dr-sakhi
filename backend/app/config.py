@@ -85,6 +85,8 @@ class Settings(BaseSettings):
     AI_GROQ_TPM: int = 8000  # free-plan tokens per minute for that model (prompt + answer)
     # true = canned, deterministic answers (tests and local dev; no AWS calls, no cost)
     AI_MOCK: bool = False
+    # Sign-up looks up whether the email domain takes mail. Off only where there is no internet (browser tests)
+    EMAIL_DNS_CHECK: bool = True
     # Spend guard. Prices are USD per million tokens, set a little above the list price so the
     # estimate errs high. The hard cap stops all AI calls for the month once reached.
     AI_PRICE_INPUT_PER_M: float = 0.15

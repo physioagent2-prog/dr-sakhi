@@ -184,7 +184,7 @@ test("from choosing a patient to the appointment plan PDF", async ({ page }) => 
   await rows.nth(1).click();
   await expect(page.locator("#sched-header-title")).toHaveText("Reschedule appointment");
   await expect(page.locator("#sched-staff option:checked")).toContainText(c.neha);
-  await expect(page.locator("#status-pill-row .status-pill:visible")).toHaveText([/Scheduled/, /Pending/, /Completed/, /Cancelled/]);
+  await expect(page.locator("#status-pill-row .status-pill:visible")).toHaveText([/Scheduled/, /Pending/, /Completed/, /Missed/, /Cancelled/]);
   await page.locator("#time-slot-grid .time-pill", { hasText: "5:00 PM" }).click();
   await shot(page, "13-reschedule");
   await page.click("#sched-done-btn");

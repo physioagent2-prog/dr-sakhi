@@ -2442,7 +2442,7 @@
           "Dashboard"
         ],
         "summary": "Stats",
-        "description": "Counts for the signed-in user's clinic only.",
+        "description": "Counts for the signed-in user's clinic only, and of what they may see there.",
         "operationId": "stats_api_dashboard_stats_get",
         "responses": {
           "200": {
@@ -2500,6 +2500,7 @@
           "Clinic profile"
         ],
         "summary": "Get Profile",
+        "description": "Everyone's app needs the clinic's name, hours and address. The rest is for those who may open the clinic profile.",
         "operationId": "get_profile_api_clinic_profile_get",
         "responses": {
           "200": {
@@ -2737,8 +2738,9 @@
         "tags": [
           "Clinic profile"
         ],
-        "summary": "Change Role",
-        "operationId": "change_role_api_clinic_staff__user_id__patch",
+        "summary": "Change Position",
+        "description": "A new designation, or a corrected name. The app asks first whether to use the designation's usual access or to keep\nwhat this person has; nothing is replaced silently. It works on their very next action.",
+        "operationId": "change_position_api_clinic_staff__user_id__patch",
         "security": [
           {
             "HTTPBearer": []
@@ -2760,7 +2762,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RoleChange"
+                "$ref": "#/components/schemas/PositionChange"
               }
             }
           }
@@ -2925,6 +2927,485 @@
                   },
                   "title": "Response Audit Log Api Clinic Audit Get"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staff/me": {
+      "get": {
+        "tags": [
+          "Staff profile"
+        ],
+        "summary": "Read Mine",
+        "operationId": "read_mine_api_staff_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProfile"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Staff profile"
+        ],
+        "summary": "Save Mine",
+        "operationId": "save_mine_api_staff_me_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProfile"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/staff/me/photo": {
+      "put": {
+        "tags": [
+          "Staff profile"
+        ],
+        "summary": "Save Photo",
+        "operationId": "save_photo_api_staff_me_photo_put",
+        "requestBody": {
+          "content": {
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProfile"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Staff profile"
+        ],
+        "summary": "Delete Photo",
+        "operationId": "delete_photo_api_staff_me_photo_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProfile"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/staff/{user_id}/photo": {
+      "get": {
+        "tags": [
+          "Staff profile"
+        ],
+        "summary": "Read Photo",
+        "operationId": "read_photo_api_staff__user_id__photo_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staff/{user_id}": {
+      "get": {
+        "tags": [
+          "Staff profile"
+        ],
+        "summary": "Read Colleague",
+        "description": "What a colleague filled in, for those who manage the staff.",
+        "operationId": "read_colleague_api_staff__user_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProfile"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/access/catalogue": {
+      "get": {
+        "tags": [
+          "Staff access"
+        ],
+        "summary": "Catalogue",
+        "operationId": "catalogue_api_access_catalogue_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/access/staff": {
+      "get": {
+        "tags": [
+          "Staff access"
+        ],
+        "summary": "List Access",
+        "operationId": "list_access_api_access_staff_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MemberAccess"
+                  },
+                  "type": "array",
+                  "title": "Response List Access Api Access Staff Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/access/staff/{user_id}": {
+      "get": {
+        "tags": [
+          "Staff access"
+        ],
+        "summary": "Read Access",
+        "operationId": "read_access_api_access_staff__user_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberAccessDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Staff access"
+        ],
+        "summary": "Save Access",
+        "operationId": "save_access_api_access_staff__user_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberAccessDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/access/staff/{user_id}/reset": {
+      "post": {
+        "tags": [
+          "Staff access"
+        ],
+        "summary": "Reset Access",
+        "operationId": "reset_access_api_access_staff__user_id__reset_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberAccessDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/access/history": {
+      "get": {
+        "tags": [
+          "Staff access"
+        ],
+        "summary": "History",
+        "operationId": "history_api_access_history_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "default": "",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -4494,6 +4975,1543 @@
             }
           }
         }
+      }
+    },
+    "/api/recovery/due": {
+      "get": {
+        "tags": [
+          "Recovery and notes"
+        ],
+        "summary": "Due",
+        "operationId": "due_api_recovery_due_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "everyone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Everyone"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Due Api Recovery Due Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/recovery/patients/{patient_id}": {
+      "get": {
+        "tags": [
+          "Recovery and notes"
+        ],
+        "summary": "Patient Recovery",
+        "operationId": "patient_recovery_api_recovery_patients__patient_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Patient Recovery Api Recovery Patients  Patient Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/recovery/sessions/{appointment_id}": {
+      "get": {
+        "tags": [
+          "Recovery and notes"
+        ],
+        "summary": "Session Form",
+        "description": "What the form fills in by itself, and the last update of the patient to compare with.",
+        "operationId": "session_form_api_recovery_sessions__appointment_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "appointment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Appointment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Session Form Api Recovery Sessions  Appointment Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/recovery/updates": {
+      "post": {
+        "tags": [
+          "Recovery and notes"
+        ],
+        "summary": "Submit",
+        "description": "The patient, plan, session, staff member and time come from the appointment, never from the request.",
+        "operationId": "submit_api_recovery_updates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Submit Api Recovery Updates Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/recovery/updates/{update_id}": {
+      "put": {
+        "tags": [
+          "Recovery and notes"
+        ],
+        "summary": "Correct",
+        "operationId": "correct_api_recovery_updates__update_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "update_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Update Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Correct Api Recovery Updates  Update Id  Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/recovery/updates/{update_id}/review": {
+      "post": {
+        "tags": [
+          "Recovery and notes"
+        ],
+        "summary": "Review",
+        "operationId": "review_api_recovery_updates__update_id__review_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "update_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Update Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Review Api Recovery Updates  Update Id  Review Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/recovery/notes": {
+      "get": {
+        "tags": [
+          "Recovery and notes"
+        ],
+        "summary": "My Notes",
+        "description": "The questions, feedback, instructions and requests of the last year that I sent or got. Reviewers see everyone's.",
+        "operationId": "my_notes_api_recovery_notes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response My Notes Api Recovery Notes Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Recovery and notes"
+        ],
+        "summary": "Write Note",
+        "description": "Doctors write every kind. Whoever writes recovery updates can ask the doctor a question.",
+        "operationId": "write_note_api_recovery_notes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Write Note Api Recovery Notes Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/recovery/notes/{note_id}/replies": {
+      "post": {
+        "tags": [
+          "Recovery and notes"
+        ],
+        "summary": "Reply",
+        "operationId": "reply_api_recovery_notes__note_id__replies_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Note Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplyIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Reply Api Recovery Notes  Note Id  Replies Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/recovery/notes/{note_id}/done": {
+      "post": {
+        "tags": [
+          "Recovery and notes"
+        ],
+        "summary": "Finish",
+        "operationId": "finish_api_recovery_notes__note_id__done_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Note Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Finish Api Recovery Notes  Note Id  Done Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/recovery/colleagues": {
+      "get": {
+        "tags": [
+          "Recovery and notes"
+        ],
+        "summary": "Colleagues",
+        "description": "Who can get a question: those with an account, and with a patient chosen only those who may see this patient's recovery.",
+        "operationId": "colleagues_api_recovery_colleagues_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Patient Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Colleagues Api Recovery Colleagues Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/feedback/ask": {
+      "get": {
+        "tags": [
+          "Patient feedback"
+        ],
+        "summary": "Who To Ask",
+        "operationId": "who_to_ask_api_feedback_ask_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response Who To Ask Api Feedback Ask Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Patient feedback"
+        ],
+        "summary": "Ask Patient",
+        "description": "Makes the link. Sending it is up to the app (WhatsApp, SMS or any other), so it costs nothing.",
+        "operationId": "ask_patient_api_feedback_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Ask Patient Api Feedback Ask Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/feedback": {
+      "get": {
+        "tags": [
+          "Patient feedback"
+        ],
+        "summary": "Read",
+        "operationId": "read_api_feedback_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "staff_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Staff Id"
+            }
+          },
+          {
+            "name": "patient_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Patient Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Read Api Feedback Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/feedback/{feedback_id}/review": {
+      "post": {
+        "tags": [
+          "Patient feedback"
+        ],
+        "summary": "Review",
+        "description": "The words and stars of the patient stay as they are.",
+        "operationId": "review_api_feedback__feedback_id__review_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "feedback_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Feedback Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Review Api Feedback  Feedback Id  Review Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/feedback/settings": {
+      "get": {
+        "tags": [
+          "Patient feedback"
+        ],
+        "summary": "Read Settings",
+        "operationId": "read_settings_api_feedback_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Read Settings Api Feedback Settings Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Patient feedback"
+        ],
+        "summary": "Save Settings",
+        "operationId": "save_settings_api_feedback_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Save Settings Api Feedback Settings Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/monitoring": {
+      "get": {
+        "tags": [
+          "Staff and patient monitoring"
+        ],
+        "summary": "Overview",
+        "operationId": "overview_api_monitoring_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "staff_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "default": "",
+              "title": "Staff Id"
+            }
+          },
+          {
+            "name": "patient_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "default": "",
+              "title": "Patient Id"
+            }
+          },
+          {
+            "name": "plan_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "",
+                "active",
+                "Completed",
+                "In progress",
+                "Scheduled",
+                "Not scheduled"
+              ],
+              "type": "string",
+              "default": "",
+              "title": "Plan Status"
+            }
+          },
+          {
+            "name": "appointment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "",
+                "completed",
+                "upcoming",
+                "pending",
+                "missed",
+                "cancelled",
+                "unmarked"
+              ],
+              "type": "string",
+              "default": "",
+              "title": "Appointment"
+            }
+          },
+          {
+            "name": "recovery",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "",
+                "significant",
+                "moderate",
+                "slight",
+                "none",
+                "worse",
+                "review",
+                "missing"
+              ],
+              "type": "string",
+              "default": "",
+              "title": "Recovery"
+            }
+          },
+          {
+            "name": "rating",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "",
+                "positive",
+                "neutral",
+                "negative"
+              ],
+              "type": "string",
+              "default": "",
+              "title": "Rating"
+            }
+          },
+          {
+            "name": "attention",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only patients who need attention",
+              "default": false,
+              "title": "Attention"
+            },
+            "description": "Only patients who need attention"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Overview Api Monitoring Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitoring/staff/{staff_id}": {
+      "get": {
+        "tags": [
+          "Staff and patient monitoring"
+        ],
+        "summary": "One Person",
+        "operationId": "one_person_api_monitoring_staff__staff_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "staff_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Staff Id"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response One Person Api Monitoring Staff  Staff Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitoring/staff/{staff_id}/report.pdf": {
+      "get": {
+        "tags": [
+          "Staff and patient monitoring"
+        ],
+        "summary": "Report",
+        "operationId": "report_api_monitoring_staff__staff_id__report_pdf_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "staff_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Staff Id"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitoring/recovery": {
+      "get": {
+        "tags": [
+          "Staff and patient monitoring"
+        ],
+        "summary": "Updates",
+        "operationId": "updates_api_monitoring_recovery_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "open_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Open Only"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "staff_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "default": "",
+              "title": "Staff Id"
+            }
+          },
+          {
+            "name": "patient_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "default": "",
+              "title": "Patient Id"
+            }
+          },
+          {
+            "name": "plan_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "",
+                "active",
+                "Completed",
+                "In progress",
+                "Scheduled",
+                "Not scheduled"
+              ],
+              "type": "string",
+              "default": "",
+              "title": "Plan Status"
+            }
+          },
+          {
+            "name": "appointment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "",
+                "completed",
+                "upcoming",
+                "pending",
+                "missed",
+                "cancelled",
+                "unmarked"
+              ],
+              "type": "string",
+              "default": "",
+              "title": "Appointment"
+            }
+          },
+          {
+            "name": "recovery",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "",
+                "significant",
+                "moderate",
+                "slight",
+                "none",
+                "worse",
+                "review",
+                "missing"
+              ],
+              "type": "string",
+              "default": "",
+              "title": "Recovery"
+            }
+          },
+          {
+            "name": "rating",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "",
+                "positive",
+                "neutral",
+                "negative"
+              ],
+              "type": "string",
+              "default": "",
+              "title": "Rating"
+            }
+          },
+          {
+            "name": "attention",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only patients who need attention",
+              "default": false,
+              "title": "Attention"
+            },
+            "description": "Only patients who need attention"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Updates Api Monitoring Recovery Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitoring/attention/review": {
+      "post": {
+        "tags": [
+          "Staff and patient monitoring"
+        ],
+        "summary": "Review",
+        "description": "Marks these reasons as reviewed. The treatment plan stays as it is: a doctor decides about that.",
+        "operationId": "review_api_monitoring_attention_review_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Review Api Monitoring Attention Review Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/notifications/summary": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Summary",
+        "operationId": "summary_api_notifications_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Summary Api Notifications Summary Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Read",
+        "description": "Without the ones about patients they can no longer open.",
+        "operationId": "read_api_notifications_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response Read Api Notifications Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/notifications/seen": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Seen",
+        "operationId": "seen_api_notifications_seen_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Seen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Seen Api Notifications Seen Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/billing/settings": {
@@ -6903,6 +8921,37 @@
         ],
         "title": "AcceptInvite"
       },
+      "AccessIn": {
+        "properties": {
+          "on": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "On",
+            "description": "Every permission that is switched on"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Version",
+            "description": "The version that was loaded. If someone saved in between, 409 stale_version."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Reason",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "on",
+          "version"
+        ],
+        "title": "AccessIn"
+      },
       "Appointment": {
         "properties": {
           "id": {
@@ -6942,6 +8991,7 @@
               "Pending",
               "Confirmed",
               "Completed",
+              "Missed",
               "Cancelled"
             ],
             "title": "Status"
@@ -7224,6 +9274,7 @@
                   "Pending",
                   "Confirmed",
                   "Completed",
+                  "Missed",
                   "Cancelled"
                 ]
               },
@@ -7318,6 +9369,21 @@
           "version"
         ],
         "title": "ApproveIn"
+      },
+      "AskIn": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Patient Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id"
+        ],
+        "title": "AskIn"
       },
       "AssessmentIn": {
         "properties": {
@@ -8716,6 +10782,112 @@
         ],
         "title": "ClinicalRecord"
       },
+      "CorrectionIn": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "significant",
+              "moderate",
+              "slight",
+              "none",
+              "worse",
+              "review"
+            ],
+            "title": "Status"
+          },
+          "pain": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pain"
+          },
+          "condition": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Condition",
+            "description": "How the patient is now",
+            "default": ""
+          },
+          "improvement": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Improvement",
+            "default": ""
+          },
+          "difficulties": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Difficulties",
+            "default": ""
+          },
+          "patient_feedback": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Patient Feedback",
+            "description": "What the patient says",
+            "default": ""
+          },
+          "response": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Response",
+            "description": "How the patient took the treatment",
+            "default": ""
+          },
+          "observations": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Observations",
+            "default": ""
+          },
+          "recommendations": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Recommendations",
+            "default": ""
+          },
+          "concerns": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Concerns",
+            "description": "Something a doctor should know. It is highlighted.",
+            "default": ""
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Comment",
+            "description": "The short version, shown in lists",
+            "default": ""
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "version",
+          "reason"
+        ],
+        "title": "CorrectionIn"
+      },
       "CreatePlanIn": {
         "properties": {
           "assessment_session": {
@@ -9320,20 +11492,68 @@
       },
       "InviteIn": {
         "properties": {
+          "designation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "doctor",
+                  "senior_physiotherapist",
+                  "physiotherapist",
+                  "assessment_specialist",
+                  "therapy_assistant",
+                  "front_desk",
+                  "patient_coordinator",
+                  "billing_executive",
+                  "clinic_admin",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designation"
+          },
+          "designation_title": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Designation Title",
+            "description": "The clinic's own word, for the designation \"other\"",
+            "default": ""
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "doctor",
+                  "staff"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
           "email": {
             "type": "string",
             "format": "email",
             "title": "Email"
           },
-          "role": {
+          "full_name": {
             "type": "string",
-            "enum": [
-              "admin",
-              "doctor",
-              "staff"
-            ],
-            "title": "Role",
-            "default": "doctor"
+            "maxLength": 120,
+            "title": "Full Name",
+            "default": ""
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Phone",
+            "default": ""
           }
         },
         "type": "object",
@@ -9351,6 +11571,21 @@
           "role": {
             "type": "string",
             "title": "Role"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name",
+            "default": ""
+          },
+          "designation": {
+            "type": "string",
+            "title": "Designation",
+            "default": ""
+          },
+          "designation_label": {
+            "type": "string",
+            "title": "Designation Label",
+            "default": ""
           },
           "created_at": {
             "type": "string",
@@ -9572,6 +11807,12 @@
             "title": "Clinic Role",
             "default": ""
           },
+          "access": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Access",
+            "default": {}
+          },
           "onboarding": {
             "additionalProperties": true,
             "type": "object",
@@ -9675,6 +11916,211 @@
         ],
         "title": "Member"
       },
+      "MemberAccess": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name",
+            "default": ""
+          },
+          "email": {
+            "type": "string",
+            "title": "Email",
+            "default": ""
+          },
+          "photo": {
+            "type": "string",
+            "title": "Photo",
+            "default": ""
+          },
+          "designation": {
+            "type": "string",
+            "title": "Designation",
+            "default": ""
+          },
+          "designation_label": {
+            "type": "string",
+            "title": "Designation Label",
+            "default": ""
+          },
+          "owner": {
+            "type": "boolean",
+            "title": "Owner",
+            "default": false
+          },
+          "you": {
+            "type": "boolean",
+            "title": "You",
+            "default": false
+          },
+          "can_change": {
+            "type": "boolean",
+            "title": "Can Change",
+            "default": false
+          },
+          "custom": {
+            "type": "boolean",
+            "title": "Custom",
+            "description": "Differs from the usual access of the designation",
+            "default": false
+          },
+          "enabled": {
+            "type": "integer",
+            "title": "Enabled",
+            "default": 0
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 54
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "full, default, custom or none",
+            "default": ""
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At",
+            "default": ""
+          },
+          "updated_by": {
+            "type": "string",
+            "title": "Updated By",
+            "default": ""
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id"
+        ],
+        "title": "MemberAccess"
+      },
+      "MemberAccessDetail": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name",
+            "default": ""
+          },
+          "email": {
+            "type": "string",
+            "title": "Email",
+            "default": ""
+          },
+          "photo": {
+            "type": "string",
+            "title": "Photo",
+            "default": ""
+          },
+          "designation": {
+            "type": "string",
+            "title": "Designation",
+            "default": ""
+          },
+          "designation_label": {
+            "type": "string",
+            "title": "Designation Label",
+            "default": ""
+          },
+          "owner": {
+            "type": "boolean",
+            "title": "Owner",
+            "default": false
+          },
+          "you": {
+            "type": "boolean",
+            "title": "You",
+            "default": false
+          },
+          "can_change": {
+            "type": "boolean",
+            "title": "Can Change",
+            "default": false
+          },
+          "custom": {
+            "type": "boolean",
+            "title": "Custom",
+            "description": "Differs from the usual access of the designation",
+            "default": false
+          },
+          "enabled": {
+            "type": "integer",
+            "title": "Enabled",
+            "default": 0
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 54
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "full, default, custom or none",
+            "default": ""
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At",
+            "default": ""
+          },
+          "updated_by": {
+            "type": "string",
+            "title": "Updated By",
+            "default": ""
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "default": 0
+          },
+          "on": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "On",
+            "default": []
+          },
+          "defaults": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Defaults",
+            "default": []
+          },
+          "locked": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Locked",
+            "description": "Switches the caller can't change, because they don't have them",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id"
+        ],
+        "title": "MemberAccessDetail"
+      },
       "MessageResponse": {
         "properties": {
           "message": {
@@ -9687,6 +12133,159 @@
           "message"
         ],
         "title": "MessageResponse"
+      },
+      "MyClinic": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "address": {
+            "type": "string",
+            "title": "Address",
+            "default": ""
+          },
+          "owner_name": {
+            "type": "string",
+            "title": "Owner Name",
+            "default": ""
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready",
+            "description": "The owner has finished setting up the clinic",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "MyClinic"
+      },
+      "MyProfile": {
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "title": "Full Name",
+            "default": ""
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 30,
+            "title": "Phone",
+            "default": ""
+          },
+          "date_of_birth": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Of Birth"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "",
+              "Female",
+              "Male",
+              "Other"
+            ],
+            "title": "Gender",
+            "default": ""
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Address",
+            "default": ""
+          },
+          "emergency_name": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Emergency Name",
+            "default": ""
+          },
+          "emergency_phone": {
+            "type": "string",
+            "maxLength": 30,
+            "title": "Emergency Phone",
+            "default": ""
+          },
+          "details": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Details",
+            "default": ""
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "designation": {
+            "type": "string",
+            "title": "Designation"
+          },
+          "designation_label": {
+            "type": "string",
+            "title": "Designation Label"
+          },
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age",
+            "description": "From the date of birth. It is never stored."
+          },
+          "photo": {
+            "type": "string",
+            "title": "Photo",
+            "description": "Changes with the picture. Empty = no picture",
+            "default": ""
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete",
+            "default": false
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing",
+            "default": []
+          },
+          "joined_at": {
+            "type": "string",
+            "title": "Joined At",
+            "default": ""
+          },
+          "clinic": {
+            "$ref": "#/components/schemas/MyClinic"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "email",
+          "designation",
+          "designation_label",
+          "clinic"
+        ],
+        "title": "MyProfile"
       },
       "NewDraftIn": {
         "properties": {
@@ -9769,6 +12368,52 @@
           "request_id"
         ],
         "title": "NewDraftIn"
+      },
+      "NoteIn": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "observation",
+              "question",
+              "feedback",
+              "instruction",
+              "reassessment"
+            ],
+            "title": "Kind"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 3000,
+            "minLength": 2,
+            "title": "Text"
+          },
+          "patient_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Patient Id",
+            "default": ""
+          },
+          "to": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "To",
+            "description": "User id of the colleague. Empty = the staff member of the patient",
+            "default": ""
+          },
+          "update_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Update Id",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "NoteIn"
       },
       "OnboardingState": {
         "properties": {
@@ -10532,6 +13177,11 @@
             "title": "Completed",
             "default": 0
           },
+          "missed": {
+            "type": "integer",
+            "title": "Missed",
+            "default": 0
+          },
           "cancelled": {
             "type": "integer",
             "title": "Cancelled",
@@ -10557,6 +13207,77 @@
         ],
         "title": "PlanOnDashboard",
         "description": "An approved treatment plan with its appointments. No clinical notes: the front desk sees the dashboard too."
+      },
+      "PositionChange": {
+        "properties": {
+          "designation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "doctor",
+                  "senior_physiotherapist",
+                  "physiotherapist",
+                  "assessment_specialist",
+                  "therapy_assistant",
+                  "front_desk",
+                  "patient_coordinator",
+                  "billing_executive",
+                  "clinic_admin",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designation"
+          },
+          "designation_title": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Designation Title",
+            "description": "The clinic's own word, for the designation \"other\"",
+            "default": ""
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "doctor",
+                  "staff"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "keep_access": {
+            "type": "boolean",
+            "title": "Keep Access",
+            "description": "true = what they may do stays exactly as it is now; false = the usual access of the new designation",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "PositionChange"
       },
       "PreviewIn": {
         "properties": {
@@ -10628,6 +13349,74 @@
         ],
         "title": "PreviewOut"
       },
+      "ProfileIn": {
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Full Name"
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 30,
+            "title": "Phone",
+            "default": ""
+          },
+          "date_of_birth": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Of Birth"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "",
+              "Female",
+              "Male",
+              "Other"
+            ],
+            "title": "Gender",
+            "default": ""
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Address",
+            "default": ""
+          },
+          "emergency_name": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Emergency Name",
+            "default": ""
+          },
+          "emergency_phone": {
+            "type": "string",
+            "maxLength": 30,
+            "title": "Emergency Phone",
+            "default": ""
+          },
+          "details": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Details",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "full_name"
+        ],
+        "title": "ProfileIn"
+      },
       "ProposalDecisionIn": {
         "properties": {
           "decision": {
@@ -10695,6 +13484,41 @@
         },
         "type": "object",
         "title": "RefreshRequest"
+      },
+      "ReplyIn": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 3000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ReplyIn"
+      },
+      "ResetIn": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Version"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Reason",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "ResetIn"
       },
       "ResetLinkCheck": {
         "properties": {
@@ -10793,23 +13617,30 @@
         ],
         "title": "ReverseIn"
       },
-      "RoleChange": {
+      "ReviewIn": {
         "properties": {
-          "role": {
+          "patient_id": {
             "type": "string",
-            "enum": [
-              "admin",
-              "doctor",
-              "staff"
-            ],
-            "title": "Role"
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Patient Id"
+          },
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 40,
+            "minItems": 1,
+            "title": "Keys"
           }
         },
         "type": "object",
         "required": [
-          "role"
+          "patient_id",
+          "keys"
         ],
-        "title": "RoleChange"
+        "title": "ReviewIn"
       },
       "Safety": {
         "properties": {
@@ -11004,6 +13835,22 @@
           "members"
         ],
         "title": "SchedulingOptions"
+      },
+      "Seen": {
+        "properties": {
+          "last": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 20,
+            "pattern": "^[0-9a-f]+$",
+            "title": "Last"
+          }
+        },
+        "type": "object",
+        "required": [
+          "last"
+        ],
+        "title": "Seen"
       },
       "ServiceIn": {
         "properties": {
@@ -11258,6 +14105,36 @@
         "type": "object",
         "title": "SessionPlanIn"
       },
+      "SettingsIn": {
+        "properties": {
+          "feedback_every": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Feedback Every",
+            "description": "Ask after this many completed sessions. 0 = not by number"
+          },
+          "feedback_at_end": {
+            "type": "boolean",
+            "title": "Feedback At End",
+            "description": "Ask when the sessions of the plan are finished"
+          },
+          "feedback_gap_days": {
+            "type": "integer",
+            "maximum": 180.0,
+            "minimum": 1.0,
+            "title": "Feedback Gap Days",
+            "description": "The least days between two requests to the same patient"
+          }
+        },
+        "type": "object",
+        "required": [
+          "feedback_every",
+          "feedback_at_end",
+          "feedback_gap_days"
+        ],
+        "title": "SettingsIn"
+      },
       "SignatureUse": {
         "properties": {
           "bills": {
@@ -11508,6 +14385,26 @@
             "type": "boolean",
             "title": "You",
             "default": false
+          },
+          "photo": {
+            "type": "string",
+            "title": "Photo",
+            "default": ""
+          },
+          "profile_complete": {
+            "type": "boolean",
+            "title": "Profile Complete",
+            "default": false
+          },
+          "designation": {
+            "type": "string",
+            "title": "Designation",
+            "default": ""
+          },
+          "designation_label": {
+            "type": "string",
+            "title": "Designation Label",
+            "default": ""
           }
         },
         "type": "object",
@@ -11969,6 +14866,119 @@
         "type": "object",
         "title": "TreatmentPlanIn"
       },
+      "UpdateIn": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "significant",
+              "moderate",
+              "slight",
+              "none",
+              "worse",
+              "review"
+            ],
+            "title": "Status"
+          },
+          "pain": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pain"
+          },
+          "condition": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Condition",
+            "description": "How the patient is now",
+            "default": ""
+          },
+          "improvement": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Improvement",
+            "default": ""
+          },
+          "difficulties": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Difficulties",
+            "default": ""
+          },
+          "patient_feedback": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Patient Feedback",
+            "description": "What the patient says",
+            "default": ""
+          },
+          "response": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Response",
+            "description": "How the patient took the treatment",
+            "default": ""
+          },
+          "observations": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Observations",
+            "default": ""
+          },
+          "recommendations": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Recommendations",
+            "default": ""
+          },
+          "concerns": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Concerns",
+            "description": "Something a doctor should know. It is highlighted.",
+            "default": ""
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Comment",
+            "description": "The short version, shown in lists",
+            "default": ""
+          },
+          "patient_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Patient Id"
+          },
+          "appointment_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Appointment Id"
+          },
+          "mark_completed": {
+            "type": "boolean",
+            "title": "Mark Completed",
+            "description": "Also mark the appointment as completed",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "patient_id",
+          "appointment_id"
+        ],
+        "title": "UpdateIn"
+      },
       "UpdateProfileRequest": {
         "properties": {
           "full_name": {
@@ -12067,6 +15077,12 @@
             "type": "string",
             "title": "Clinic Role",
             "default": ""
+          },
+          "access": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Access",
+            "default": {}
           },
           "onboarding": {
             "additionalProperties": true,

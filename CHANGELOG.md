@@ -7,6 +7,17 @@ The current version lives in the `VERSION` file.
 
 First structured version.
 
+- Staff access: the clinic gives each staff member a designation, and the owner can switch 54 single permissions on or off
+  for one person (More > Staff Access & Permissions), with a history. The app hides what a person may not use and the server refuses it.
+  Staff have their own Staff Profile instead of the clinic's. See [docs/SECURITY.md](docs/SECURITY.md).
+- Staff & Patient Monitoring (More): overview, staff, patients who need attention, recovery and feedback, from the clinic's own
+  records, with filters, a comparison with the period before, and a staff report as PDF. No scores and no ranking.
+- Recovery updates after each session of a treatment plan (status, pain, what was seen), a timeline per patient, observations,
+  instructions and questions between doctors and staff, all under one bell in the header.
+- Patient feedback by a link that costs nothing to send (WhatsApp, SMS, copy). The clinic decides when and how often to ask.
+  After answering, every patient sees the Google review link.
+- Appointments: a session that is over can be marked as Completed or Missed on the dashboard. A missed session can be booked again.
+- Fixed: on a slow phone the clinic's name and logo initials could be missing after opening the app.
 - Each clinic's own look: the clinic details page starts with the logo, the exact name and a photo of the letterpad
   (optional). The colours of the app, the PDFs and the emails are made from the logo (`backend/app/brand.py`,
   `frontend/js/brand.js`), always readable; Move Better keeps its present colours. PDFs are printed on the letterpad, inside

@@ -41,7 +41,7 @@ def important(d: dict) -> List[str]:
 
 
 def _table(p: Page, title: str, head: List[str], widths: List[float], rows: List[List[str]], empty: str) -> None:
-    p.heading(title)
+    p.heading(title, 18 if rows else 0)  # with the table's head and its first rows
     if not rows:
         p.text_block(empty)
         return

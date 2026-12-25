@@ -136,7 +136,7 @@ async function loadDashboard() {
             document.getElementById('stat-sessions').textContent = stats.sessions_week;
             
             const welcomeText = stats.today_appointments > 0 
-                ? `You have ${stats.today_appointments} patients scheduled for today. Best of luck with your sessions!`
+                ? `You have ${stats.today_appointments} ${stats.today_appointments === 1 ? 'patient' : 'patients'} scheduled for today. Best of luck with your sessions!`
                 : `No appointments scheduled for today yet. Use this time for patient record management!`;
             document.getElementById('dashboard-welcome').textContent = welcomeText;
         }
@@ -166,6 +166,7 @@ async function loadDashboard() {
 
         if (waiting && load === dashboardLoad) renderNewPatients(waiting);
         await loadPlansBoard(load);
+        if (window.Notices) window.Notices.countDue();
     } catch (err) {
         console.error("Dashboard stats failed", err);
     }
@@ -184,10 +185,10 @@ async function loadPlansBoard(load) {
     }
     if (load !== dashboardLoad) return;
     document.getElementById('plans-board-card').hidden = !plans.length;
-    const clinical = !currentUser || currentUser.role !== 'staff';
+    const clinical = window.Access.can('plans.view');
     const tone = { 'Not scheduled': 'warn', Scheduled: 'info', 'In progress': 'ok', Completed: 'ok' };
     list.innerHTML = plans.map((p, i) => {
-        const counts = [['completed', 'done'], ['upcoming', 'coming'], ['pending', 'pending'], ['cancelled', 'cancelled']]
+        const counts = [['completed', 'done'], ['upcoming', 'coming'], ['pending', 'pending'], ['missed', 'missed'], ['cancelled', 'cancelled']]
             .filter(([k]) => p[k]).map(([k, word]) => `<span class="pb-n ${k}">${p[k]} ${word}</span>`).join('');
         return `
         <button type="button" class="pb-row" data-i="${i}">
@@ -230,8 +231,8 @@ function renderNewPatients(waiting) {
                 <div class="ds-prow-sub">Registered ${escapeHtml(getTimeAgo(new Date(since)).toLowerCase())}${sessionLabel(a) === 'Assessment' ? '' : ` · Waiting for ${escapeHtml(sessionLabel(a))}`}${a.date ? ` · Asked for ${escapeHtml(shortDate(a.date))}` : ''}</div>
             </div>
             <div class="np-actions">
-                <button type="button" class="ds-prow-btn" data-np="schedule">Schedule</button>
-                <button type="button" class="ds-prow-btn" data-np="assess">Start assessment</button>
+                <button type="button" class="ds-prow-btn" data-np="schedule" data-can="appointments.reschedule">Schedule</button>
+                <button type="button" class="ds-prow-btn" data-np="assess" data-can="assessments.create">Start assessment</button>
             </div>
         </div>`;
     }).join('');
@@ -1444,7 +1445,9 @@ async function saveAssessment(status = 'completed') {
 }
 
 // INITIALIZE SESSION
-checkSession();
+// The session is restored once every script is there: a part that loads later (such as the clinic profile) would miss the sign-in
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => checkSession());
+else checkSession();
 
 /* =========================================
    SCHEDULER MODAL & TOAST LOGIC
@@ -1559,7 +1562,7 @@ async function openSchedulerModal() {
     overlay.scrollTop = 0;
     document.body.style.overflow = 'hidden';
     const now = !restoringAppt && schedOpenAppt && schedOpenAppt.date && schedOpenAppt.time ? schedOpenAppt.status : 'Confirmed';
-    selectStatus(['Pending', 'Completed'].includes(now) ? now : 'Confirmed');
+    selectStatus(['Pending', 'Completed', 'Missed'].includes(now) ? now : 'Confirmed');
     renderSchedStaff();
     renderCalendar();
     renderTimeSlots();
@@ -1630,7 +1633,7 @@ function updateSummary() {
 
 function checkDoneBtn() {
     // Cancelling and restoring without a time need no date and time
-    document.getElementById('sched-done-btn').disabled = ['Confirmed', 'Pending', 'Completed'].includes(schedSelectedStatus) && !(schedSelectedDate && schedSelectedTime);
+    document.getElementById('sched-done-btn').disabled = ['Confirmed', 'Pending', 'Completed', 'Missed'].includes(schedSelectedStatus) && !(schedSelectedDate && schedSelectedTime);
 }
 
 // Status Selection
@@ -1642,17 +1645,19 @@ function selectStatus(status) {
 }
 
 function renderStatusPills() {
+    const saved = Boolean(schedOpenAppt) && !restoringAppt, mark = saved && window.Access.can('appointments.status');
     document.querySelectorAll('#status-pill-row .status-pill').forEach(p => {
         const on = p.dataset.status === schedSelectedStatus;
         p.classList.toggle('active', on);
         p.setAttribute('aria-pressed', on);
         // A cancelled appointment being restored has other choices than cancelling it again; only a saved one can be completed
-        p.hidden = !{ Confirmed: true, Pending: true, Completed: Boolean(schedOpenAppt) && !restoringAppt, Cancelled: !restoringAppt, NoTime: Boolean(restoringAppt) }[p.dataset.status];
+        p.hidden = !{ Confirmed: true, Pending: true, Completed: mark, Missed: mark, Cancelled: !restoringAppt && window.Access.can('appointments.cancel'), NoTime: Boolean(restoringAppt) }[p.dataset.status];
     });
     document.getElementById('status-hint').textContent = {
         Confirmed: 'The patient gets the date and time you pick.',
         Pending: 'The time is kept for the patient, but not confirmed yet.',
         Completed: 'The session is done.',
+        Missed: 'The patient did not come. The session can be booked again.',
         Cancelled: `The appointment moves to Trash. You can restore it for ${trashTime()}.`,
         NoTime: 'The patient goes to New patients, so you can give them a time later.',
     }[schedSelectedStatus];
@@ -1919,22 +1924,47 @@ function renderAppointmentsBoard() {
                 ${subLabel}
             </div>
             <div class="a-details">
-                <div class="ds-arow-av" aria-hidden="true">${pInitials}</div>
-                <div class="a-name">${pName}</div>
+                <div class="ds-arow-av" aria-hidden="true">${escapeHtml(pInitials)}</div>
+                <div class="a-name">${escapeHtml(pName)}</div>
                 <div class="a-type">${escapeHtml(sessionLabel(appt))}${appt.staff_name ? ` · ${escapeHtml(appt.staff_name)}` : ''}</div>
             </div>
             <div class="a-status">
                 <div class="a-badge ${badgeClass}">${statusLabel(appt.status)}</div>
             </div>
             <div class="a-actions">
-                <button class="a-btn" onclick="openViewPanel('${appt.patient_id}')">View</button>
-                <button class="a-btn" onclick="openEditModal('${appt.id}')">Reschedule</button>
+                ${sessionIsOver(appt) ? `<button class="a-btn a-went ok" data-can="appointments.status" onclick="markSession('${appt.id}', 'Completed', this)">Completed</button>
+                <button class="a-btn a-went" data-can="appointments.status" onclick="markSession('${appt.id}', 'Missed', this)">Missed</button>` : ''}
+                <button class="a-btn" data-can="patients.view" onclick="openViewPanel('${appt.patient_id}')">View</button>
+                <button class="a-btn" data-can="appointments.reschedule" onclick="openEditModal('${appt.id}')">Reschedule</button>
             </div>
         </div>
         `;
     });
     
     listContainer.innerHTML = html;
+}
+
+/** Started, and nobody said yet how it went. */
+function sessionIsOver(a) {
+    if (a.status !== 'Confirmed' || !a.date || !a.time) return false;
+    const now = new Date(), clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    return `${a.date.slice(0, 10)} ${a.time.slice(0, 5)}` <= `${localToday()} ${clock}`;
+}
+
+/** Completed or missed, with one tap. After a session of a treatment plan the recovery update opens at once. */
+async function markSession(id, status, btn) {
+    const appt = schedAllAppointments.find(a => a.id === id);
+    if (!appt || btn.disabled) return;
+    btn.closest('.a-actions').querySelectorAll('button').forEach(b => { b.disabled = true; });
+    try {
+        await API.updateAppointment(id, { status });
+        showToast(status === 'Completed' ? 'Marked as completed.' : 'Marked as missed. You can book this session again.', 'success');
+        window.dispatchEvent(new Event('appointmentsChanged'));
+        if (status === 'Completed' && appt.plan_id && window.Access.can('recovery.submit')) window.Page.run(window.Recovery.write, id);
+    } catch (err) {
+        showToast(escapeHtml(err.message), 'error');
+    }
+    loadDashboard();
 }
 
 /* =========================================
@@ -2027,7 +2057,7 @@ async function renderPatientAssessments(patientId) {
     if (!box) return;
     box.innerHTML = '<div style="font-size:12px;color:var(--color-text-secondary);">Loading assessments...</div>';
     let rows = [];
-    try { rows = await API.listAssessments(patientId); } catch (e) { rows = []; }
+    try { if (window.Access.can('assessments.view')) rows = await API.listAssessments(patientId); } catch (e) { rows = []; }
     if (patientId !== currentViewPatientId) return;
     vpAssessments = rows;
     document.getElementById('vp-add-assessment-btn').hidden = rows.length > 0;      // one per patient; the saved one has its own button
@@ -2057,10 +2087,10 @@ function vpAssessmentCard(a, open = false) {
                 ${AssessmentNote.view(a)}${AssessmentForm.view(a)}
                 ${a.transcript ? `<details class="an-words"><summary>${a.note ? 'Everything that was said' : 'Voice notes'}</summary><div>${escapeHtml(a.transcript)}</div></details>` : ''}
                 <div class="vp-as-actions">
-                    ${a.note ? '' : `<button class="a-btn" onclick="editVpAssessment(${a.session_number})">✏️ Edit here</button>`}
+                    ${a.note ? '' : `<button class="a-btn" data-can="assessments.edit" onclick="editVpAssessment(${a.session_number})">✏️ Edit here</button>`}
                     <button class="a-btn" onclick="addAssessmentFor('${a.patient_id}', ${a.session_number})">${a.note ? '✏️ Open the text' : 'Open full form'}</button>
                     ${a.entry_mode === 'scan' ? `<button class="a-btn" onclick="AssessmentScan.viewSaved('${a.patient_id}', ${a.session_number})">📄 Scanned pages</button>` : ''}
-                    ${draft ? '' : `<button class="a-btn txp-gen-btn" onclick="openTreatmentPlanFromAssessment('${a.patient_id}', ${a.session_number})">✨ Start treatment plan</button>`}
+                    ${draft ? '' : `<button class="a-btn txp-gen-btn" data-can="plans.view" onclick="openTreatmentPlanFromAssessment('${a.patient_id}', ${a.session_number})">✨ Start treatment plan</button>`}
                 </div>
             </div>
         </div>`;

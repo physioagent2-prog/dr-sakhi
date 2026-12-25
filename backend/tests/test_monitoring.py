@@ -207,6 +207,9 @@ def test_when_to_ask(clinic):  # noqa: F811
     C.c.put("/api/feedback/settings", headers=C.h, json={"feedback_every": 0, "feedback_at_end": True, "feedback_gap_days": 7})
     assert who() == []
     ClinicRepo(C.id).update_appointment(nxt["id"], {"status": "Cancelled"})
+    assert who() == []                                   # nothing booked, but five of the plan are still to be done
+    for n in range(2, 7):
+        session(C.id, C.patient_, C.team_["Sara"], C.plan_id, n, 28 - n, "Completed")
     assert who()[0]["why"] == "Sessions finished"
     C.s.post("/api/feedback/ask", headers=C.sh, json={"patient_id": C.patient_["id"]})
     assert who() == []

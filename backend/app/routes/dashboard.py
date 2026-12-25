@@ -1,8 +1,9 @@
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import List
 
 from fastapi import APIRouter, Depends
 
+from ..billing.calc import today_ist
 from ..monitoring import plan_status
 from ..scheduling import is_waiting
 from ..schemas import DashboardStats, PlanOnDashboard
@@ -17,7 +18,7 @@ router = APIRouter()
 @router.get("/stats", response_model=DashboardStats)
 def stats(ctx: Context = Depends(get_context)):
     """Counts for the signed-in user's clinic only, and of what they may see there."""
-    today = date.today()
+    today = today_ist()
     week_start = today - timedelta(days=today.weekday())
     week_end = week_start + timedelta(days=6)
     today_s, ws, we = today.isoformat(), week_start.isoformat(), week_end.isoformat()

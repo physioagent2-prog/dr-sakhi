@@ -58,7 +58,8 @@
         if (this.onClose) run(this.onClose);
       },
     };
-    listen(el, { ...o.act, 'page-back': () => back() });
+    page.act = { ...o.act, 'page-back': () => back() };
+    listen(el, page.act);
     document.body.appendChild(el); document.body.classList.add('pg-open'); stack.push(page);
     page.scroll.focus({ preventScroll: true });
     return page;
@@ -141,6 +142,21 @@
     return true;
   }
 
-  window.Page = { share, open, back, ask, run, E, I, when, day, face, faces, initials, get top() { return stack[stack.length - 1] || null; },
+  /** Fetches a PDF and saves it: into the phone's Downloads in the Android app, as a download everywhere else. */
+  async function download(path, name) {
+    const res = await fetch(API_BASE_URL + path, { headers: { Authorization: `Bearer ${await API.getAccessToken()}` }, credentials: 'same-origin' });
+    if (!res.ok) throw new Error(((await res.json().catch(() => ({}))).detail || {}).message || 'The PDF could not be made. Please try again.');
+    const blob = await res.blob();
+    if (window.AndroidBridge && typeof window.AndroidBridge.savePdf === 'function') {
+      const b64 = await new Promise(r => { const f = new FileReader(); f.onload = () => r(String(f.result).split(',')[1]); f.readAsDataURL(blob); });
+      if (!String(window.AndroidBridge.savePdf(b64, name) || '').startsWith('saved')) throw new Error('The PDF could not be saved on this phone.');
+      window.showToast('Saved in Downloads.', 'success'); return;
+    }
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    window.showToast('The PDF is ready.', 'success');
+  }
+
+  window.Page = { share, download, open, back, ask, run, E, I, when, day, face, faces, initials, get top() { return stack[stack.length - 1] || null; },
     closeAll() { document.querySelectorAll('.pg-ask').forEach(q => q.cancel()); [...stack].reverse().forEach(p => p.close()); } };
 })();

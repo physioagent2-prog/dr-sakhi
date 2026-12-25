@@ -1,9 +1,9 @@
-from datetime import date
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from .. import repository, scheduling
+from ..billing.calc import today_ist
 from ..schemas import (
     Appointment,
     AppointmentIn,
@@ -245,7 +245,7 @@ def restore_appointment(appt_id: str, body: Optional[AppointmentRestore] = None,
         if not (body.date and body.time):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Pick both a date and a time")
         new_date = body.date.isoformat()
-        if new_date < date.today().isoformat():
+        if new_date < today_ist().isoformat():
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Pick today or a later date")
         moved = {**appt, "date": new_date, "time": body.time}
         _check_open(ctx, moved)
@@ -253,7 +253,7 @@ def restore_appointment(appt_id: str, body: Optional[AppointmentRestore] = None,
         return _update(ctx, appt_id, {"status": body.status, "date": new_date, "time": body.time}, action="restore")
 
     # Back to the old slot, if it still works
-    if appt["date"] and appt["date"] < date.today().isoformat():
+    if appt["date"] and appt["date"] < today_ist().isoformat():
         raise _restore_conflict(
             "restore_date_passed",
             f"The old time ({appt['date']} {appt['time']}) has already passed. Pick a new date and time.",

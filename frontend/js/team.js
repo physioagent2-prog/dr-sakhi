@@ -64,10 +64,10 @@
 
     async function add() {
       const v = await window.Page.ask({ title: 'Add a staff member', ok: 'Add', wide: true,
-        html: `<label class="pg-f"><span>Full name</span><input name="full_name" maxlength="120" autocomplete="off" autofocus></label>
+        html: `<label class="pg-f"><span>Full name</span><input type="text" name="full_name" maxlength="120" autocomplete="off" autofocus></label>
           <label class="pg-f"><span>Email they will sign in with</span><input name="email" type="email" maxlength="120" autocomplete="off" inputmode="email"></label>
           <label class="pg-f"><span>Designation</span><select name="designation" data-change="des">${options(cat, 'front_desk')}</select><small data-sum>${E(summary(cat, 'front_desk'))}</small></label>
-          <label class="pg-f" data-own hidden><span>Name of the designation</span><input name="designation_title" maxlength="60" placeholder="For example: Yoga teacher"></label>
+          <label class="pg-f" data-own hidden><span>Name of the designation</span><input type="text" name="designation_title" maxlength="60" placeholder="For example: Yoga teacher"></label>
           <label class="pg-f"><span>Mobile number <i>optional</i></span><input name="phone" type="tel" maxlength="20" autocomplete="off"></label>`,
         act: { des: pickDesignation(cat) },
         check: async x => {
@@ -108,9 +108,9 @@
       if (moved) f.querySelector('[data-diff]').innerHTML = compare(key);
     };
     const saved = await window.Page.ask({ title: withName ? `Edit ${m.full_name}` : 'Change designation', ok: 'Save', wide: true,
-      html: `${withName ? `<label class="pg-f"><span>Full name</span><input name="full_name" maxlength="120" value="${E(m.full_name)}"></label>` : ''}
+      html: `${withName ? `<label class="pg-f"><span>Full name</span><input type="text" name="full_name" maxlength="120" value="${E(m.full_name)}"></label>` : ''}
         <label class="pg-f"><span>Designation</span><select name="designation" data-change="des">${options(cat, m.designation)}</select></label>
-        <label class="pg-f" data-own hidden><span>Name of the designation</span><input name="designation_title" maxlength="60" value="${E(m.designation === 'other' ? m.designation_label || '' : '')}"></label>
+        <label class="pg-f" data-own hidden><span>Name of the designation</span><input type="text" name="designation_title" maxlength="60" value="${E(m.designation === 'other' ? m.designation_label || '' : '')}"></label>
         <fieldset class="pg-pick" data-access hidden><legend>What should ${E(m.full_name)} be able to do?</legend>
           <label><input type="radio" name="keep" value="" checked><span><b>The usual access of the new designation</b><small>Their switches change like this:</small></span></label><div data-diff></div>
           <label><input type="radio" name="keep" value="1"><span><b>Exactly what they can do now</b><small>Only the designation changes. Your own changes for this person stay.</small></span></label></fieldset>`,
