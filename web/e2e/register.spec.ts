@@ -93,12 +93,10 @@ test("save, see them under New patients, then start the assessment", async ({ pa
   await row(page, c.name).locator('[data-np="assess"]').click();
   await expect(page.locator("#as-chief_complaint")).toHaveValue("Knee pain <b>for</b> 2 weeks");
   await page.evaluate(() => (window as any).selectAssessmentMode("manual"));
-  // The doctor's name from registration is on the form; a correction there goes to the patient's record, not to the assessment
-  await expect(page.locator("#as-referred_by")).toHaveValue("Dr. A Rao");
-  await page.fill("#as-referred_by", "Dr. Anil Rao");
+  await expect(page.locator("#as-referred_by")).toHaveCount(0);                        // asked at registration only, and it stays there
   await page.evaluate(() => (window as any).saveAssessment("draft"));
   const [p] = await find(c.call, c.name);
-  await expect.poll(async () => (await c.call(`/patients/${p.id}`)).extra.referred_by).toBe("Dr. Anil Rao");
+  await expect.poll(async () => (await c.call(`/patients/${p.id}`)).extra.referred_by).toBe("Dr. A Rao");
   expect((await c.call(`/patients/${p.id}/assessments/latest?session_number=1`)).extra.referred_by).toBeUndefined();
   await expect.poll(async () => (await c.call(`/patients/${p.id}/profile`)).appointments.map((a: any) => a.status)).toEqual(["Confirmed"]);
   await page.locator('#a-nav [data-go="dashboard"]').click();

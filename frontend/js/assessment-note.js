@@ -121,7 +121,7 @@
     var rows = rowsNow();
     return AF.SECTIONS.map(function (s) {
       return { title: s.title, labels: s.fields.filter(function (f) {
-        if (f.beside || f.type === 'flag' || rows[f.key] || have[f.key]) return false;
+        if (f.beside || f.away || f.type === 'flag' || rows[f.key] || have[f.key]) return false;
         return !((f.type === 'rom' || f.type === 'mmt') && (rows[f.key + '_normal'] || have[f.key + '_normal']));
       }).map(function (f) { return f.label; }) };
     }).filter(function (s) { return s.labels.length; });
@@ -129,9 +129,10 @@
 
   function showMissing(sorted) {
     var el = $('an-missing'), left = sorted ? missing() : [], look = hardToRead(rowsNow());
-    el.innerHTML = '<h3>' + (!sorted ? 'Your words are safe' : left.length ? 'Not mentioned yet' : 'Everything is covered') + '</h3>' +
+    el.innerHTML = '<h3>' + (!sorted ? 'Your words are safe' : left.length ? 'A few more details about the patient' : 'Everything is covered') + '</h3>' +
       '<p>' + (!sorted ? 'They could not be compared with the form just now. You can still continue.' : left.length ? 'Add any of these if you like, or just continue.' : 'You can continue.') + '</p>' +
-      (left.length ? '<ul>' + left.map(function (s) { return '<li><b>' + esc(s.title) + '</b><span>' + esc(s.labels.join(', ')) + '</span></li>'; }).join('') + '</ul>' : '') +
+      (left.length ? '<ul>' + left.map(function (s) { var same = s.labels.length === 1 && s.title.indexOf(s.labels[0]) === 0;      // "Diagnosis" once is enough
+        return '<li>' + (same ? '' : '<b>' + esc(s.title) + '</b>') + '<span>' + esc(s.labels.join(', ')) + '</span></li>'; }).join('') + '</ul>' : '') +
       (look.length ? '<p class="an-look">Hard to read on the paper, so please compare: ' + esc(look.map(function (k) { return AF.field(k).label; }).join(', ')) + '.</p>' : '') +
       '<div class="an-go"><button type="button" class="btn btn-primary" data-an="save">Continue</button><button type="button" class="btn btn-outline" data-an="more">Add more</button></div>';
     el.hidden = false; $('an-proceed').disabled = true;

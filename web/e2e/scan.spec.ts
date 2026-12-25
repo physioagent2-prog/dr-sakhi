@@ -108,7 +108,7 @@ test("camera: two pages are captured by themselves, read, checked, saved, and th
   await page.waitForTimeout(900); await shot(page, "6-text");
   await box.fill(text.replace("while lifting", "while lifting overhead") + "\n\nLives alone");
   await page.click("#an-proceed");
-  await expect(missing).toContainText("Not mentioned yet"); await expect(missing).toContainText("Diagnosis"); await expect(missing).not.toContainText("Onset");
+  await expect(missing).toContainText("A few more details about the patient"); await expect(missing).toContainText("Diagnosis"); await expect(missing).not.toContainText("Onset");
   await page.waitForTimeout(500); await shot(page, "7-reminder");
   await missing.getByRole("button", { name: "Continue" }).click();
   await expect(page.locator("#as-existing-banner")).toContainText("completed", { timeout: 10_000 });

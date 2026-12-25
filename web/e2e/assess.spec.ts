@@ -43,7 +43,7 @@ test("every section of the paper form is on the page, saved, and shown in the pa
   await expect(page.locator("#assessment label[for=assessment-patient-search]")).toContainText("Select patient");
   await expect(page.locator("[data-tour=as-picker] select, [data-tour=as-picker] .as-chip")).toHaveCount(0);          // one assessment per patient: no session to choose
   await page.click("#mode-btn-manual");
-  await expect(page.locator("#as-form h4")).toHaveText(["Diagnosis and referral", "Medical history", "Present complaint", "Functional assessment",
+  await expect(page.locator("#as-form h4")).toHaveText(["Diagnosis", "Medical history", "Present complaint", "Functional assessment",
     "Posture and observation", "Range of motion (ROM)", "Muscle strength (MMT)", "Special tests and nerves", "Assessment summary", "Reports and notes"]);
   await expect(page.locator("#as-form")).not.toContainText(/treatment plan|modalities/i);
   // Nothing is chosen before the doctor chooses it; what the record already has is there
@@ -136,7 +136,8 @@ test("recordings are added to one box; Proceed only reminds, and everything is o
   await record(); await expect(box).toHaveValue(said[0]);
   expect(sorted).toEqual([]);
   await proceed.click();
-  await expect(missing).toContainText("Not mentioned yet");
+  await expect(missing).toContainText("A few more details about the patient"); await expect(missing).not.toContainText("Referred by");
+  await expect(missing.locator("li").first()).toHaveText("Diagnosis");
   await expect(missing.locator("li", { hasText: "Present complaint" })).toHaveText(/^Present complaintPain intensity now, What makes it worse, What makes it better, Associated symptoms$/);
   await expect(missing.locator("li", { hasText: "Medical history" })).toHaveText(/^Medical historyAllergies, Previous injuries or surgeries$/);     // diabetes is already in the record
   await expect(missing).toContainText("Reflexes"); await expect(missing).not.toContainText("Range of motion");

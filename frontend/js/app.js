@@ -379,11 +379,11 @@ async function selectAssessmentPatient(p, sessionNumber = null) {
 
 /* The form itself is drawn from js/assessment-fields.js, the one list of what an assessment holds. */
 let assessmentForm = null;
-let loadedFromRecord = null;      // medical history and referring doctor from the patient's record, as they were when the form was filled; null = could not be loaded
+let loadedFromRecord = null;      // medical history from the patient's record, as they were when the form was filled; null = could not be loaded
 let startComplaint = '';       // the problem from registration that the form started with
 
 function asForm() {
-    if (!assessmentForm) assessmentForm = AssessmentForm.create(document.getElementById('as-form'), { prefix: 'as-' });
+    if (!assessmentForm) assessmentForm = AssessmentForm.create(document.getElementById('as-form'), { prefix: 'as-', only: f => !f.away });
     return assessmentForm;
 }
 
@@ -404,7 +404,7 @@ function clearAssessmentForm() {
     voiceStatus('');
 }
 
-/** Shows an assessment: the form, and the text of a recording or a scan. Medical history and the referring doctor come from the patient's record. */
+/** Shows an assessment: the form, and the text of a recording or a scan. Medical history comes from the patient's record. */
 function fillAssessmentForm(a) {
     asForm().fill({ ...(a || {}), extra: undefined });
     AssessmentNote.load(a, AssessmentNote.known(asForm().read()));
@@ -1307,7 +1307,7 @@ function collectAssessmentForm() {
     return asForm().read();
 }
 
-/** Saves changed medical history and referring doctor to the patient's record, on top of what is there now. */
+/** Saves changed medical history to the patient's record, on top of what is there now. */
 async function savePatientAnswers(patientId, answers) {
     if (!loadedFromRecord) {
         if (AssessmentFields.PATIENT.some(k => answers[k].length)) throw new Error('the medical history could not be loaded. Open the patient again and try once more.');
@@ -1319,10 +1319,7 @@ async function savePatientAnswers(patientId, answers) {
     });
     if (!Object.keys(changed).length) return;
     const { patient } = await API.getPatientProfile(patientId);
-    const update = {};
-    if (changed.referred_by !== undefined) update.referred_by = changed.referred_by;
-    if (AssessmentFields.HISTORY.some(k => changed[k] !== undefined)) update.medical_history = AssessmentFields.historyOut(patient.medical_history, changed);
-    await API.updatePatientProfile(patientId, update);
+    await API.updatePatientProfile(patientId, { medical_history: AssessmentFields.historyOut(patient.medical_history, changed) });
 }
 
 // Conditions the way the form gives them back: its own names in its own order, then the others.

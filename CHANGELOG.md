@@ -21,12 +21,12 @@ First structured version.
   the appointment back at its old time if that is free; otherwise pick a new time or restore without one. API:
   `trash_days` on `/api/clinic/profile`, `GET /api/appointments/{id}/cancel-preview`; restoring to the old time now
   gives status Confirmed instead of Pending.
-- Assessment: the form now has every section of the clinic's paper evaluation form except the treatment plan (diagnosis
-  and referral, medical history, present complaint, function, posture and gait, range of motion, muscle strength, special
+- Assessment: the form now has every section of the clinic's paper evaluation form except the treatment plan (diagnosis,
+  medical history, present complaint, function, posture and gait, range of motion, muscle strength, special
   tests, sensation and reflexes, findings and problem list), plus what doctors write beside the boxes: affected side, blood
   pressure, pain at its worst, other observations, reports and scans, and doctor's notes. Pain starts empty instead of
-  5/10, and "not recorded" is saved as such (`pain_score` can be null). Medical history and the
-  referring doctor are kept once, in the patient's record. Voice notes and Scan paper no longer fill the form. Everything recorded or read goes into one
+  5/10, and "not recorded" is saved as such (`pain_score` can be null). Medical history is
+  kept once, in the patient's record. The referring doctor is asked at registration only. Voice notes and Scan paper no longer fill the form. Everything recorded or read goes into one
   text box, each recording below the one before, and can be changed there. Proceed organises the whole text out of sight
   and shows, as a friendly reminder, what was not mentioned yet: Continue saves, Add more goes back to the box. Sentences
   the sorting leaves out are added in the speaker's own words, and the original words are always saved too. The organised

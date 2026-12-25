@@ -52,8 +52,9 @@ FORM: List[Tuple[str, str, str, str]] = [
     ("special_tests", "Special tests", "text", "test and result"),
     ("sensations", "Sensation", "choice", "Normal, Decreased, Absent"),
     ("reflexes", "Reflexes", "choice", "Normal, Hypoactive, Hyperactive"),
-    ("findings", "Findings", "text", ""),
-    ("problem_list", "Problem list", "text", "one problem per line"),
+    ("findings", "Findings", "text", "what the examination showed, in short: the abnormal results that were said anywhere"),
+    ("problem_list", "Problem list", "text", "the patient's problems that were said anywhere, one per line, "
+     "e.g. knee pain on stairs, weak quadriceps"),
     ("reports", "Reports and scans", "text", "MRI, X-ray or other report results"),
     ("doctor_notes", "Doctor's notes", "text", "everything else that was said, also any treatment or exercise mentioned"),
 ]
@@ -63,6 +64,10 @@ NOTES_PROMPT = (
     "You are an expert physiotherapy assistant. You get the transcript of a physiotherapist's assessment (dictated "
     "notes or a conversation with the patient). It may mix English with Hindi or Gujarati. Sort what was said under the "
     "headings of the clinic's assessment form, in short, clear English.\n"
+    "People talk normally: they never say the headings, and one sentence can answer several of them. Decide by meaning, "
+    "from the whole conversation. \"It came on slowly\" is onset, \"I can't climb stairs\" is a daily activity and what "
+    "makes it worse, a question and its answer belong together, and \"no allergies\" is an answer too (write None). "
+    "Fill findings and problem_list from what was said, also when nobody calls it a summary; add no conclusion of your own.\n"
     "Lose nothing: every fact, number, side, date, medicine, test and instruction in the transcript must be in your "
     "answer. What fits no other key goes in doctor_notes, one fact per line.\n"
     "Answer with one JSON object and nothing else. Use only the keys below and leave out every key the transcript "

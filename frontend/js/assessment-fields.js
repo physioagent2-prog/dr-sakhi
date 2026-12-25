@@ -7,7 +7,8 @@
  *
  * type     text | area | one (pick one, or Other) | many (pick any, or Other) | score (0-10) | flag | rom | mmt
  * names    the labels a paper may use for it, in lower case
- * patient  kept in the patient's record (medical history, referring doctor), not in one session's assessment
+ * patient  kept in the patient's record (medical history, referring doctor), not in the assessment
+ * away     asked at registration, so not on the form or in the reminder; kept with the notes if a sheet or a recording has it
  * beside   not printed on the paper form, so a sheet without it is not reported as incomplete
  */
 (function (root, factory) {
@@ -17,11 +18,11 @@
   'use strict';
 
   var SECTIONS = [
-    { id: 'diagnosis', side: 1, icon: 'stethoscope', title: 'Diagnosis and referral', fields: [
+    { id: 'diagnosis', side: 1, icon: 'stethoscope', title: 'Diagnosis', fields: [
       { key: 'diagnosis', label: 'Diagnosis', type: 'area', ph: 'Medical or physiotherapy diagnosis', names: ['diagnosis', 'provisional diagnosis', 'medical diagnosis', 'dx'] },
       { key: 'body_part', label: 'Body part', type: 'text', beside: true, ph: 'e.g. Knee, lower back', names: ['body part', 'affected part', 'affected area', 'site of pain', 'location of pain', 'pain location', 'pain site'] },
       { key: 'affected_side', label: 'Affected side', type: 'one', beside: true, options: ['Left', 'Right', 'Both'], names: ['affected side', 'side affected', 'side'] },
-      { key: 'referred_by', label: 'Referred by (doctor)', type: 'text', patient: true, ph: 'Name of the doctor', names: ['referred by', 'referred by doctor', 'referring doctor', 'ref by', 'reference by'] },
+      { key: 'referred_by', label: 'Referred by (doctor)', type: 'text', patient: true, away: true, ph: 'Name of the doctor', names: ['referred by', 'referred by doctor', 'referring doctor', 'ref by', 'reference by'] },
     ] },
     { id: 'history', side: 1, icon: 'file-text', title: 'Medical history', note: 'Saved in the patient\'s record, so it is already here next time.', fields: [
       { key: 'conditions', label: 'Known conditions', type: 'many', patient: true, none: true, names: ['medical history', 'past medical history', 'known conditions', 'medical conditions', 'co morbidities', 'comorbidities', 'past history'],
@@ -133,8 +134,8 @@
     Object.keys(HISTORY).forEach(function (k) { out[k] = k === 'conditions' ? (Array.isArray(h[HISTORY[k]]) ? h[HISTORY[k]] : list(h[HISTORY[k]])) : String(h[HISTORY[k]] || ''); });
     return out;
   }
-  /** Everything the form shows from the patient's record: the history and the referring doctor written at registration. */
-  function patientAnswers(p) { return Object.assign(historyIn(p.medical_history), { referred_by: String(p.referred_by || '') }); }
+  /** Everything the form shows from the patient's record: the medical history. */
+  function patientAnswers(p) { return historyIn(p.medical_history); }
   /** The history to save: what is there now, with the given answers changed. Other questions stay as they are. */
   function historyOut(raw, answers) {
     var h = Object.assign({}, historyObject(raw));
@@ -143,6 +144,6 @@
   }
 
   return { SECTIONS: SECTIONS, FIELDS: FIELDS, JOINTS: JOINTS, ROM_PAIN: ROM_PAIN, GRADES: GRADES, MUSCLES: MUSCLES, HISTORY: Object.keys(HISTORY),
-    PATIENT: FIELDS.filter(function (f) { return f.patient; }).map(function (f) { return f.key; }), patientAnswers: patientAnswers,
+    PATIENT: FIELDS.filter(function (f) { return f.patient && !f.away; }).map(function (f) { return f.key; }), patientAnswers: patientAnswers,
     field: field, list: list, bare: bare, option: option, romRows: romRows, mmtRows: mmtRows, value: value, text: text, historyIn: historyIn, historyOut: historyOut };
 });
