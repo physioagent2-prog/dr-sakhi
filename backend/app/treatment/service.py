@@ -118,6 +118,22 @@ AGAIN = re.compile(r"\b(re-?generate|re-?create|re-?make|(generate|make|create|b
                    r"(new|fresh) (treatment )?plan|start over)\b", re.I)
 
 
+# A message that only says "start": the plan is made at once, without asking the model or for another tap.
+START = re.compile(r"^((ok(ay)?|yes|yeah|sure|fine|great|good|perfect|please|now|so|all ?right|then|ready)\b[\s,.!]*)*"
+                   r"((we|you|i) (can|want to|should) |let'?s |let us )?(now |please )?"
+                   r"(start|begin|proceed|go ahead|go on|continue|(re-?)?(generate|create|make))\b"
+                   r"([\s,]+(now|please|it|with|without|that|this|them|the|a|to|and|again|treatment|plan|process|start(ing)?|"
+                   r"(re-?)?(creat|mak|generat)(e|ing)|for( [\w.'-]+){1,5}))*[\s.!]*$", re.I)
+YES = re.compile(r"^(ok(ay)?|yes|yeah|sure|fine|great|good|perfect|done|ready|please|all ?right)"
+                 r"([\s,]+(ok(ay)?|please|sure|good|do it))*[\s.!]*$", re.I)
+
+
+def wants_start(message: str, asked: str) -> bool:
+    """`asked` is the kind of the assistant's last message: a plain "yes" starts only after "We can start"."""
+    text = message.strip()
+    return bool(START.match(text) or asked == "ready" and YES.match(text))
+
+
 def chat(clinic_id: str, ctx: dict, resources: dict, fl: dict, instructions: str, plan: Optional[dict], approved: bool,
          history: List[dict], message: str) -> Tuple[ChatAI, dict]:
     ai_ctx = cx.for_ai(ctx, resources, fl)
@@ -125,8 +141,9 @@ def chat(clinic_id: str, ctx: dict, resources: dict, fl: dict, instructions: str
     ans, usage = llm.call("chat", clinic_id, prompts.SYSTEM,
                           prompts.chat_request(ai_ctx, cx.anonymous(instructions, name), plan or {}, approved,
                                                cx.anonymous(_said(history), name), cx.anonymous(message, name)),
-                          ChatAI, get_settings().AI_MAX_TOKENS_CHAT, mock=lambda: mock_chat(plan, fl, message))
-    if (AGAIN if plan else GO_ON).search(message):
+                          ChatAI, get_settings().AI_MAX_TOKENS_CHAT, mock=lambda: mock_chat(plan, fl, message, history))
+    # "Make the plan" as the very first message still gets a look at what is missing
+    if (AGAIN if plan else GO_ON).search(message) and (plan or any(m["role"] == "assistant" for m in history)):
         ans.ready = True
     if ans.ready:
         ans.proposal_summary, ans.changes = "", []
@@ -299,10 +316,10 @@ def mock_plan(ai_ctx: dict, instructions: str = "") -> dict:
     }
 
 
-def mock_chat(plan: Optional[dict], fl: dict, message: str) -> dict:
+def mock_chat(plan: Optional[dict], fl: dict, message: str, history: List[dict]) -> dict:
     answer = {"reply": f"Mock answer to: {message}", "ready": False, "proposal_summary": "", "changes": []}
     if not plan:
-        if not message and fl["missing"]:
+        if not any(m["role"] == "assistant" for m in history) and fl["missing"]:
             return {**answer, "reply": f"{fl['missing'][0]} is not recorded. It decides how hard we can start. Can you add it?"}
         return {**answer, "reply": "I will respect your instructions.", "ready": True}
     same = {"sets": 0, "reps": "", "hold_or_duration": "", "intensity": "", "instructions": [], "exercise": None, "field": "",

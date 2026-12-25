@@ -101,6 +101,8 @@ def chat_request(ai_ctx: dict, instructions: str, plan: dict, approved: bool, hi
                 "conflicting in the record and in their instructions AND would really change this plan. Ask about at most 3 such "
                 "points in one message, each on its own line with the reason in a few words. Nothing is mandatory: if they answer, "
                 "say it is not needed, or want to go on, accept that and never ask the same thing again.\n"
+                "In your first message always check the record: a request to start or make the plan is then not a wish to skip your "
+                "questions.\n"
                 "Set ready=true when nothing important is open, or when they want to go on. Then reply is one short sentence "
                 "that confirms what you will respect in the plan, with no question. Otherwise ready=false.")
     else:

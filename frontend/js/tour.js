@@ -72,7 +72,7 @@
       { id: 'assess', screen: 'assessment', target: '[data-tour=as-picker]', icon: 'clipboard-list', title: 'Patient assessments', clinical: true,
         body: 'Search the patient, then scan your paper sheet with the camera. You can also fill the form or dictate voice notes. Save as draft to finish later; a completed assessment unlocks the treatment plan.' },
       { id: 'plan', screen: 'treatment-plan', target: '[data-tour=plan-pick]', icon: 'clipboard-check', title: 'Treatment plans', clinical: true,
-        body: 'Choose a patient with a completed assessment. Add your instructions, by typing or by voice. The Treatment Assistant asks for what is missing, then tap Proceed.' },
+        body: 'Choose a patient with a completed assessment. Your own instructions are optional. In the Treatment Assistant the first message is ready: tap Send. It asks for what is missing, then tap Proceed.' },
       { id: 'sessions', screen: 'treatment-plan', target: '#txp-main', icon: 'calendar-days', title: 'Approve and book', clinical: true,
         body: 'Edit the plan and approve it with the fee. Choose the staff member and book all sessions in one go. Tap any session later to change, reschedule or cancel it.' },
       { id: 'pdf', screen: 'treatment-plan', target: '#txp-main', icon: 'file-down', title: 'PDF on your letterhead', clinical: true,

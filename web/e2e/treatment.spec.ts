@@ -66,11 +66,15 @@ test("from choosing a patient to the appointment plan PDF", async ({ page }) => 
   await expect(page.locator("#txp-plan")).toBeEmpty();
   await shot(page, "2-patient");
 
-  // instructions, a question back, an answer, Proceed
+  // the first message is ready in the chat; instructions, a question back, an answer, Proceed
+  await expect(page.locator("#txp-q")).toHaveValue(`Start creating a treatment plan for ${c.name}.`);
+  await page.locator("#txp-chat").scrollIntoViewIfNeeded();
+  await shot(page, "2-chat-start");
   await page.fill("#txp-instr-text", "Avoid sit to stand");
   await page.click("#txp-submit");
   await expect(page.locator(".txp-msg.assistant").last()).toContainText("is not recorded");
   await expect(page.locator(".txp-proceed button")).toHaveText("Proceed without this");
+  await expect(page.locator("#txp-q")).toHaveValue("");
   await page.fill("#txp-q", "She walks with a stick");
   await page.keyboard.press("Enter");
   await expect(page.locator(".txp-msg.user")).toContainText("She walks with a stick");
@@ -214,9 +218,21 @@ test("from choosing a patient to the appointment plan PDF", async ({ page }) => 
 test("a change of an approved plan needs a new approval, and Plan History keeps both", async ({ page }) => {
   const c = await open(page);
   await c.go(); await c.pick();
-  await page.click("#txp-submit");                      // nothing is mandatory
-  await page.getByRole("button", { name: /^Proceed/ }).click();
-  await expect(page.locator("#txp-editor")).toBeVisible();
+  // no instructions submitted: Send, answer, and "we can start" makes the plan; what was only typed still counts
+  await page.fill("#txp-instr-text", "Avoid bridging");
+  await page.locator("#txp-chat").getByRole("button", { name: "Send" }).click();
+  await expect(page.locator(".txp-msg.user")).toContainText(c.name);
+  await expect(page.locator(".txp-msg.assistant").last()).toContainText("is not recorded");
+  await page.fill("#txp-q", "No medicines"); await page.keyboard.press("Enter");
+  await expect(page.locator(".txp-msg.assistant").last()).toContainText("We can start making the treatment plan");
+  await expect(page.locator(".txp-proceed button")).toBeInViewport();
+  if (SHOTS) await page.waitForTimeout(700);
+  await shot(page, "3-chat-ready");
+  await page.fill("#txp-q", "ok we can start"); await page.keyboard.press("Enter");
+  await expect(page.locator("#txp-editor")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("tab", { name: "Exercises" }).click();
+  await expect(page.locator("#txp-tab")).not.toContainText("Bridging");
+  await page.getByRole("tab", { name: "Strategy" }).click();
   await page.click("#txp-approve"); await page.click("#txa-ok");
   await expect(page.locator("#txp-state")).toHaveText("Approved");
   await expect(page.locator("#txp-approve")).toBeHidden();
@@ -243,12 +259,12 @@ test("a change of an approved plan needs a new approval, and Plan History keeps 
   await expect(toast(page)).toContainText("back as a draft");
 
   // new instructions: the assistant offers to make the plan again, with one button
-  await page.fill("#txp-instr-text", "Avoid bridging"); await page.click("#txp-submit");
+  await page.fill("#txp-instr-text", "Avoid sit to stand"); await page.click("#txp-submit");
   await expect(page.locator(".txp-msg.assistant").last()).toContainText("make the plan again");
   await page.getByRole("button", { name: "Proceed", exact: true }).click();
   await expect(page.locator("#txp-making")).toHaveCount(0, { timeout: 15_000 });
   await page.getByRole("tab", { name: "Exercises" }).click();
-  await expect(page.locator("#txp-tab")).not.toContainText("Bridging");
+  await expect(page.locator("#txp-tab")).not.toContainText("Sit to stand");
   // what was typed is kept when the page is left at once
   await page.getByRole("tab", { name: "Strategy" }).click();
   await page.locator('[data-bind="doctor_notes"]').fill("Walk ten minutes a day");

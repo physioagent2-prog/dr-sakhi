@@ -92,6 +92,48 @@ def approved(setup):
     return c, h, pid, r.json()["plan"]
 
 
+def test_the_first_message_is_checked_and_a_typed_start_makes_the_plan(setup):
+    c, h, pid = setup
+    plan = _open(c, h, pid)
+    say = lambda text: c.post(base(pid, plan) + "/chat", headers=h, json={"message": text}).json()  # noqa: E731
+    # asking for the plan is not a way around the check of what is missing
+    first = say("Start creating a treatment plan for Asha Mehta.")
+    assert first["start"] is False and first["messages"][1]["kind"] == "question"
+    assert "not recorded" in first["messages"][1]["text"]
+    ready = say("She takes metformin")
+    assert ready["start"] is False and ready["messages"][1]["kind"] == "ready"
+    assert say("OK, we can start now")["start"] is True
+    chat = c.get(base(pid, plan), headers=h).json()["chat"]
+    assert [m["role"] for m in chat] == ["user", "assistant"] * 3 and chat[2]["text"] == "She takes metformin"   # in order
+    # instructions that were typed but not submitted are saved without a second question
+    r = c.put(base(pid, plan) + "/instructions", headers=h, json={"instructions": "Avoid bridging", "ask": False}).json()
+    assert r["messages"] == [] and r["plan"]["doctor_instructions"] == "Avoid bridging"
+
+
+@pytest.mark.parametrize("text, after_ready, after_question", [
+    ("we can start", True, True), ("Proceed", True, True),
+    ("ok lets start creating the treatment plan for Asha Mehta", True, True),
+    ("please generate the treatment plan", True, True), ("proceed without this", True, True), ("yes", True, False), ("Ok.", True, False),
+    ("can we start?", False, False), ("don't start yet", False, False), ("start with gentle exercises", False, False),
+    ("make the exercises easier", False, False), ("yes, she had surgery in 2020", False, False),
+    ("continue her walking programme", False, False)])
+def test_what_counts_as_start(text, after_ready, after_question):
+    assert (service.wants_start(text, "ready"), service.wants_start(text, "question")) == (after_ready, after_question)
+
+
+def test_the_first_message_without_the_model(setup, monkeypatch):
+    from app.treatment import llm
+    c, h, pid = setup
+    plan = _open(c, h, pid)
+
+    def off(*a, **k):
+        raise llm.AIError("ai_disabled", "off")
+    monkeypatch.setattr(llm, "call", off)
+    r = c.post(base(pid, plan) + "/chat", headers=h, json={"message": "Start creating a treatment plan for Asha Mehta."})
+    a = r.json()["messages"][1]
+    assert a["kind"] == "question" and "not in the record" in a["text"]
+
+
 def test_plan_from_instructions_to_approval(setup):
     c, h, pid = setup
     ctx = c.get(f"/api/treatment/patients/{pid}/context?assessment_session=1", headers=h).json()
@@ -119,6 +161,9 @@ def test_plan_from_instructions_to_approval(setup):
     # more details after the plan: the assistant offers to make it again
     r = c.put(base(pid, plan) + "/instructions", headers=h, json={"instructions": "Avoid sit to stand and bridging"}).json()
     assert r["messages"][0]["kind"] == "ready" and "again" in r["messages"][0]["text"]
+
+    a = c.post(base(pid, plan) + "/chat", headers=h, json={"message": "Yes, proceed"}).json()
+    assert a["start"] is True and a["messages"][1]["kind"] == "ready"
 
     # doctor edits: change sets, add a treadmill exercise (not in clinic) -> flagged, approval refused
     plan = r["plan"]

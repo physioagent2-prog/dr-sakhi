@@ -19,6 +19,7 @@ Every write of a plan checks the version the client loaded (optimistic locking).
 """
 
 import hashlib
+from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
 from boto3.dynamodb.conditions import Key
@@ -131,7 +132,8 @@ class TreatmentStore:
 
     # ------------------------------------------------------------------ chat
     def add_chat(self, patient_id: str, plan_id: str, msg: dict) -> dict:
-        m = {"id": new_id()[:12], "created_at": now_iso(), **msg}
+        # To the microsecond: a question and its answer are saved in the same second and are listed by this time
+        m = {"id": new_id()[:12], "created_at": datetime.now(timezone.utc).isoformat(timespec="microseconds"), **msg}
         self._put_new({"PK": self.pk(patient_id), "SK": f"TXC#{plan_id}#000#{m['created_at']}#{m['id']}",
                        "type": "treatment_chat", "plan_id": plan_id, **m})
         return m

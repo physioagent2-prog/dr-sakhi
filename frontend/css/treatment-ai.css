@@ -134,8 +134,9 @@ details.txp-flag summary{cursor:pointer;font-weight:600}
 .txp-proceed{display:flex;gap:12px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin:6px 0 10px}
 .txp-quick{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:thin}
 .txp-quick .txp-chip{flex:0 0 auto;white-space:nowrap}
-.txp-chat-in{display:flex;gap:8px;align-items:center}
-.txp-chat-in .txp-input{flex:1;min-width:0;height:44px}
+.txp-chat-in{display:flex;gap:8px;align-items:center;scroll-margin:90px 0 110px}
+.txp-chat-in .txp-input{flex:1;min-width:0;height:44px;min-height:44px!important;resize:none;line-height:1.4}
+.txp-lead small{font-weight:400;color:var(--t-tx2)}
 .txp-dots{display:inline-flex;gap:5px;padding:13px 14px!important}
 .txp-dots i{width:7px;height:7px;border-radius:50%;background:var(--t-cyan);animation:txpdot 1.1s infinite ease-in-out}
 .txp-dots i:nth-child(2){animation-delay:.15s}.txp-dots i:nth-child(3){animation-delay:.3s}

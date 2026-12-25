@@ -270,7 +270,8 @@
       const box = $(boxes[id]);
       if (!box || S.pid !== this.patientId) return;
       if (!words) { toast('Nothing was heard. Please try again.', 'warning'); return; }
-      box.value = [box.value.trim(), words].filter(Boolean).join(box.tagName === 'TEXTAREA' ? '\n' : ' ');
+      box.value = [box.value.trim(), words].filter(Boolean).join(box.id === 'txp-q' ? ' ' : '\n');
+      if (box.id === 'txp-q') grow(box);
       box.focus();
     } };
     if (!(mediaRecorder && mediaRecorder.state === 'recording')) Object.assign(target, { patientId: at, session: S.session || 1 });
@@ -286,7 +287,7 @@
     }
     $('#txp-instr').innerHTML = `
       <div class="txp-card" data-tour="plan-instr">
-        <label class="txp-lead" for="txp-instr-text">Additional Treatment Instructions</label>
+        <label class="txp-lead" for="txp-instr-text">Additional Treatment Instructions <small>(optional)</small></label>
         <textarea id="txp-instr-text" class="txp-input" rows="3" maxlength="4000" placeholder="For example: recent knee surgery, avoid squats, prefers home exercises">${esc((S.plan && S.plan.doctor_instructions) || '')}</textarea>
         <div class="txp-row-between">${micHtml('txp-instr-mic', 'Speak your instructions')}
           <button class="btn btn-primary" id="txp-submit" onclick="TreatmentAI.submit()">Submit</button></div>
@@ -298,6 +299,14 @@
     if (S.plan) return;
     const plan = await api(`/patients/${S.pid}/plans`, 'POST', { assessment_session: S.session });
     Object.assign(S, { plan, planId: plan.id });
+  }
+
+  /** Instructions that are typed but not submitted still count. */
+  async function keepInstructions() {
+    const box = $('#txp-instr-text'), text = box ? box.value.trim() : '';
+    if (!box || text === ((S.plan && S.plan.doctor_instructions) || '')) return;
+    await ensurePlan();
+    S.plan = (await api(pbase() + '/instructions', 'PUT', { instructions: text, ask: false })).plan;
   }
 
   async function submit() {
@@ -315,7 +324,7 @@
     finally {
       S.sending = false;
       const b = $('#txp-submit'); if (b) { b.disabled = false; b.textContent = 'Submit'; }
-      if (S.pid === pid) { renderChat(); $('#txp-chat').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+      if (S.pid === pid) { renderChat(); showAnswer(); }
     }
   }
 
@@ -323,27 +332,36 @@
   const EXAMPLES = ['Can you simplify this treatment strategy?', 'Suggest an alternative exercise.', 'Explain why this exercise is recommended.',
     'Modify the home programme.', 'Review the safety precautions.', 'Suggest a suitable progression.'];
 
+  /** Ready in the box when the talk about a new plan has not begun: the doctor only taps Send. */
+  const opener = () => S.session && !content() && !S.chat.length && !S.sending
+    ? `Start creating a treatment plan for ${S.ctx.context.patient.full_name}.` : '';
+  /** The answer, Proceed and the box to write in are on the screen, above the phone's menu. */
+  const showAnswer = () => { const row = $('.txp-chat-in'); if (row) row.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'nearest' }); };
+  const grow = box => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 2, 130) + 'px'; };
+
   function renderChat() {
     const box = $('#txp-chat');
     if (!S.session) { box.innerHTML = ''; return; }
-    const typed = $('#txp-q') ? $('#txp-q').value : '', last = [...S.chat].reverse().find(m => m.role === 'assistant');
+    const old = $('#txp-q') ? $('#txp-q').value : '', typed = !old || old === S.opener ? opener() : old, last = [...S.chat].reverse().find(m => m.role === 'assistant');
     const asking = last && ['ready', 'question'].includes(last.kind) && last === S.chat[S.chat.length - 1] && !S.making;
     const flags = S.ctx.flags.red_flags.length, off = S.overview && !S.overview.ai_enabled;
     box.innerHTML = `
       <div class="txp-card txp-chat" data-tour="plan-chat">
         <h3 class="txp-hic"><span class="txp-bot">${ic('message-square-text', 17)}</span>Treatment Assistant</h3>
         <div class="txp-msgs" id="txp-msgs" aria-live="polite">${S.chat.map(msgHtml).join('')
-          || (S.sending ? '' : `<div class="txp-chat-empty">Submit your instructions, or ask a question.</div>`)}${S.sending || S.chatBusy ? '<div class="txp-msg assistant"><div class="txp-bubble txp-dots"><i></i><i></i><i></i></div></div>' : ''}</div>
+          || (S.sending ? '' : `<div class="txp-chat-empty">Tap Send to start. You can change the message first.</div>`)}${S.sending || S.chatBusy ? '<div class="txp-msg assistant"><div class="txp-bubble txp-dots"><i></i><i></i><i></i></div></div>' : ''}</div>
         ${asking && !S.sending && !S.chatBusy ? `<div class="txp-proceed">
           ${flags ? `<label class="txp-ack"><input type="checkbox" id="txp-ack"> I have reviewed the red flags</label>` : ''}
           <button class="btn btn-primary txp-big" onclick="TreatmentAI.generate()" ${off ? 'disabled' : ''}>${last.kind === 'ready' ? 'Proceed' : 'Proceed without this'}</button></div>` : ''}
         ${content() && !asking ? `<div class="txp-quick">${EXAMPLES.map((q, i) => `<button type="button" class="txp-chip" onclick="TreatmentAI.ask(${i})">${esc(q)}</button>`).join('')}</div>` : ''}
         <div class="txp-chat-in">${micHtml('txp-chat-mic', 'Speak')}
-          <input id="txp-q" class="txp-input" maxlength="2000" autocomplete="off" enterkeyhint="send" placeholder="Type a message" aria-label="Message to the Treatment Assistant"
-            onkeydown="if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); TreatmentAI.send(); }">
+          <textarea id="txp-q" class="txp-input" rows="1" maxlength="2000" enterkeyhint="send" oninput="TreatmentAI.grow(this)" placeholder="Type a message" aria-label="Message to the Treatment Assistant"
+            onkeydown="if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); TreatmentAI.send(); }"></textarea>
           <button class="btn btn-primary" onclick="TreatmentAI.send()" ${S.chatBusy || S.sending ? 'disabled' : ''}>Send</button></div>
       </div>`;
+    S.opener = opener();
     $('#txp-q').value = typed;
+    grow($('#txp-q'));
     const m = $('#txp-msgs'); m.scrollTop = m.scrollHeight;
   }
 
@@ -374,11 +392,14 @@
     if (!text) box.value = '';
     S.chat.push({ role: 'user', text: q, waiting: true });
     renderChat();
+    let start = false;
     try {
       await ensurePlan();
+      if (!content()) await keepInstructions();
       const r = await api(pbase() + '/chat', 'POST', { message: q });
       if (S.pid !== pid) return;
       S.chat = S.chat.filter(m => !m.waiting).concat(r.messages);
+      start = r.start;
     } catch (e) {
       if (S.pid !== pid) return;
       S.chat = S.chat.filter(m => !m.waiting);
@@ -386,8 +407,9 @@
       if ($('#txp-q') && !$('#txp-q').value) $('#txp-q').value = q;     // not lost: it can be sent again
     } finally {
       S.chatBusy = false;
-      if (S.pid === pid) renderChat();
+      if (S.pid === pid) { renderChat(); showAnswer(); }
     }
+    if (start) generate();      // "we can start": the same as Proceed
   }
 
   async function decide(id, decision) {
@@ -416,6 +438,7 @@
     $('#txp-plan').scrollIntoView({ behavior: 'smooth', block: 'center' });
     const steps = setInterval(() => { if (S.making && S.making.step < STEPS.length - 1) { S.making.step++; paintSteps(); } }, 3500);
     try {
+      await keepInstructions();
       const r = await api(pbase() + '/generate', 'POST', { acknowledge_flags: Boolean(ack && ack.checked), force: chatBtn > 0 && Boolean(content()) });
       clearInterval(steps);
       if (S.pid !== pid) return;
@@ -964,7 +987,7 @@
 
   window.TreatmentAI = {
     refresh: loadOverview, search: renderResults, searchKey, openPatient, openFromAssessment, openFor, change, newPlan,
-    mic, submit, send: () => send(), ask: i => send(EXAMPLES[i]), decide, generate,
+    mic, grow, submit, send: () => send(), ask: i => send(EXAMPLES[i]), decide, generate,
     tabTo: t => { S.tab = t; rerenderTab(); }, leaveOut, addExercise, removeExercise, keep, view, restore,
     approve, approveNow, closeOverlay, staffList: on => { S.staffOpen = on; renderCare(); }, assign, schedule, openAppt,
     apptPdf, openDocument, saveDoc, pdf, closeDoc, closeModal,

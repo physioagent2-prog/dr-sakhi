@@ -189,6 +189,8 @@ def get_plan(patient_id: str, plan_id: str, ctx: Context = Depends(clinician)):
 
 
 READY = "We can start making the treatment plan."
+STARTING = "Starting the treatment plan now."
+TICK_FLAGS = "Please tick that you have reviewed the red flags, then tap Proceed."
 MAKE_AGAIN = "OK, I will make the plan again with the new details. Please proceed."
 PLAN_READY = "The treatment plan is ready below. Let me know if you have any question about it."
 
@@ -208,6 +210,8 @@ def save_instructions(patient_id: str, plan_id: str, body: InstructionsIn, ctx: 
     else:
         raise stale(StaleVersion(plan))
     ctx.audit("treatment.instructions", "patient", patient_id, plan_id=plan_id)
+    if not body.ask:
+        return {"plan": plan, "messages": []}
     if plan.get("content"):
         kind, reply, usage = "ready", MAKE_AGAIN, None
     else:
@@ -443,15 +447,25 @@ def chat(patient_id: str, plan_id: str, body: ChatIn, ctx: Context = Depends(cli
     plan = _plan(ctx, patient_id, plan_id)
     st = _store(ctx)
     pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
-    content = plan.get("content")
+    content, history = plan.get("content"), st.list_chat(patient_id, plan_id)
+    last = history[-1].get("kind", "") if history else ""
+    if (last == "ready" or last == "question" and not content) and service.wants_start(body.message, last):
+        q = st.add_chat(patient_id, plan_id, {"role": "user", "text": body.message, "by": ctx.user_id})
+        flags = bool(fl["red_flags"])
+        a = st.add_chat(patient_id, plan_id, {"role": "assistant", "kind": "ready", "text": TICK_FLAGS if flags else STARTING,
+                                              "proposal_status": "none"})
+        return {"messages": [q, a], "start": not flags}
     try:
         ans, usage = service.chat(ctx.clinic_id, pctx, res, fl, plan.get("doctor_instructions") or "", content,
-                                  plan["status"] == "approved", st.list_chat(patient_id, plan_id), body.message)
+                                  plan["status"] == "approved", history, body.message)
         reply, ready = ans.reply, ans.ready
     except llm.AIError as e:
-        if not (service.AGAIN if content else service.GO_ON).search(body.message):
+        ans, usage, reply = None, None, ""
+        if not content and not history:
+            reply = service.first_message(fl)       # the gaps the record itself shows
+        elif not (service.AGAIN if content else service.GO_ON).search(body.message):
             raise _ai_err(e) from None
-        ans, usage, reply, ready = None, None, "", True         # they only want to go on: no need to wait for the model
+        ready = not reply                           # they only want to go on: no need to wait for the model
     if ready:
         reply = MAKE_AGAIN if content else f"{reply}\n{READY}".strip()
     q = st.add_chat(patient_id, plan_id, {"role": "user", "text": body.message, "by": ctx.user_id})
@@ -461,7 +475,7 @@ def chat(patient_id: str, plan_id: str, body: ChatIn, ctx: Context = Depends(cli
         "proposal_summary": ans.proposal_summary if changes else "", "changes": changes,
         "proposal_status": "pending" if changes else "none", "usage": usage})
     ctx.audit("treatment.chat", "patient", patient_id, plan_id=plan_id, usd=str((usage or {}).get("usd")), proposal=str(bool(changes)))
-    return {"messages": [q, a]}
+    return {"messages": [q, a], "start": False}
 
 
 @router.post("/patients/{patient_id}/plans/{plan_id}/chat/{message_id}/decision")

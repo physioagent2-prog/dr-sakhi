@@ -176,6 +176,7 @@ class GenerateIn(_M):
 
 class InstructionsIn(_M):
     instructions: str = Field(default="", max_length=6000)
+    ask: bool = True        # false: only save them, the doctor is already talking with the assistant
 
 
 class SavePlanIn(_M):
