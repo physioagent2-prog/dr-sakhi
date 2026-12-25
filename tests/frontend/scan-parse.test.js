@@ -86,7 +86,7 @@ test('the name on the paper is compared with the chosen patient', () => {
 });
 
 // The clinic's own "Physical therapy evaluation form", with an invented patient.
-test('every section of the evaluation form is read, and the treatment plan is left out', () => {
+test('every section of the evaluation form is read, and the treatment plan is kept apart', () => {
   const r = run([
     'PHYSICAL THERAPY EVALUATION FORM', '1. PATIENT INFORMATION', 'Name: Asha Mehta Date: 21/12/2026', 'Occupation: Teacher Referred By (Doctor): Dr. A Rao', 'Diagnosis: Right knee osteoarthritis',
     '2. MEDICAL HISTORY', '☑ Hypertension ☐ Diabetes ☐ Heart Disease', '☑ Thyroid Disorder ☐ Arthritis', 'Allergies: Penicillin Medications: Amlodipine', 'Previous Injuries / Surgeries: Fall in 2019',
@@ -108,7 +108,8 @@ test('every section of the evaluation form is read, and the treatment plan is le
     ['McMurray +ve', 'Normal', 'Hypoactive', 'Weak quadriceps', 'Pain on stairs\nUnable to squat', 'MRI: small meniscus tear', '130/80']);
   assert.equal(r.plan, true);
   assert.deepEqual(r.notes, []); assert.deepEqual(r.missing, []);
-  assert.ok(!JSON.stringify(r.fields).includes('4 weeks') && !JSON.stringify(r).includes('ultrasound'));
+  assert.ok(!JSON.stringify(r.fields).includes('4 weeks') && !JSON.stringify(r.fields).includes('ultrasound') && !r.text.includes('ultrasound'));
+  assert.deepEqual(r.planned, ['Short Term Goals: Less pain', 'Duration: 4 weeks', 'Modalities: IFT, ultrasound']);     // kept by itself; the empty signature line is not
 });
 
 test('a table that only says normal, and a crossed-out group', () => {
@@ -153,9 +154,14 @@ test('words written next to a printed heading are kept', () => {
 });
 
 test('the text for sorting by meaning has the findings, not who the patient is or the plan', () => {
-  const lines = ['Patient Name: Asha Mehta', 'Address: 12 Palm Road', 'Near the lake', 'Ph: 9876543210', 'Diagnosis: Frozen shoulder', 'Asha sleeps badly',
+  const lines = ['Patient Name: Asha Mehta', 'Address: 12 Palm Road', 'Near the lake', 'Ph: 9876543210', 'Diagnosis: Frozen shoulder', 'Asha sleeps badly', 'Gender:', 'Occupation: ____',
     'Treatment Plan', 'Ultrasound 5 min'].map((text, i) => ({ text, conf: 1, low: 0, y: i * 30, h: 20 }));
   const r = parse([{ lines }]);
   assert.equal(r.text, 'Diagnosis: Frozen shoulder\nthe patient sleeps badly');
-  assert.ok(r.notes.some((n) => n.text === 'Near the lake'));       // kept, only not sent
+  assert.deepEqual(r.personal, ['Patient Name: Asha Mehta', 'Address: 12 Palm Road', 'Near the lake', 'Ph: 9876543210']);       // kept, only not sent
+  assert.deepEqual(r.planned, ['Ultrasound 5 min']); assert.deepEqual(r.notes, []);
+});
+
+test('a grade read without the space before it is still a grade', () => {
+  assert.deepEqual(parse([{ lines: [L('MMT: Deltoid3+/5')] }]).mmt.map((x) => [x.muscle, x.grade]), [['Deltoid', '3+/5']]);
 });

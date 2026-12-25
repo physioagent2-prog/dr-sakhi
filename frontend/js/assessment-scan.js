@@ -607,6 +607,7 @@
     r.rom.forEach(function (x) { put('rom', AssessmentNote.toText('rom', [x]), x.check); });
     r.mmt.forEach(function (x) { put('mmt', AssessmentNote.toText('mmt', [x]), x.check); });
     r.notes.forEach(function (x) { put('doctor_notes', x.text, x.check); });
+    put('personal_details', r.personal.join('\n')); put('paper_plan', r.planned.join('\n'));
     // A printed list whose tick could not be seen stays open: nobody chooses for the doctor
     var unticked = r.fields.filter(function (f) { return f.check && !rows[f.key]; }).map(function (f) { return f.key; });
     return { rows: rows, check: check, unticked: unticked };
@@ -624,7 +625,7 @@
   /**
    * Puts what was sorted by meaning (AI) together with what the rules read under a clear heading. The paper's own words
    * stay where they were read clearly, the AI adds the rest, and what it added is marked to compare with the paper.
-   * A line that ended up nowhere goes to the notes as it was read.
+   * A line that ended up nowhere goes to the extra details as it was read.
    */
   function combine(read, sorted) {
     var rows = Object.assign({}, read.rows), check = read.check.slice();
@@ -669,7 +670,6 @@
       var got = S.checked.ready;
       AssessmentNote.addSheet({ rows: got.rows, check: got.check, sorted: got.sorted,
         pages: S.pages.map(function (p) { return p.result ? p.result.lines.map(function (l) { return l.text.replace(/\t/g, '   '); }).join('\n') : ''; }).filter(Boolean).join('\n\n') });
-      if (S.checked.plan) voiceStatus('The treatment plan on the paper is kept with the scan, not in this box.');
     }
     applied = keyOf(S.patientId, S.session);
     selectAssessmentMode(blank ? 'manual' : 'scan');

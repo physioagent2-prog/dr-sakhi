@@ -174,6 +174,8 @@ OWN_FIELD = {"chief_complaint": "chief_complaint", "onset": "onset", "associated
              "functional_limitations": "functional_limitations"}
 HISTORY_ROWS = {"conditions": "Known conditions", "allergies": "Allergies", "medications": "Current medications",
                 "previous_injuries": "Previous injuries or surgeries"}
+# Kept with the assessment, but not needed for a plan: who the patient is, and the plan a paper already had
+NOT_FOR_PLAN = ("referred_by", "personal_details", "paper_plan")
 
 
 def _note_rows(a: dict) -> Dict[str, str]:
@@ -200,8 +202,8 @@ def with_note(a: dict) -> dict:
 
     rest = []
     for key, text in rows.items():
-        if key in HISTORY_ROWS or key == "referred_by":
-            continue          # the history is added to the patient's; the referring doctor is not needed for a plan
+        if key in HISTORY_ROWS or key in NOT_FOR_PLAN:
+            continue          # the history is added to the patient's
         if key in ("pain_intensity", "pain_worst"):
             m = re.fullmatch(r"(\d{1,2})(?:\s*/\s*10)?", text)
             typed = a.get("pain_score") if key == "pain_intensity" else ex.get(key)
@@ -444,7 +446,7 @@ def for_ai(ctx: dict, resources: dict, fl: dict) -> dict:
     if ae:
         for k in FORM_ANSWERS:
             if ae.get(k) not in (None, "", []):
-                # What a recording or a sheet says beside the form's boxes is all in the doctor's notes
+                # What a recording or a sheet says beside the form's boxes is all in the extra details
                 out["assessment"][k] = _clip(ae[k], 6000 if k == "doctor_notes" and _note_rows(a) else 600)
         strength = _strength(ae)
         if strength:

@@ -118,7 +118,7 @@ test("camera: two pages are captured by themselves, read, checked, saved, and th
   expect(a.extra.note).toMatchObject({ source: "scan", rows: { chief_complaint: "Right shoulder pain while lifting overhead", onset: "Gradual", special_tests: "Hawkins positive", pain_types: "Sharp, Radiating" } });
   expect(a.extra.note.rows.rom).toContain("Elbow: active 135, passive 140"); expect(a.extra.note.rows.doctor_notes).toContain("Lives alone");
   await expect(box).toHaveValue(/lifting overhead/);
-  expect(JSON.stringify({ ...a.extra.note, paper: "" })).not.toContain("Patient Name"); expect(a.extra.note.paper).toContain("Patient Name");   // sorted without it, but every line is kept
+  expect(a.extra.note.rows.personal_details).toContain("Asha Mehta"); expect(a.extra.note.paper).toContain("Patient Name");   // every line is kept
 
   const scans = await (await page.request.get(`${c.api}/patients/${c.patient.id}/scans`, { headers: c.auth })).json();
   expect(scans).toHaveLength(1);
@@ -230,7 +230,7 @@ test("a sheet with its own layout is sorted by meaning, without who the patient 
     return r.fulfill({ json: { fields: asked.length > 1 ? { gait: "Limp" } : { chief_complaint: "Right shoulder pain when lifting the arm", duration: "3 months", onset: "Gradual", allergies: "Dust", pain_intensity: 2 } } });
   });
   await page.evaluate((l) => (window as any).lay(l), ["#SUNRISE CLINIC", "Name: Asha Mehta", "Address: 12 Palm Road", "Presenting problem: right shoulder hurts on lifting",
-    "started slowly three months back", "Pain Score: 7/10", "allergic to dust", "Brother works as a painter"]);
+    "started slowly three months back", "Pain Score: 7/10", "allergic to dust", "Brother works as a painter", "Treatment plan", "Hot pack 10 min"]);
   await page.click("#mode-btn-scan");
   await expect(page.locator(".scan-strip .scan-thumb")).toHaveCount(1, { timeout: 30_000 });
   await page.click("#scan-go");
@@ -240,7 +240,10 @@ test("a sheet with its own layout is sorted by meaning, without who the patient 
   const box = page.locator("#an-text");
   await expect(box).toHaveValue(/Chief complaint: Right shoulder pain/); await expect(box).toHaveValue(/Duration: 3 months/);
   await expect(box).toHaveValue(/7\/10/); await expect(box).not.toHaveValue(/2\/10/);        // the paper wins over the AI
-  await expect(box).toHaveValue(/Brother works as a painter/);
+  // Everything else is under Extra details; who the patient is and the paper's own plan are kept there too, but never sent
+  await expect(box).toHaveValue(/Extra details: [^]*Brother works as a painter/);
+  await expect(box).toHaveValue(/Personal details: Name: ?Asha Mehta\nAddress: ?12 Palm Road/); await expect(box).toHaveValue(/Treatment plan on the paper: Hot pack 10/);
+  expect(asked[0].text).not.toContain("Hot pack");
   if (SHOTS) await page.waitForTimeout(900);
   await shot(page, "13-sorted-by-meaning");
   await page.click("#an-proceed");
@@ -249,10 +252,11 @@ test("a sheet with its own layout is sorted by meaning, without who the patient 
   await box.press("Control+End"); await box.pressSequentially("\n\nwalks with a limp");
   await page.click("#an-proceed");
   await expect(page.locator("#an-missing")).toBeVisible(); expect(asked).toHaveLength(2);
+  expect(asked[1].text).toContain("limp"); expect(asked[1].text).not.toMatch(/Asha|Palm|Hot pack/);
   await page.locator("#an-missing [data-an=save]").click();
   await expect(page.locator("#as-existing-banner")).toContainText("scanned sheet", { timeout: 10_000 });
   const rows = (await latest(page, c)).extra.note.rows;
-  expect(rows.gait).toBe("Limp"); expect(rows.doctor_notes).toContain("walks with a limp"); expect(asked).toHaveLength(2);
+  expect(rows.gait).toBe("Limp"); expect(rows.doctor_notes).toContain("walks with a limp"); expect(rows.personal_details).toContain("Asha Mehta"); expect(asked).toHaveLength(2);
   expect(c.errors).toEqual([]);
 });
 

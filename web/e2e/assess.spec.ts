@@ -44,7 +44,7 @@ test("every section of the paper form is on the page, saved, and shown in the pa
   await expect(page.locator("[data-tour=as-picker] select, [data-tour=as-picker] .as-chip")).toHaveCount(0);          // one assessment per patient: no session to choose
   await page.click("#mode-btn-manual");
   await expect(page.locator("#as-form h4")).toHaveText(["Diagnosis", "Medical history", "Present complaint", "Functional assessment",
-    "Posture and observation", "Range of motion (ROM)", "Muscle strength (MMT)", "Special tests and nerves", "Assessment summary", "Reports and notes"]);
+    "Posture and observation", "Range of motion (ROM)", "Muscle strength (MMT)", "Special tests and nerves", "Assessment summary", "Reports", "Extra details"]);
   await expect(page.locator("#as-form")).not.toContainText(/treatment plan|modalities/i);
   // Nothing is chosen before the doctor chooses it; what the record already has is there
   await expect(page.locator('[name="as-pain_intensity"]:checked')).toHaveCount(0);

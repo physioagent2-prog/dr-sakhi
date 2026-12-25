@@ -8,7 +8,7 @@
  * type     text | area | one (pick one, or Other) | many (pick any, or Other) | score (0-10) | flag | rom | mmt
  * names    the labels a paper may use for it, in lower case
  * patient  kept in the patient's record (medical history, referring doctor), not in the assessment
- * away     asked at registration, so not on the form or in the reminder; kept with the notes if a sheet or a recording has it
+ * away     not on the form or in the reminder (asked at registration, or only found on paper); kept with the notes if a sheet or a recording has it
  * beside   not printed on the paper form, so a sheet without it is not reported as incomplete
  */
 (function (root, factory) {
@@ -69,9 +69,14 @@
       { key: 'findings', label: 'Findings', type: 'area', names: ['findings', 'clinical findings', 'assessment findings', 'key findings'] },
       { key: 'problem_list', label: 'Problem list', type: 'area', ph: 'One problem per line', names: ['problem list', 'problems list', 'problems'] },
     ] },
-    { id: 'reports', side: 2, icon: 'scan-text', title: 'Reports and notes', fields: [
+    { id: 'reports', side: 2, icon: 'scan-text', title: 'Reports', fields: [
       { key: 'reports', label: 'Reports and scans (MRI, X-ray)', type: 'area', beside: true, ph: 'What the report says', names: ['reports and scans', 'reports', 'scan report', 'investigations', 'investigation', 'mri', 'mri findings', 'mri report', 'x ray', 'xray', 'x-ray', 'ct scan', 'usg', 'radiology'], keep: ['mri', 'x ray', 'xray', 'x-ray', 'ct scan', 'usg'] },
-      { key: 'doctor_notes', label: 'Doctor\'s notes', type: 'area', beside: true, ph: 'Anything that does not fit a section above', names: [] },
+    ] },
+    // Whatever a recording or a sheet says beside the sections above. Nothing is thrown away.
+    { id: 'extra', side: 2, icon: 'clipboard-list', title: 'Extra details', fields: [
+      { key: 'doctor_notes', label: 'Extra details', type: 'area', beside: true, ph: 'Anything that does not fit a section above', names: [] },
+      { key: 'personal_details', label: 'Personal details', type: 'area', away: true, names: [] },              // never sent to the AI planner
+      { key: 'paper_plan', label: 'Treatment plan on the paper', type: 'area', away: true, names: [] },         // the plan itself is made on the Plan page
     ] },
   ];
 

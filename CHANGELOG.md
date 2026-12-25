@@ -24,7 +24,7 @@ First structured version.
 - Assessment: the form now has every section of the clinic's paper evaluation form except the treatment plan (diagnosis,
   medical history, present complaint, function, posture and gait, range of motion, muscle strength, special
   tests, sensation and reflexes, findings and problem list), plus what doctors write beside the boxes: affected side, blood
-  pressure, pain at its worst, other observations, reports and scans, and doctor's notes. Pain starts empty instead of
+  pressure, pain at its worst, other observations, reports and scans, and extra details. Pain starts empty instead of
   5/10, and "not recorded" is saved as such (`pain_score` can be null). Medical history is
   kept once, in the patient's record. The referring doctor is asked at registration only. Voice notes and Scan paper no longer fill the form. Everything recorded or read goes into one
   text box, each recording below the one before, and can be changed there. Proceed organises the whole text out of sight
@@ -43,6 +43,9 @@ First structured version.
   audit history. Staff review every invoice first; it is emailed with the PDF through Amazon SES only when they press
   Send, and the app shows whether it was delivered. Patients can have an email address. Email is off until the sender
   is set up: `docs/BILLING.md`. API: `/api/billing/*`. No new Android version needed.
+- New section "Extra details" (it replaces "Doctor's notes"): whatever a recording or a paper says beside the other
+  sections is kept there, related or not. Personal details and a treatment plan found on a paper are kept in it as well;
+  those two are never used by the AI plan.
 - Scan paper: sheets with another layout, other headings or notes outside the boxes are now sorted by meaning, with a
   prompt of their own. The page is still read on the device; only the text goes to the AI, never the picture, and
   without the patient's name, address, phone number and email. What was read clearly under a known heading stays as it is on

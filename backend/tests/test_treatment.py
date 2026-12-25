@@ -317,7 +317,7 @@ def test_notes_from_a_recording_reach_the_plan_without_changing_the_form():
             "chief_complaint": "Right knee pain on stairs", "pain_intensity": "6/10", "pain_worst": "8 or 9", "pain_types": "Dull, Sharp",
             "rom": "Knee: active 100", "mmt": "Quadriceps: right 3+", "duration": "3 months", "referred_by": "Dr. A Rao",
             "problem_list": "Asha cannot squat, call 98765 43210", "note_function": "Lives on the third floor",
-            "allergies": "Penicillin"}}}}
+            "allergies": "Penicillin", "personal_details": "Son Ravi, 12 Palm Road", "paper_plan": "Ultrasound 5 min"}}}}
     a = cx.with_note(saved)
     assert saved["pain_score"] is None and saved["chief_complaint"] == "Knee pain"
     assert cx.with_note({"chief_complaint": "x"}) == {"chief_complaint": "x"}
@@ -332,7 +332,8 @@ def test_notes_from_a_recording_reach_the_plan_without_changing_the_form():
     assert sent["pain_types"] == ["Dull", "Sharp"] and sent["range_of_motion"] == "Knee: active 100"
     assert sent["muscle_strength"] == "Quadriceps: right 3+" and sent["duration"] == "3 months"
     assert sent["doctor_notes"] == "Pain at its worst: 8 or 9\nLives on the third floor"
-    assert sent["problem_list"] == "the patient cannot squat, call [phone]" and "Rao" not in str(sent)
+    assert sent["problem_list"] == "the patient cannot squat, call [phone]"
+    assert not [x for x in ("Rao", "Ravi", "Palm", "Ultrasound") if x in str(sent)]
 
 
 def test_pdf_is_valid_and_paginates():

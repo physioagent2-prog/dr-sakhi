@@ -119,13 +119,14 @@
   /** Sorts everything recorded so far, all together. False when that was not possible now; the words are kept either way. */
   async function organise(patientId) {
     if (!changed() && loaded.note) return true;
-    var said = texts.voice, sheet = texts.scan;
+    var said = texts.voice, sheet = texts.scan, open = sheetIn(sheet);
+    delete open.personal_details; delete open.paper_plan;             // stay in the clinic
     var got = await Promise.all([
       said.trim() && heard.text !== said ? sort(patientId, said, 'voice') : true,
-      sheet.trim() && sorted.text !== sheet ? sort(patientId, sheet, 'scan') : true]);
+      sheet.trim() && sorted.text !== sheet && Object.keys(open).length ? sort(patientId, sheetOut(open), 'scan') : true]);
     if (got[0] && got[0] !== true) heard = { text: said, rows: got[0] };
     // The box of a scan has headings already. Only what they do not cover is taken; without it the box is good as it is.
-    if (got[1] && got[1] !== true) { delete got[1].doctor_notes; sorted = { text: sheet, rows: got[1] }; }
+    if (got[1] && got[1] !== true) { delete got[1].doctor_notes; delete got[1].personal_details; sorted = { text: sheet, rows: got[1] }; }
     return !!got[0];
   }
 

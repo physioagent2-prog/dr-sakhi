@@ -5,7 +5,7 @@
  * "other notes", and what looks doubtful is marked so the doctor checks it.
  *
  * The fields and the labels a sheet may use for them are in js/assessment-fields.js.
- * `text` in the answer is the sheet without who the patient is and without the treatment plan, for sorting by meaning.
+ * `text` in the answer is the sheet without who the patient is (`personal`) and without the treatment plan (`planned`), for sorting by meaning.
  * parse(pages) with pages = [{ lines: [{ text, conf, low, cells }] }]  (see js/scan-worker.js)
  */
 (function (root, factory) {
@@ -181,7 +181,7 @@
   var GRADE = '[0-5]\\s?[+-]?(?:\\s*\\/\\s*5)?|wfl|wnl|normal|-{1,2}|n\\/?a';
   var MMT_ROW = new RegExp('^([a-z][a-z .\\-\\/()]*?)\\s*[:\\-]?\\s+(' + GRADE + ')(?:\\s+(' + GRADE + '))?(?:\\s+(' + GRADE + '))?$', 'i');
   function mmtRow(line, inTable) {
-    var read = undash(cellsOf(line).join(' ').replace(/\s+/g, ' ')), text = inTable ? read.replace(/\b([0-5]\s?[+-]?)[1lI|]5\b/g, '$1/5') : read;   // a slash is easily read as 1
+    var read = undash(cellsOf(line).join(' ').replace(/\s+/g, ' ').replace(/([a-z)])(?=[0-5]\s?[+-]?\s*\/\s*5)/gi, '$1 ')), text = inTable ? read.replace(/\b([0-5]\s?[+-]?)[1lI|]5\b/g, '$1/5') : read;   // a slash is easily read as 1
     var m = text.match(MMT_ROW);
     if (!m || (!inTable && !/\d\s?[+-]?\s*\/\s*5/.test(text))) return null;
     var g = [m[2], m[3], m[4]].map(function (v) { return !v || /^-|^n\/?a$/i.test(v) ? '' : /^[a-z]/i.test(v) ? (/^w/i.test(v) ? v.toUpperCase() : 'Normal') : v.replace(/\s+/g, ''); });
@@ -206,8 +206,17 @@
   }
   function romHeader(text) { return /\bactive\b/i.test(text) && /\bpassive\b/i.test(text) || /^\s*joint\b.*\b(rom|active|passive|pain)\b/i.test(text); }
 
+  function spaced(text) { return text.replace(/\s*\t\s*/g, '   '); }
+  /** Something is written there: not only lines, dots or empty boxes. */
+  function filledIn(text) { return /[^\s\d_.\-–—:;,|\/()]|\d/.test(text) && !(BOX_ANY.test(text) && !BOX_ON.test(text)); }
+  /** "Phone: ____" or "Signature" has a label only. */
+  function answered(text) {
+    return text.split(/\t|\s{2,}/).some(function (part) { return filledIn(/:/.test(part) ? part.replace(/^[^:]*:/, '') : part.replace(WHO, '')); });
+  }
+  var ADDRESS = /\b(road|rd|street|st|lane|nagar|society|soc|colony|apartments?|flat|floor|sector|near|opp|opposite|behind|village|dist|taluka|\d{3}\s?\d{3})\b/i;
+
   function parse(pages) {
-    var fields = {}, rom = [], mmt = [], fine = [], notes = [], who = {}, current = null, table = '', inPlan = false, plan = false, inWho = false, medical = [], home = false;
+    var fields = {}, rom = [], mmt = [], fine = [], notes = [], who = {}, current = null, table = '', inPlan = false, plan = false, inWho = false, medical = [], home = false, personal = [], planned = [];
 
     function take(field, line, page, text) {
       var f = fields[field.key];
@@ -237,12 +246,14 @@
 
         var title = untitled(text), headed = oneOf(title, Object.keys(HEADED)), known = headed || oneOf(title, TITLES), numbered = title !== text.replace(/[:\s]+$/, '');
         var hit = labelOf(text) || labelStart(text);
-        // The treatment plan is made on the Plan page. It is left out, and the doctor is told so.
-        if (oneOf(title, PLAN) || (labelPlan(text) && !hit)) { inPlan = plan = true; current = null; table = ''; return; }
-        if (inPlan && !known && (!hit || /^(duration|affected_side)$/.test(hit.field.key))) return;
+        // The treatment plan is made on the Plan page. What the paper says about it is kept by itself.
+        var ofPlan = labelPlan(text) && !hit;
+        if (oneOf(title, PLAN) || ofPlan) { inPlan = plan = true; current = null; table = ''; if (ofPlan && answered(text)) planned.push(spaced(text)); return; }
+        if (inPlan && !known && (!hit || /^(duration|affected_side)$/.test(hit.field.key))) { if (answered(text)) planned.push(spaced(text)); return; }
         inPlan = false;
 
-        if (!hit && isWho(text)) { identity(text); home = /^\W*address/i.test(text); current = null; return; }
+        if (!hit && isWho(text)) { identity(text); home = /^\W*address/i.test(text); current = null; if (answered(text)) personal.push(spaced(text)); return; }
+        if (home && !hit && !known && gap < 2.6 && ADDRESS.test(text)) { personal.push(spaced(text)); current = null; return; }
         if (inWho && /^[^:]{2,40}:/.test(text)) inWho = false;           // another heading ends the patient's details
         if ((!inWho || hit) && !(home && gap < 2.6 && !hit && !known && text.indexOf(':') < 0)) { medical.push(text); home = false; }
         if (known && (!headed || numbered || HEADED[headed])) {
@@ -265,13 +276,13 @@
           current = { field: hit.field, line: line };
           return;
         }
-        if (!hit && /^\d{1,2}\s*[\/.-]\s*\d{1,2}(\s*[\/.-]\s*\d{2,4})?$/.test(text)) return;          // a date
+        if (!hit && /^\d{1,2}\s*[\/.-]\s*\d{1,2}(\s*[\/.-]\s*\d{2,4})?$/.test(text)) { personal.push('Date: ' + text); return; }
         var bp = text.match(/^(?:bp\s*)?(\d{2,3})\s*\/\s*(\d{2,3})(?:\s*mm\s*hg)?$/i);
         if (bp && +bp[1] >= 80 && +bp[1] <= 240 && +bp[2] >= 40 && +bp[2] <= 140) { take(AF.field('blood_pressure'), { y: line.y, h: line.h, low: 0 }, pi, bp[1] + '/' + bp[2]); return; }
         // Choices printed without their label, or under a title that could not be read
         var listed = !table && FIELDS.filter(function (f) { return f.options && f !== (current && current.field) && f.options.filter(function (o) { return new RegExp('\\b' + o.replace(/[- ]/g, '[- ]?') + '\\b', 'i').test(text); }).length >= 3; })[0];
         if (listed && !BOX_ANY.test(text)) { take(listed, line, pi, text).implicit = true; current = { field: listed, line: line }; inWho = false; return; }
-        if (inWho) return;                  // the patient's details, with or without a readable label
+        if (inWho) { if (answered(text)) personal.push(spaced(text)); return; }                  // the patient's details, with or without a readable label
         var inner = line.text.trim();
         if (mmtHeader(inner)) { table = 'mmt'; current = null; return; }
         if (romHeader(inner)) { table = 'rom'; current = null; return; }
@@ -336,7 +347,7 @@
     var medicalText = medical.join('\n');
     if (words.length) medicalText = medicalText.replace(new RegExp('\\b(' + words.join('|') + ')\\b', 'gi'), 'the patient');
 
-    return { fields: out, rom: rom, mmt: mmt, notes: notes, plan: plan, text: medicalText, patientName: who.name || '',
+    return { fields: out, rom: rom, mmt: mmt, notes: notes, plan: plan, planned: planned, personal: personal, text: medicalText, patientName: who.name || '',
       missing: FIELDS.filter(function (d) { return !d.beside && !has(d); }).map(function (d) { return { key: d.key, label: d.label }; }) };
   }
 
