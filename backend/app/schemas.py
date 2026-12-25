@@ -385,6 +385,7 @@ class VoiceNote(BaseModel):
 
 class SpokenText(BaseModel):
     text: str = Field(min_length=1, max_length=60000)
+    source: Literal["voice", "scan"] = "voice"
 
 
 class OrganisedText(BaseModel):

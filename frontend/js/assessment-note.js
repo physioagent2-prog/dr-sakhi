@@ -13,6 +13,7 @@
   var mode = 'voice';                        // which text the box shows
   var texts = { voice: '', scan: '' };
   var heard = { text: null, rows: {} };      // the recorded text that was sorted last
+  var sorted = { text: null, rows: {} };     // the box of a scan that was sorted last, and what the headings in it did not show
   var loaded = null;                         // as it was opened: { voice, scan, note }
   var check = {};                            // key -> the text that was hard to read on the paper
   var paper = '';                            // every line on the scanned pages
@@ -58,7 +59,8 @@
   function changed() { return !loaded || texts.voice !== loaded.voice || texts.scan !== loaded.scan; }
   function rowsNow() {
     if (!changed() && loaded.note) return loaded.note.rows;
-    return merge(heard.text === texts.voice ? heard.rows : {}, sheetIn(texts.scan));
+    var rows = merge(heard.text === texts.voice ? heard.rows : {}, sheetIn(texts.scan));
+    return sorted.text === texts.scan ? Object.assign({}, sorted.rows, rows) : rows;
   }
   function hardToRead(rows) { return Object.keys(check).filter(function (k) { return rows[k] === check[k]; }); }
 
@@ -83,6 +85,7 @@
     texts = { voice: (a && a.transcript) || '', scan: (note && note.sheet) || '' };
     loaded = { voice: texts.voice, scan: texts.scan, note: note };
     heard = { text: note && !texts.scan ? texts.voice : null, rows: note && !texts.scan ? note.rows : {} };
+    sorted = { text: null, rows: {} };
     paper = (note && note.paper) || ''; have = known || {}; check = {};
     ((note && note.check) || []).forEach(function (k) { check[k] = note.rows[k]; });
     draw();
@@ -92,28 +95,38 @@
     show('voice');
     $('an-text').scrollTop = $('an-text').scrollHeight;
   }
-  /** more: { rows, check: [keys], pages: all text on the paper } */
+  /** more: { rows, check: [keys], pages: all text on the paper, sorted: true when it was already sorted by meaning } */
   function addSheet(more) {
     var rows = merge(sheetIn(texts.scan), more.rows);
     texts.scan = sheetOut(rows);
     var read = sheetIn(texts.scan);
     more.check.forEach(function (k) { check[k] = read[k]; });
+    if (more.sorted) sorted = { text: texts.scan, rows: {} };
     if (more.pages) paper = paper ? paper + '\n\n' + more.pages : more.pages;
     show('scan');
   }
 
   /* ---------- sorting, and what was not mentioned ---------- */
 
+  /** The text sorted by meaning, as rows; null when that is not possible now. source: 'voice' or 'scan' */
+  async function sort(patientId, text, source) {
+    var fields = {}, rows = {};
+    try { fields = await API.organiseNotes(patientId, text, source); } catch (e) { console.warn('Could not sort the notes', e); }
+    Object.keys(fields).forEach(function (key) { var t = AF.field(key) && toText(key, fields[key]); if (t) rows[key] = t; });
+    return Object.keys(rows).length ? rows : null;
+  }
+
   /** Sorts everything recorded so far, all together. False when that was not possible now; the words are kept either way. */
   async function organise(patientId) {
-    var text = texts.voice;
-    if (!text.trim() || heard.text === text || (!changed() && loaded.note)) return true;
-    var fields = {}, rows = {};
-    try { fields = await API.organiseNotes(patientId, text); } catch (e) { console.warn('Could not sort the notes', e); }
-    Object.keys(fields).forEach(function (key) { if (AF.field(key)) rows[key] = toText(key, fields[key]); });
-    if (!Object.keys(rows).length) return false;
-    heard = { text: text, rows: rows };
-    return true;
+    if (!changed() && loaded.note) return true;
+    var said = texts.voice, sheet = texts.scan;
+    var got = await Promise.all([
+      said.trim() && heard.text !== said ? sort(patientId, said, 'voice') : true,
+      sheet.trim() && sorted.text !== sheet ? sort(patientId, sheet, 'scan') : true]);
+    if (got[0] && got[0] !== true) heard = { text: said, rows: got[0] };
+    // The box of a scan has headings already. Only what they do not cover is taken; without it the box is good as it is.
+    if (got[1] && got[1] !== true) { delete got[1].doctor_notes; sorted = { text: sheet, rows: got[1] }; }
+    return !!got[0];
   }
 
   /** The answers of the paper form that are nowhere yet, by section. */
@@ -133,7 +146,7 @@
       '<p>' + (!sorted ? 'They could not be compared with the form just now. You can still continue.' : left.length ? 'Add any of these if you like, or just continue.' : 'You can continue.') + '</p>' +
       (left.length ? '<ul>' + left.map(function (s) { var same = s.labels.length === 1 && s.title.indexOf(s.labels[0]) === 0;      // "Diagnosis" once is enough
         return '<li>' + (same ? '' : '<b>' + esc(s.title) + '</b>') + '<span>' + esc(s.labels.join(', ')) + '</span></li>'; }).join('') + '</ul>' : '') +
-      (look.length ? '<p class="an-look">Hard to read on the paper, so please compare: ' + esc(look.map(function (k) { return AF.field(k).label; }).join(', ')) + '.</p>' : '') +
+      (look.length ? '<p class="an-look">' + (look.length > 6 ? 'Some of the paper was hard to read, so please compare the text with it once.' : 'Hard to read on the paper, so please compare: ' + esc(look.map(function (k) { return AF.field(k).label; }).join(', ')) + '.') + '</p>' : '') +
       '<div class="an-go"><button type="button" class="btn btn-primary" data-an="save">Continue</button><button type="button" class="btn btn-outline" data-an="more">Add more</button></div>';
     el.hidden = false; $('an-proceed').disabled = true;
     el.focus({ preventScroll: true }); el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -180,6 +193,6 @@
     });
   });
 
-  window.AssessmentNote = { load: load, show: show, addWords: addWords, addSheet: addSheet, organise: organise, showMissing: showMissing,
+  window.AssessmentNote = { load: load, show: show, addWords: addWords, addSheet: addSheet, sort: sort, organise: organise, showMissing: showMissing,
     changed: changed, filled: filled, read: read, view: view, toText: toText, known: known };
 })();

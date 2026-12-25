@@ -151,3 +151,11 @@ test('words written next to a printed heading are kept', () => {
   const r = run(['3. PRESENT COMPLAINT\tACL repair in May', 'Chief Complaint: Knee pain']);
   assert.equal(r.get('chief_complaint').value, 'ACL repair in May\nKnee pain');
 });
+
+test('the text for sorting by meaning has the findings, not who the patient is or the plan', () => {
+  const lines = ['Patient Name: Asha Mehta', 'Address: 12 Palm Road', 'Near the lake', 'Ph: 9876543210', 'Diagnosis: Frozen shoulder', 'Asha sleeps badly',
+    'Treatment Plan', 'Ultrasound 5 min'].map((text, i) => ({ text, conf: 1, low: 0, y: i * 30, h: 20 }));
+  const r = parse([{ lines }]);
+  assert.equal(r.text, 'Diagnosis: Frozen shoulder\nthe patient sleeps badly');
+  assert.ok(r.notes.some((n) => n.text === 'Near the lake'));       // kept, only not sent
+});

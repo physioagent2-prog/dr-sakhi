@@ -1,6 +1,7 @@
 /* Dr. Sakhi: "Scan paper" in Assess. Camera or upload -> pages -> text -> the text box on Assess.
  *
  * js/scan-worker.js finds the sheet and reads it, on this device. js/scan-parse.js places the text into fields.
+ * Then the text alone, never the picture, is sorted by meaning on the server (AI), for sheets with another layout.
  * This file is the camera, and the hand-over to the text box (js/assessment-note.js): the doctor checks it there and saves.
  * The original pages are kept with the patient's session (backend/app/routes/scans.py).
  */
@@ -575,7 +576,7 @@
 
   /** Two things worth stopping for; otherwise the text opens right away. */
   function check(failed) {
-    var on = S.checked.patientName, onward = function () { apply(false); };
+    var on = S.checked.patientName, onward = sortAndApply;
     var unread = failed.length && !S.unreadOk, wrong = window.ScanParse.sameName(on, S.name) === false && !S.nameOk;
     if (unread) ask(failed.length === 1 ? 'One page could not be read' : failed.length + ' pages could not be read', 'The pictures are kept either way.',
       [['Try again', reread], ['Continue', function () { S.unreadOk = true; check(failed); }]]);
@@ -606,7 +607,57 @@
     r.rom.forEach(function (x) { put('rom', AssessmentNote.toText('rom', [x]), x.check); });
     r.mmt.forEach(function (x) { put('mmt', AssessmentNote.toText('mmt', [x]), x.check); });
     r.notes.forEach(function (x) { put('doctor_notes', x.text, x.check); });
-    return { rows: rows, check: check };
+    // A printed list whose tick could not be seen stays open: nobody chooses for the doctor
+    var unticked = r.fields.filter(function (f) { return f.check && !rows[f.key]; }).map(function (f) { return f.key; });
+    return { rows: rows, check: check, unticked: unticked };
+  }
+
+  /** Is this line of the paper somewhere in the rows? All its numbers, and enough of its words. */
+  function covered(line, all) {
+    var stems = function (t) { return (t.toLowerCase().match(/[a-z]{3,}/g) || []).map(function (w) { return w.slice(0, 5); }); };
+    var numbers = all.match(/\d+/g) || [], known = stems(all), words = stems(line);
+    if ((line.match(/\d+/g) || []).some(function (n) { return numbers.indexOf(n) < 0; })) return false;
+    if (!words.length || /[^\x00-\u024f\u2000-\u2bff]/.test(line)) return all.toLowerCase().indexOf(line.trim().toLowerCase()) >= 0;     // Hindi, Gujarati, or "L > R"
+    return words.filter(function (w) { return known.indexOf(w) >= 0; }).length * 3 >= words.length;
+  }
+
+  /**
+   * Puts what was sorted by meaning (AI) together with what the rules read under a clear heading. The paper's own words
+   * stay where they were read clearly, the AI adds the rest, and what it added is marked to compare with the paper.
+   * A line that ended up nowhere goes to the notes as it was read.
+   */
+  function combine(read, sorted) {
+    var rows = Object.assign({}, read.rows), check = read.check.slice();
+    delete rows.doctor_notes;
+    Object.keys(sorted).forEach(function (key) {
+      if (key === 'doctor_notes' || read.unticked.indexOf(key) >= 0) return;
+      if (rows[key]) {
+        if (check.indexOf(key) < 0 || !covered(rows[key], sorted[key])) return;
+      } else if ((key === 'rom' || key === 'mmt') && rows[key + '_normal']) return;
+      rows[key] = sorted[key];
+      if (check.indexOf(key) < 0) check.push(key);
+    });
+    var notes = sorted.doctor_notes || '', all = Object.keys(rows).map(function (k) { return rows[k]; }).join('\n') + '\n' + notes;
+    var left = (read.rows.doctor_notes || '').split('\n').filter(function (line) { return line.trim() && !covered(line, all); });
+    notes = [notes].concat(left).filter(Boolean).join('\n');
+    if (notes) rows.doctor_notes = notes;
+    return { rows: rows, check: check.filter(function (k) { return rows[k]; }), sorted: true };
+  }
+
+  /** Only the text goes out, without who the patient is. When it can't be sorted now, the rules alone place it. */
+  async function sortAndApply() {
+    var me = S, r = S.checked;
+    if (r.sorting) return;
+    if (!r.ready) {
+      var read = rowsFrom(r);
+      $('scan-review').innerHTML = head('Almost done', S.name) + '<div class="scan-body"><div class="scan-reading"><span class="scan-off-ic">' + icon('scan-text', 30) +
+        '</span><b>Organising the text…</b><p>Only the text is used, without the patient\'s name, phone or address.</p></div></div>';
+      r.sorting = true;
+      var sorted = r.text.trim() ? await Promise.race([AssessmentNote.sort(S.patientId, r.text, 'scan'), new Promise(function (done) { setTimeout(done, 30000); })]) : null;
+      r.sorting = false;
+      r.ready = sorted ? combine(read, sorted) : read;
+    }
+    if (S === me && S.checked === r && S.view === 'review' && !S.leaving) apply(false);
   }
 
   function apply(blank) {
@@ -615,8 +666,8 @@
       showToast('The patient changed. Please scan again.', 'error'); return;
     }
     if (!blank) {
-      var got = rowsFrom(S.checked);
-      AssessmentNote.addSheet({ rows: got.rows, check: got.check,
+      var got = S.checked.ready;
+      AssessmentNote.addSheet({ rows: got.rows, check: got.check, sorted: got.sorted,
         pages: S.pages.map(function (p) { return p.result ? p.result.lines.map(function (l) { return l.text.replace(/\t/g, '   '); }).join('\n') : ''; }).filter(Boolean).join('\n\n') });
       if (S.checked.plan) voiceStatus('The treatment plan on the paper is kept with the scan, not in this box.');
     }

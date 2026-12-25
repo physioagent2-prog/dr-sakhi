@@ -453,20 +453,21 @@ def for_ai(ctx: dict, resources: dict, fl: dict) -> dict:
             if ae.get(k):
                 out["assessment"][k] = ae[k] if len(str(ae[k])) < 1500 else str(ae[k])[:1500]
     if _note_rows(a):
-        out["assessment"] = _anonymous(out["assessment"], p.get("full_name", ""))
+        out["assessment"] = anonymous(out["assessment"], p.get("full_name", ""))
     return out
 
 
-def _anonymous(value, name: str):
+def anonymous(value, name: str):
     """A recording or a sheet can hold the patient's name or phone number. The model never needs them."""
     if isinstance(value, dict):
-        return {k: _anonymous(v, name) for k, v in value.items()}
+        return {k: anonymous(v, name) for k, v in value.items()}
     if isinstance(value, list):
-        return [_anonymous(v, name) for v in value]
+        return [anonymous(v, name) for v in value]
     if not isinstance(value, str):
         return value
     for word in re.findall(r"\w{3,}", name or ""):
         value = re.sub(rf"\b{re.escape(word)}\b", "the patient", value, flags=re.I)
+    value = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "[email]", value)
     return re.sub(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)", "[phone]", value)
 
 

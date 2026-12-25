@@ -435,8 +435,9 @@ const API = {
     },
 
     // Everything that was said, under the keys of the assessment form. {} when it could not be sorted now.
-    async organiseNotes(patientId, text) {
-        return (await this._fetch(`/patients/${patientId}/voice-notes/organise`, 'POST', { text })).fields || {};
+    // source 'scan': the text of a paper, which has its own prompt. Never the picture.
+    async organiseNotes(patientId, text, source = 'voice') {
+        return (await this._fetch(`/patients/${patientId}/voice-notes/organise`, 'POST', { text, source })).fields || {};
     },
 
     async listVoiceNotes(patientId, sessionNumber = null) {

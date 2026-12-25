@@ -222,6 +222,40 @@ test("upload: PDF without the camera, wrong patient warning, and a missing pain 
   expect(c.errors).toEqual([]);
 });
 
+test("a sheet with its own layout is sorted by meaning, without who the patient is, and no line is lost", async ({ page }) => {
+  const c = await openAssess(page);
+  const asked: any[] = [];
+  await page.route("**/voice-notes/organise", (r) => {
+    asked.push(r.request().postDataJSON());
+    return r.fulfill({ json: { fields: asked.length > 1 ? { gait: "Limp" } : { chief_complaint: "Right shoulder pain when lifting the arm", duration: "3 months", onset: "Gradual", allergies: "Dust", pain_intensity: 2 } } });
+  });
+  await page.evaluate((l) => (window as any).lay(l), ["#SUNRISE CLINIC", "Name: Asha Mehta", "Address: 12 Palm Road", "Presenting problem: right shoulder hurts on lifting",
+    "started slowly three months back", "Pain Score: 7/10", "allergic to dust", "Brother works as a painter"]);
+  await page.click("#mode-btn-scan");
+  await expect(page.locator(".scan-strip .scan-thumb")).toHaveCount(1, { timeout: 30_000 });
+  await page.click("#scan-go");
+  await expect(page.locator("#scan-ui")).toBeHidden({ timeout: 60_000 });
+  expect(asked).toHaveLength(1);
+  expect(asked[0].source).toBe("scan"); expect(asked[0].text).toMatch(/started ?slowly/); expect(asked[0].text).not.toMatch(/Asha|Mehta|Palm/);
+  const box = page.locator("#an-text");
+  await expect(box).toHaveValue(/Chief complaint: Right shoulder pain/); await expect(box).toHaveValue(/Duration: 3 months/);
+  await expect(box).toHaveValue(/7\/10/); await expect(box).not.toHaveValue(/2\/10/);        // the paper wins over the AI
+  await expect(box).toHaveValue(/Brother works as a painter/);
+  if (SHOTS) await page.waitForTimeout(900);
+  await shot(page, "13-sorted-by-meaning");
+  await page.click("#an-proceed");
+  await expect(page.locator("#an-missing")).toContainText("please compare"); expect(asked).toHaveLength(1);
+  await page.locator("#an-missing [data-an=more]").click();                 // words added by hand are sorted too
+  await box.press("Control+End"); await box.pressSequentially("\n\nwalks with a limp");
+  await page.click("#an-proceed");
+  await expect(page.locator("#an-missing")).toBeVisible(); expect(asked).toHaveLength(2);
+  await page.locator("#an-missing [data-an=save]").click();
+  await expect(page.locator("#as-existing-banner")).toContainText("scanned sheet", { timeout: 10_000 });
+  const rows = (await latest(page, c)).extra.note.rows;
+  expect(rows.gait).toBe("Limp"); expect(rows.doctor_notes).toContain("walks with a limp"); expect(asked).toHaveLength(2);
+  expect(c.errors).toEqual([]);
+});
+
 test("a scan never changes the form, and a second one adds to the notes", async ({ page }) => {
   const c = await openAssess(page);
   await page.click("#mode-btn-manual");                                   // manual, exactly as before

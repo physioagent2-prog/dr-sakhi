@@ -1639,7 +1639,7 @@
           "Voice assessments"
         ],
         "summary": "Organise Voice Notes",
-        "description": "All that was recorded for an assessment, sorted under the form's headings. Nothing is saved here.",
+        "description": "All that was recorded for an assessment, or read from its paper, sorted under the form's headings. Nothing is\nsaved here. The text of a paper goes to the model without the patient's name, address, phone number and email.",
         "operationId": "organise_voice_notes_api_patients__patient_id__voice_notes_organise_post",
         "security": [
           {
@@ -9568,6 +9568,15 @@
             "maxLength": 60000,
             "minLength": 1,
             "title": "Text"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "voice",
+              "scan"
+            ],
+            "title": "Source",
+            "default": "voice"
           }
         },
         "type": "object",

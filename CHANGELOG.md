@@ -43,6 +43,12 @@ First structured version.
   audit history. Staff review every invoice first; it is emailed with the PDF through Amazon SES only when they press
   Send, and the app shows whether it was delivered. Patients can have an email address. Email is off until the sender
   is set up: `docs/BILLING.md`. API: `/api/billing/*`. No new Android version needed.
+- Scan paper: sheets with another layout, other headings or notes outside the boxes are now sorted by meaning, with a
+  prompt of their own. The page is still read on the device; only the text goes to the AI, never the picture, and
+  without the patient's name, address, phone number and email. What was read clearly under a known heading stays as it is on
+  the paper, and lines the AI leaves out are added as they were read. Without the AI key it works as before. It uses the
+  same free Groq key and daily limit as voice notes. API: `source: "scan"` on
+  `POST /api/patients/{id}/voice-notes/organise`.
 - Scan paper assessments: "Scan paper assessment" is now the main choice on the Assessment screen; filling the form and
   voice notes are the smaller second choices and work as before. The camera finds the sheet, checks light, sharpness and
   angle, and takes each page by itself (or on a tap); photos and PDFs can be uploaded too. Pages can be previewed,

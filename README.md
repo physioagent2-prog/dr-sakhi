@@ -132,7 +132,9 @@ stored; each recording's transcript and notes are saved in DynamoDB under the pa
 **Scanned assessments** (Assessment → "Scan paper assessment") need no settings and no paid service. Pages are read in
 the browser by `frontend/js/scan-worker.js`: OpenCV.js finds and straightens the sheet, and PaddleOCR's PP-OCRv6 small
 models (Apache-2.0, `frontend/ocr/`, rebuilt with `scripts/build_ocr_models.py`) read it through ONNX Runtime Web.
-`frontend/js/scan-parse.js` then matches the lines to the form's fields with fixed rules, no AI. The libraries come from
+`frontend/js/scan-parse.js` then matches the lines to the form's fields with fixed rules, no AI. If `GROQ_API_KEY` is set, the text (never the
+picture, and without the patient's name, address, phone number and email) is also sorted by meaning with `SCAN_PROMPT`
+in `backend/app/services/voice.py`, for sheets with another layout; without the key the rules alone do it. The libraries come from
 jsDelivr with pinned versions and integrity hashes; the first scan downloads about 20 MB, then the browser keeps it.
 The original pages are saved in the same DynamoDB table (at most 300 KB a page, 10 pages a scan). The camera needs
 https or `localhost`.

@@ -174,3 +174,19 @@ def test_all_recordings_are_sorted_together(client, auth, patient, groq):
 def test_without_a_key_the_words_are_kept_unsorted(client, auth, patient):
     r = client.post(f"/api/patients/{patient['id']}/voice-notes/organise", headers=auth, json={"text": "Knee pain"})
     assert r.status_code == 200 and r.json() == {"fields": {}}
+
+
+def test_a_scanned_sheet_has_its_own_prompt_and_goes_out_without_who_the_patient_is(client, auth, patient, groq):
+    url = f"/api/patients/{patient['id']}"
+    assert client.patch(url, headers=auth, json={"full_name": "Asha Mehta", "address": "12 Palm Road, Surat"}).status_code == 200
+    text = "C/O right knee pain 3 weeks, asha 98765 43210 a.m@example.com\nLives at 12 palm road\nPain 6, flexion 110, quads 3+"
+    r = client.post(f"{url}/voice-notes/organise", headers=auth, json={"text": text, "source": "scan"})
+    assert r.status_code == 200 and r.json()["fields"]["pain_intensity"] == 6 and "rom" in r.json()["fields"]
+    system, user = (m["content"] for m in json.loads(groq[0]["body"])["messages"])
+    assert system == voice.SCAN_PROMPT and "- chief_complaint:" in system and "said" not in system and "speaker" not in system
+    assert "right knee pain 3 weeks" in user
+    assert not [x for x in ("asha", "98765", "example.com", "palm road") if x in user.lower()]
+    # A measurement that is not on the paper is not taken over
+    r = client.post(f"{url}/voice-notes/organise", headers=auth, json={"text": "Right knee pain", "source": "scan"})
+    assert "pain_intensity" not in r.json()["fields"] and "rom" not in r.json()["fields"]
+    assert client.post(f"{url}/voice-notes/organise", headers=auth, json={"text": "x", "source": "fax"}).status_code == 422

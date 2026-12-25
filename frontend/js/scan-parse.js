@@ -5,6 +5,7 @@
  * "other notes", and what looks doubtful is marked so the doctor checks it.
  *
  * The fields and the labels a sheet may use for them are in js/assessment-fields.js.
+ * `text` in the answer is the sheet without who the patient is and without the treatment plan, for sorting by meaning.
  * parse(pages) with pages = [{ lines: [{ text, conf, low, cells }] }]  (see js/scan-worker.js)
  */
 (function (root, factory) {
@@ -27,7 +28,7 @@
   var HEADED = { 'medical history': 'conditions', 'functional assessment': 'functional_limitations', 'posture observation': 'posture_observation', 'posture and observation': 'posture_observation', 'present complaint': '' };
   var PLAN = ['treatment plan', 'treatment', 'treatment goals', 'plan of care', 'plan of treatment', 'short term goals', 'long term goals', 'rehabilitation plan', 'goals', 'treatment modalities planned', 'treatment modalities', 'modalities', 'therapist s name signature'];
   // Who the patient is. Kept out of the notes, because notes can be sent to the AI planner.
-  var WHO = /^(patient('?s)?\s*(name|id|no)|name|age|sex|gender|age\s*\/\s*(sex|gender)|dob|date of birth|phone|mobile|contact|contact no|address|email|date|occupation|reg(istration)?\.?\s*no|uhid|op\s*no|doctor|physiotherapist|therapist|signature|session(\s*(no|number))?)\b\.?/i;
+  var WHO = /^((patient|father|mother|husband|guardian|relative)('?s)?\s*(name|id|no)|name|age|sex|gender|age\s*\/\s*(sex|gender)|dob|date of birth|phone|mobile|contact|contact no|emergency contact|whatsapp|address|city|pin\s*code|email|date|occupation|reg(istration)?\.?\s*no|uhid|op\s*no|doctor|physiotherapist|therapist|signature|session(\s*(no|number))?)\b\.?/i;
   // The same labels when a letter or two was misread; an address must not end up in the notes.
   var WHO_LABELS = ['patient name', 'address', 'occupation', 'phone', 'mobile', 'contact', 'gender'];
   function isWho(text) {
@@ -206,7 +207,7 @@
   function romHeader(text) { return /\bactive\b/i.test(text) && /\bpassive\b/i.test(text) || /^\s*joint\b.*\b(rom|active|passive|pain)\b/i.test(text); }
 
   function parse(pages) {
-    var fields = {}, rom = [], mmt = [], fine = [], notes = [], who = {}, current = null, table = '', inPlan = false, plan = false, inWho = false;
+    var fields = {}, rom = [], mmt = [], fine = [], notes = [], who = {}, current = null, table = '', inPlan = false, plan = false, inWho = false, medical = [], home = false;
 
     function take(field, line, page, text) {
       var f = fields[field.key];
@@ -241,7 +242,9 @@
         if (inPlan && !known && (!hit || /^(duration|affected_side)$/.test(hit.field.key))) return;
         inPlan = false;
 
-        if (!hit && isWho(text)) { identity(text); current = null; return; }
+        if (!hit && isWho(text)) { identity(text); home = /^\W*address/i.test(text); current = null; return; }
+        if (inWho && /^[^:]{2,40}:/.test(text)) inWho = false;           // another heading ends the patient's details
+        if ((!inWho || hit) && !(home && gap < 2.6 && !hit && !known && text.indexOf(':') < 0)) { medical.push(text); home = false; }
         if (known && (!headed || numbered || HEADED[headed])) {
           table = ''; inWho = /^patient (info|details)/.test(known);
           var under = headed && HEADED[headed] && AF.field(HEADED[headed]);
@@ -328,7 +331,12 @@
       return out.some(function (f) { return f.key === d.key && f.value !== null && String(f.value).length; });
     };
 
-    return { fields: out, rom: rom, mmt: mmt, notes: notes, plan: plan, patientName: who.name || '',
+    // An address can run on to the next line, and the name can stand anywhere
+    var words = who.name ? who.name.split(/[^A-Za-z]+/).filter(function (w) { return w.length > 2; }) : [];
+    var medicalText = medical.join('\n');
+    if (words.length) medicalText = medicalText.replace(new RegExp('\\b(' + words.join('|') + ')\\b', 'gi'), 'the patient');
+
+    return { fields: out, rom: rom, mmt: mmt, notes: notes, plan: plan, text: medicalText, patientName: who.name || '',
       missing: FIELDS.filter(function (d) { return !d.beside && !has(d); }).map(function (d) { return { key: d.key, label: d.label }; }) };
   }
 
