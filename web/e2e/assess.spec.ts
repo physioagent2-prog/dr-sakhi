@@ -163,6 +163,7 @@ test("recordings are added to one box; Proceed only reminds, and everything is o
   expect((await c.savedHistory())["Current medications"]).toBe("Metformin");
   await expect(box).toHaveValue(all); await expect(missing).toBeHidden();                 // opens as it was
   await expect(page.locator("#as-generate-plan")).toBeVisible();
+  await expect(page.locator("#as-generate-plan")).toContainText("Start treatment plan");
 
   // The form is there for typing, and is empty
   await page.click("#mode-btn-manual");

@@ -20,8 +20,12 @@ class BillingError(ValueError):
         self.code, self.message, self.status, self.extra = code, message, status, extra
 
 
+def now_ist() -> datetime:
+    return datetime.now(IST)
+
+
 def today_ist() -> date:
-    return datetime.now(IST).date()
+    return now_ist().date()
 
 
 def financial_year(day: date) -> str:

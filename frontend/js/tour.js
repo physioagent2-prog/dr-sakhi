@@ -62,7 +62,7 @@
     var all = [
       { id: 'welcome', center: true, art: 'welcome', title: 'Welcome to Move Better' + (name ? ', ' + name : ''),
         body: 'A two-minute tour of how your clinic runs here: from registering a patient to an approved treatment plan PDF. You can skip it now and restart it any time from Help & guides.',
-        list: [['house', 'Dashboard'], ['user-plus', 'Patients'], ['clipboard-list', 'Assessments'], ['sparkles', 'AI treatment plans'], ['calendar-days', 'Sessions'], ['bot', 'AI chat'], ['file-down', 'PDF reports'], ['building-2', 'Clinic profile']] },
+        list: [['house', 'Dashboard'], ['user-plus', 'Patients'], ['clipboard-list', 'Assessments'], ['clipboard-check', 'Treatment plans'], ['calendar-days', 'Appointments'], ['file-down', 'PDF reports'], ['building-2', 'Clinic profile']] },
       { id: 'dash', screen: 'dashboard', target: '[data-tour=dash-hero]', icon: 'house', title: 'Dashboard: your clinic today',
         body: 'Today\'s summary and the three things you do most: register a patient, start an assessment, open treatment plans.' },
       { id: 'dash-board', screen: 'dashboard', target: '[data-tour=dash-board]', icon: 'calendar-days', title: 'Appointments at a glance',
@@ -70,17 +70,15 @@
       { id: 'register', screen: 'register', target: '[data-tour=nav-register]', icon: 'user-plus', title: 'Patient management',
         body: 'Register saves a new patient; you can book the first session right after, or later from the dashboard. Open any patient from the dashboard to see their details and recovery journey, and to edit them or add medical history.' },
       { id: 'assess', screen: 'assessment', target: '[data-tour=as-picker]', icon: 'clipboard-list', title: 'Patient assessments', clinical: true,
-        body: 'Search the patient, then scan your paper sheet with the camera. You can also fill the form or dictate voice notes. Save as draft to finish later; a completed assessment unlocks the AI treatment plan.' },
-      { id: 'plan', screen: 'treatment-plan', target: function () { return wide() ? '[data-tour=plan-side]' : '.txp-side-toggle'; }, icon: 'sparkles', title: 'AI treatment planning', clinical: true,
-        body: 'Pick a patient here. The AI drafts a plan from their own assessment and your clinic\'s real equipment. Edit strategy, phases, exercises, home programme and safety, then Approve. Nothing is final until you approve it.' },
-      { id: 'sessions', screen: 'treatment-plan', target: '#txp-main', icon: 'calendar-days', title: 'Session management', clinical: true,
-        body: 'After a plan is approved, its sessions appear in this area: Session 01, 02… Each has its own plan, and a record of what actually happened (attendance, pain before and after, exercises done). The next session is planned from that record.' },
-      { id: 'chat', screen: 'treatment-plan', target: '#txp-main', icon: 'bot', title: 'AI chat for each session', clinical: true,
-        body: 'Every session has its own AI chat that knows this patient\'s record, the plan and earlier sessions. When it suggests a change, it is applied only after you tap Approve change.' },
-      { id: 'pdf', screen: 'treatment-plan', target: '#txp-main', icon: 'file-down', title: 'Reports and PDF', clinical: true,
-        body: 'At the bottom of an approved plan, Generate Treatment Plan PDF opens an editable preview. Adjust the wording, then download it. The PDF only ever contains the approved version.' },
+        body: 'Search the patient, then scan your paper sheet with the camera. You can also fill the form or dictate voice notes. Save as draft to finish later; a completed assessment unlocks the treatment plan.' },
+      { id: 'plan', screen: 'treatment-plan', target: '[data-tour=plan-pick]', icon: 'clipboard-check', title: 'Treatment plans', clinical: true,
+        body: 'Choose a patient with a completed assessment. Your own instructions are optional. In the Treatment Assistant the first message is ready: tap Send. It asks for what is missing, then tap Proceed.' },
+      { id: 'sessions', screen: 'treatment-plan', target: '#txp-main', icon: 'calendar-days', title: 'Approve and book', clinical: true,
+        body: 'Edit the plan and approve it with the fee. Choose the staff member and book all sessions in one go. Tap any session later to change, reschedule or cancel it.' },
+      { id: 'pdf', screen: 'treatment-plan', target: '#txp-main', icon: 'file-down', title: 'PDF on your letterhead', clinical: true,
+        body: 'At the bottom: the Appointment Plan with every date and time, and the treatment plan for the patient.' },
       { id: 'clinic', screen: 'dashboard', target: '[data-tour=nav-more]', icon: 'building-2', title: 'Clinic profile and settings',
-        body: (canEditClinic() ? 'More holds Clinic Profile (hours, services, rooms and equipment the AI plans with), Team (invite colleagues, set roles), Devices & security and Admin.'
+        body: (canEditClinic() ? 'More holds Clinic Profile (hours, services, rooms and equipment used for the plans), Team (invite colleagues, set roles), Devices & security and Admin.'
           : 'More holds Clinic Profile (view your clinic\'s details), Team and Devices & security. Only the owner or an admin can change the clinic profile.') + ' Help & guides is there too.' },
       { id: 'done', target: '#a-help', icon: 'circle-check', title: 'You\'re all set',
         body: 'Tap this help button any time for quick guides, answers to common questions, or to take this tour again.', finish: true }
@@ -256,8 +254,8 @@
   /* ---------------- first-visit tips (contextual help) ---------------- */
   var TIPS = {
     register: { icon: 'user-plus', t: 'Registering a patient', p: 'Name, age, gender and phone are required; the age fills in from the date of birth. Tap Save patient, then book the appointment now or later from New patients on the dashboard.' },
-    assessment: { icon: 'clipboard-list', t: 'Recording an assessment', p: 'Search the patient, then scan your paper sheet, fill the form or use voice notes. Drafts can be finished later; a completed assessment unlocks the AI plan.', clinical: true },
-    'treatment-plan': { icon: 'sparkles', t: 'AI treatment planning', p: 'Choose a patient with a completed assessment. AI output stays a draft until you approve it, and only approved versions go into the PDF.', clinical: true },
+    assessment: { icon: 'clipboard-list', t: 'Recording an assessment', p: 'Search the patient, then scan your paper sheet, fill the form or use voice notes. Drafts can be finished later; a completed assessment unlocks the treatment plan.', clinical: true },
+    'treatment-plan': { icon: 'clipboard-check', t: 'Treatment plans', p: 'Choose a patient with a completed assessment. Nothing is final until you approve it, and earlier plans stay in Plan History.', clinical: true },
     admin: { icon: 'shield-check', t: 'Administration', p: 'Clinic profile, team and device security live here. Owners and admins can change them; everyone else can view.' }
   };
   function currentScreen() { var s = $('#app-section .section.active'); return s ? s.id : ''; }
@@ -301,24 +299,23 @@
       'Or choose Voice notes, tap the microphone and speak. Your words appear in the box; record again to add more. Tap Proceed to see a few details you may want to add, then Continue, or Add more.',
       'Medical history is saved in the patient\'s record, so it is already filled next time. The treatment plan is made on the Plan page.',
       'Save as draft to finish later, or Save assessment to complete it.',
-      'Once completed, Generate Treatment Plan takes you straight to AI planning for that assessment.'] },
-    { id: 'treatment-plan', icon: 'sparkles', t: 'AI treatment planning', s: 'Generate, edit and approve', clinical: true, steps: [
-      'Open Plan and choose a patient. Each completed assessment can have its own plan.',
-      'Generate AI Treatment Plan. You can add instructions first, e.g. "patient cannot kneel".',
-      'Review the tabs: Strategy, Phases, Exercises (approve or reject each), Home programme, Safety, Versions.',
-      'Approve plan locks a version. Later edits create a new draft until you approve again.'] },
-    { id: 'sessions', icon: 'calendar-days', t: 'Sessions and progress', s: 'Plan each visit from real outcomes', clinical: true, steps: [
-      'After approval, Session 01 appears under the plan with objectives, structure and exercises.',
-      'After the visit, fill the session record: attendance, pain before and after, exercises done, findings.',
-      'Add the next session. The AI plans it from what actually happened, never from the plan alone.'] },
-    { id: 'chat', icon: 'bot', t: 'AI chat', s: 'Ask about this patient and session', clinical: true, steps: [
-      'Each session has its own chat that knows the patient\'s record, the plan and earlier sessions.',
-      'Use a suggested question or type your own.',
-      'If the AI proposes a change, nothing happens until you tap Approve change; it then becomes a new session version.'] },
-    { id: 'pdf', icon: 'file-down', t: 'Reports and PDF', s: 'Preview, edit wording, download', clinical: true, steps: [
-      'Approve the plan first. Then tap Generate Treatment Plan PDF at the bottom of the plan.',
-      'The preview is editable: adjust wording and save it.',
-      'Download the PDF. On the Android app it is saved to Downloads.'] },
+      'Once completed, Start treatment plan opens the Treatment Plan page for that patient.'] },
+    { id: 'treatment-plan', icon: 'clipboard-check', t: 'Treatment plans', s: 'Instructions, assistant, approve', clinical: true, steps: [
+      'Open Plan and search the patient by name or phone. Their registration and assessment appear.',
+      'Write or speak Additional Treatment Instructions, e.g. "avoid squats", and tap Submit. They come first in the plan.',
+      'The Treatment Assistant asks for what is missing. Answer, or tap Proceed.',
+      'Check Strategy, Phases, Exercises, Home programme and Safety. Everything can be changed.',
+      'Tap Approve Treatment Plan and set the fee per session. Later changes need a new approval; Plan History keeps every plan.'] },
+    { id: 'sessions', icon: 'calendar-days', t: 'Booking all sessions', s: 'Staff member, dates and times', clinical: true, steps: [
+      'After approval, choose who treats the patient. You see how much each person is booked.',
+      'Tap Schedule, pick the times of the first week, then Repeat weekly. Red times are taken.',
+      'Set a session to Pending if the patient has not confirmed the time yet.',
+      'Tap a session in the Appointment Summary to change its date, time, status or staff member, or to cancel it.',
+      'The dashboard shows the same appointments.'] },
+    { id: 'pdf', icon: 'file-down', t: 'PDFs for the patient', s: 'On your clinic letterhead', clinical: true, steps: [
+      'Generate Appointment Plan PDF lists every session with date, day, time and status. Make it again after a change.',
+      'Treatment plan PDF opens a preview. Change the wording if needed, then tap Generate PDF.',
+      'The letterhead uses your Clinic Profile and the logo under Billing → Settings. On the Android app PDFs are saved to Downloads.'] },
     { id: 'billing', icon: 'receipt-indian-rupee', t: 'Billing, invoices and payments', s: 'From a finished session to a paid invoice', steps: [
       'First time: Billing → Settings for GST status, invoice numbers and how patients pay. Billing → Prices for what you charge. Only the owner or an admin can change these.',
       'Tap Create invoice, choose the patient and tick their sessions. A session can be on one invoice only.',
@@ -327,17 +324,17 @@
       'Record each payment as you receive it. Part payments are fine; every payment has its own receipt.',
       'A mistake? The owner or an admin cancels the invoice, which makes a credit note, then makes a corrected one.'] },
     { id: 'admin', icon: 'building-2', t: 'Clinic profile and settings', s: 'Clinic details, team, security', steps: [
-      'More → Clinic Profile: hours, services, rooms, equipment and how long cancelled appointments are kept. The AI only suggests equipment you have.',
+      'More → Clinic Profile: hours, services, rooms, equipment and how long cancelled appointments are kept. Plans only use equipment you have.',
       'More → Team: invite colleagues by email and set their role (Admin, Doctor, Front desk).',
       'More → Devices & security: see signed-in devices, sign them out, change your password.'] }
   ];
   var FAQ = [
-    ['Is the AI plan used automatically?', 'No. Everything the AI writes is a draft. You edit it and only an approved version is used for sessions and the PDF.'],
-    ['Why is Generate Treatment Plan greyed out?', 'The assessment must be completed (not a draft), and AI must be switched on for your clinic. Finish the assessment and try again.'],
+    ['Is a generated plan used automatically?', 'No. It is a draft until you approve it. Only the approved plan is used for appointments and PDFs.'],
+    ['Why can\'t I start a treatment plan?', 'The assessment must be completed, not a draft. Finish the assessment and try again.'],
     ['How do I restore a cancelled appointment?', 'Open the trash button on the Dashboard. Cancelled items stay there for {trash}. Tap Restore: the old time comes back if it is still free, otherwise pick a new time or restore without a time.'],
     ['Can I change how long cancelled appointments are kept?', 'Yes. The owner or an admin opens More → Clinic Profile → Edit and picks a time under "Delete cancelled appointments after". It applies to appointments cancelled from then on.'],
     ['Who can see my patients?', 'Only people in your clinic\'s team. Each clinic\'s data is kept separate, and you can sign out any device from Devices & security.'],
-    ['What can front-desk staff do?', 'Register patients, manage appointments, make invoices and record payments. Assessments, treatment plans and AI chat are for owners, admins and doctors.'],
+    ['What can front-desk staff do?', 'Register patients, manage appointments, make invoices and record payments. Assessments and treatment plans are for owners, admins and doctors.'],
     ['Can I use voice instead of typing?', 'Yes. In Assess choose Voice notes, record or upload audio, and your words appear in a box. Proceed shows a few details you may want to add; you can add them or just continue.'],
     ['Can I edit an invoice after generating it?', 'No, so your records stay correct for tax. The owner or an admin can cancel it, which makes a credit note, and then make a corrected invoice.'],
     ['How do I see the tour again?', 'Open Help & guides and tap Restart the tour.']
@@ -345,7 +342,7 @@
   var helpRoot = null;
   function helpHtml(focus) {
     var g = GUIDES.filter(function (x) { return !x.clinical || clinical(); });
-    var flow = [['user-plus', 'Register'], ['calendar-days', 'Schedule'], ['clipboard-list', 'Assess'], ['sparkles', 'AI plan'], ['circle-check', 'Approve'], ['activity', 'Sessions'], ['file-down', 'PDF']]
+    var flow = [['user-plus', 'Register'], ['calendar-days', 'Schedule'], ['clipboard-list', 'Assess'], ['clipboard-check', 'Plan'], ['circle-check', 'Approve'], ['activity', 'Sessions'], ['file-down', 'PDF']]
       .filter(function (x, i) { return clinical() || i < 2; });
     return '<div class="ds-help-panel" role="dialog" aria-modal="true" aria-labelledby="ds-help-t">' +
       '<div class="ds-help-head"><div><h2 id="ds-help-t">Help &amp; guides</h2><p>Short guides for every part of Move Better</p></div>' +

@@ -3,8 +3,15 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from .. import repository
-from ..schemas import Appointment, AppointmentIn, AppointmentRestore, AppointmentUpdate, CancelPreview
+from .. import repository, scheduling
+from ..schemas import (
+    Appointment,
+    AppointmentIn,
+    AppointmentRestore,
+    AppointmentUpdate,
+    CancelPreview,
+    SchedulingOptions,
+)
 from ..security import Context, get_context
 from .patients import stale
 
@@ -22,15 +29,37 @@ def _slot_taken(date: str, time: str) -> HTTPException:
     return HTTPException(status.HTTP_409_CONFLICT, f"{time} on {date} was just booked by someone else")
 
 
-def _check_slot(ctx: Context, date: str, time: str, exclude_id: str = "") -> None:
-    if not date or not time:
+def _check_slot(ctx: Context, appt: dict, exclude_id: str = "") -> None:
+    if not appt["date"] or not appt["time"]:
         return  # an unscheduled request holds no slot
-    clash = ctx.repo.find_slot_conflict(date, time, exclude_id)
+    staff_id = appt.get("staff_id") or ""
+    clash = ctx.repo.find_slot_conflict(appt["date"], appt["time"], exclude_id, staff_id,
+                                        repository.appointment_minutes(appt))
     if clash:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            f"{time} on {date} is already booked for {clash['patient_name']}",
-        )
+        if staff_id and clash.get("staff_id") == staff_id:
+            message = f"{appt['staff_name']} is already booked at {scheduling.clock(clash['time'])} for {clash['patient_name']}"
+        else:
+            message = f"{appt['time']} on {appt['date']} is already booked for {clash['patient_name']}"
+        raise HTTPException(status.HTTP_409_CONFLICT, message)
+
+
+def staff_fields(ctx: Context, staff_id: str) -> dict:
+    """What an appointment keeps about the person who takes it. Only someone active can be chosen."""
+    if not staff_id:
+        return {"staff_id": "", "staff_name": "", "duration_minutes": 0}
+    m = scheduling.member(ctx.repo, staff_id)
+    if m is None:
+        raise HTTPException(422, {"code": "staff_not_active",
+                                  "message": "This staff member is not active in your clinic. Choose someone else."})
+    return {"staff_id": m["id"], "staff_name": m["name"], "duration_minutes": scheduling.hours(ctx.repo)["session_minutes"]}
+
+
+def _check_open(ctx: Context, appt: dict) -> None:
+    """With a staff member chosen, the time must be one the clinic is open for. Without one, a walk-in can come any time."""
+    if appt.get("staff_id") and appt["date"] and appt["time"]:
+        closed = scheduling.closed_reason(scheduling.hours(ctx.repo), appt["date"], appt["time"], repository.appointment_minutes(appt))
+        if closed:
+            raise HTTPException(422, {"code": "clinic_closed", "message": closed})
 
 
 @router.get("", response_model=List[Appointment])
@@ -48,6 +77,12 @@ def list_cancelled(ctx: Context = Depends(get_context)):
     return ctx.repo.list_cancelled_appointments()
 
 
+@router.get("/options", response_model=SchedulingOptions)
+def scheduling_options(ctx: Context = Depends(get_context)):
+    """The clinic's hours and everyone who can take an appointment, for the scheduler."""
+    return scheduling.options(ctx.repo)
+
+
 @router.post("", response_model=Appointment, status_code=status.HTTP_201_CREATED)
 def book_appointment(body: AppointmentIn, ctx: Context = Depends(get_context)):
     # The patient must belong to the caller's clinic; another clinic's patient id is simply not found.
@@ -57,7 +92,9 @@ def book_appointment(body: AppointmentIn, ctx: Context = Depends(get_context)):
     data = body.model_dump(mode="json")
     data["date"] = data["date"] or ""
     data["time"] = data["time"] or ""
-    _check_slot(ctx, data["date"], data["time"])
+    data.update(staff_fields(ctx, data["staff_id"]))
+    _check_open(ctx, data)
+    _check_slot(ctx, data)
     try:
         appt = ctx.repo.create_appointment(data, patient_name=patient["full_name"])
     except repository.SlotTaken:
@@ -87,8 +124,18 @@ def update_appointment(appt_id: str, body: AppointmentUpdate, ctx: Context = Dep
     new_status = changes.get("status", appt["status"])
     if new_status == "Confirmed" and not (changes.get("date", appt["date"]) and changes.get("time", appt["time"])):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Pick a date and time before confirming")
+    if "staff_id" in changes:
+        if changes["staff_id"] == (appt.get("staff_id") or ""):
+            changes.pop("staff_id")
+        else:
+            changes.update(staff_fields(ctx, changes["staff_id"]))
+    new = {**appt, **changes}
     if new_status != "Cancelled":
-        _check_slot(ctx, changes.get("date", appt["date"]), changes.get("time", appt["time"]), exclude_id=appt_id)
+        if any(new.get(k) != appt.get(k) for k in ("date", "time", "staff_id")):
+            _check_open(ctx, new)
+        _check_slot(ctx, new, exclude_id=appt_id)
+    if not changes:
+        return appt
     return _update(ctx, appt_id, changes, expected)
 
 
@@ -152,7 +199,9 @@ def restore_appointment(appt_id: str, body: Optional[AppointmentRestore] = None,
         new_date = body.date.isoformat()
         if new_date < date.today().isoformat():
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Pick today or a later date")
-        _check_slot(ctx, new_date, body.time, exclude_id=appt_id)
+        moved = {**appt, "date": new_date, "time": body.time}
+        _check_open(ctx, moved)
+        _check_slot(ctx, moved, exclude_id=appt_id)
         return _update(ctx, appt_id, {"status": body.status, "date": new_date, "time": body.time}, action="restore")
 
     # Back to the old slot, if it still works
@@ -163,7 +212,8 @@ def restore_appointment(appt_id: str, body: Optional[AppointmentRestore] = None,
             appt,
         )
     if appt["date"] and appt["time"]:
-        clash = ctx.repo.find_slot_conflict(appt["date"], appt["time"], exclude_id=appt_id)
+        clash = ctx.repo.find_slot_conflict(appt["date"], appt["time"], appt_id, appt.get("staff_id") or "",
+                                            repository.appointment_minutes(appt))
         if clash:
             raise _restore_conflict(
                 "restore_slot_taken",

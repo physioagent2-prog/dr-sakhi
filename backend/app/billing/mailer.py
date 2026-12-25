@@ -202,7 +202,7 @@ def _send(raw: bytes, sender: str, to: str, tags: dict) -> dict:
     return {"status": "unconfirmed" if failure == "unconfirmed" else "failed", "failure": failure, "attempts": attempt}
 
 
-def send_document(st: BillingStore, d: dict, patient: dict, data: dict, settings: dict, logo: Optional[bytes], actor: dict) -> dict:
+def send_document(st: BillingStore, d: dict, patient: dict, data: dict, settings: dict, pad: Optional[dict], actor: dict) -> dict:
     head, kind, clinic_id = d["head"], data["document"], st.r.clinic_id
     email_id = derived_id("email", head["id"], data["request_id"])
     existing = st.email(head["id"], email_id)
@@ -232,11 +232,11 @@ def send_document(st: BillingStore, d: dict, patient: dict, data: dict, settings
         raise BillingError("email_busy", "Someone is sending this invoice right now. Please wait a moment.", 409)
     try:
         if kind == "receipt":
-            number, attachment = payment["receipt_number"], pdf.receipt_pdf(d, payment, logo)
+            number, attachment = payment["receipt_number"], pdf.receipt_pdf(d, payment, pad)
         elif kind == "credit_note":
-            number, attachment = d["credit_note"]["number"], pdf.credit_note_pdf(d, logo)
+            number, attachment = d["credit_note"]["number"], pdf.credit_note_pdf(d, pad)
         else:
-            number, attachment = head["number"], pdf.invoice_pdf(d, logo)
+            number, attachment = head["number"], pdf.invoice_pdf(d, pad)
         content = compose(d, kind, payment)
         rec = {"id": email_id, "invoice_id": head["id"], "document": kind, "number": number, "payment_id": data["payment_id"], "to": to,
                "from_email": sender, "subject": content["subject"], "status": "sending", "failure": "", "attempts": 0, "message_id": "",

@@ -1,210 +1,217 @@
 /* =====================================================================
-   AI Treatment Planning (Treatment Plan tab)
-   Talks to /api/treatment/* (backend/app/routes/treatment.py). Everything the AI writes is a draft:
-   the doctor edits, approves, and only the approved version goes into the PDF.
+   Treatment Plan page, top to bottom: patient, additional instructions, Treatment Assistant, the plan, approval,
+   staff member, appointments, PDFs. Talks to /api/treatment/* (backend/app/routes/treatment.py).
+   Everything generated is a draft: the doctor edits and approves it. An approved plan stays in the Plan History.
    ===================================================================== */
 (function () {
   'use strict';
 
   const S = {
-    overview: null, patientId: null, planId: null, ctx: null, plan: null, sessions: [],
-    sessionNo: null, session: null, chat: [], prev: null, tab: 'strategy', filter: '',
-    saving: { plan: false, session: false }, dirty: { plan: false, session: false }, timers: {},
-    busy: false, usage: null, sideOpen: false,
+    overview: null, pid: null, ctx: null, session: null,       // session = the assessment the plan is made from
+    planId: null, plan: null, chat: [], appts: [], tab: 'strategy', openEx: new Set(),
+    dirty: false, saving: false, timer: null, making: null, chatBusy: false, sending: false, load: 0, staffOpen: false,
   };
 
   // ------------------------------------------------------------------ helpers
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const pad = n => String(n).padStart(2, '0');
-  const toast = (m, t) => (typeof showToast === 'function' ? showToast(esc(m), t || 'success') : alert(m));
+  const toast = (m, t) => showToast(esc(m), t || 'success');
   const lines = v => Array.isArray(v) ? v.join('\n') : (v || '');
   const api = (path, method, body) => API._fetch('/treatment' + path, method || 'GET', body === undefined ? null : body);
-  const pbase = () => `/patients/${S.patientId}/plans/${S.planId}`;
+  const pbase = () => `/patients/${S.pid}/plans/${S.planId}`;
   const root = () => $('#txp-root');
+  const ic = (n, sz) => DS.icon(n, sz || 18);
+  const errMsg = e => (e && e.message) || 'Something went wrong. Please try again.';
+  const rupees = paise => '₹' + (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 });
+  /** The plan on the page. A new one waits in the chat until the doctor says yes to its weeks and sessions. */
+  const content = () => S.plan && !S.plan.proposed && S.plan.content;
+  const proposed = () => S.plan && S.plan.proposed && S.plan.content;
+  const care = () => S.plan && S.plan.care;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const day = iso => iso ? Slots.longDay(Slots.iso(new Date(iso))) : '';
+  const dayTime = iso => { const d = new Date(iso); return `${Slots.longDay(Slots.iso(d))}, ${Slots.clock(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)}`; };
+  const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  function getPath(obj, path) { return path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj); }
   function setPath(obj, path, val) {
     const ks = path.split('.'); let o = obj;
     for (let i = 0; i < ks.length - 1; i++) { if (o[ks[i]] == null) o[ks[i]] = /^\d+$/.test(ks[i + 1]) ? [] : {}; o = o[ks[i]]; }
     o[ks[ks.length - 1]] = val;
   }
   function parseVal(el) {
-    const t = el.dataset.type, v = el.type === 'checkbox' ? el.checked : el.value;
+    const t = el.dataset.type, v = el.value;
     if (t === 'int') return parseInt(v, 10) || 0;
     if (t === 'lines') return String(v).split('\n').map(x => x.trim()).filter(Boolean);
     if (t === 'csv') return String(v).split(',').map(x => x.trim()).filter(Boolean);
     return v;
   }
-  function errMsg(e) { return (e && e.message) || 'Something went wrong. Please try again.'; }
-  const ic = (n, sz) => (window.DS ? window.DS.icon(n, sz || 18) : '');
-  const EMPTY_MAIN = () => (window.DS
-    ? `<div class="txp-card txp-welcome">${window.DS.empty({ art: 'plan', title: 'Pick a patient to plan their care', text: 'Choose a patient from the list, or open a completed assessment and tap Generate Treatment Plan. AI drafts stay drafts until you approve them.' })}
-        <ol class="txp-howto"><li>${ic('clipboard-check', 16)}<span><b>Assessment</b>Complete it first</span></li><li>${ic('sparkles', 16)}<span><b>AI draft</b>Generate and edit</span></li><li>${ic('circle-check', 16)}<span><b>Approve</b>Lock a version</span></li><li>${ic('file-down', 16)}<span><b>Sessions &amp; PDF</b>Plan visits, export</span></li></ol></div>`
-    : '<div class="txp-empty">Choose a patient on the left, or open a completed assessment and tap <b>Generate Treatment Plan</b>.</div>');
-  function srcBadge(src) {
-    const m = { ai: ['AI draft', 'ai'], doctor: ['Doctor edited', 'dr'], chat: ['Chat change', 'chat'] }[src] || ['', ''];
-    return m[0] ? `<span class="txp-badge ${m[1]}">${m[0]}</span>` : '';
-  }
   function setBusy(on, text) {
-    S.busy = on;
     const o = $('#txp-busy');
     if (!o) return;
     o.style.display = on ? 'flex' : 'none';
     if (text) $('#txp-busy-text').textContent = text;
   }
 
-  // ------------------------------------------------------------------ shell
+  // ------------------------------------------------------------------ page
   function shell() {
     const sec = document.getElementById('treatment-plan');
-    if (!sec || $('#txp-root')) return;
+    if (!sec || root()) return;
     sec.innerHTML = `
       <div id="txp-root" class="txp">
-        <div class="txp-top">
-          <div class="txp-top-l"><span class="txp-top-ic">${ic('sparkles', 22)}</span><div><h2 class="txp-h1">AI Treatment Planning</h2>
-          <div class="txp-sub">Individual plans from the patient's own assessment and your clinic's real equipment. AI output is a draft until you approve it.</div></div></div>
-          <div id="txp-usage" class="txp-usage" data-tip="Estimated AI spend and today's limits for this clinic"></div>
-        </div>
-        <button class="txp-side-toggle" onclick="TreatmentAI.toggleSide()">${ic('users', 18)} Patients and sessions</button>
-        <div class="txp-layout">
-          <aside id="txp-side" class="txp-side" data-tour="plan-side">${window.DS ? window.DS.skeleton(4, 'card') : ''}</aside>
-          <main id="txp-main" class="txp-main">${EMPTY_MAIN()}</main>
-        </div>
-        <div id="txp-busy" class="txp-busy" style="display:none"><div class="txp-spin"></div><div id="txp-busy-text">Working…</div></div>
+        <div class="txp-top"><div class="txp-top-l"><span class="txp-top-ic">${ic('clipboard-check', 22)}</span>
+          <div><h2 class="txp-h1">Treatment Plan</h2><div class="txp-sub">Choose a patient, add your instructions, approve, then book.</div></div></div></div>
+        <main class="txp-main" id="txp-main">
+          <div id="txp-pick" data-tour="plan-pick"></div>
+          <div id="txp-ctx"></div>
+          <div id="txp-instr"></div>
+          <div id="txp-chat"></div>
+          <div id="txp-plan"></div>
+          <div id="txp-care"></div>
+        </main>
+        <div id="txp-busy" class="txp-busy" style="display:none"><div class="txp-spin"></div><div id="txp-busy-text"></div></div>
         <div id="txp-modal" class="txp-modal" style="display:none"></div>
       </div>`;
+    root().addEventListener('input', onInput);
+    root().addEventListener('change', onInput);
+    root().addEventListener('toggle', e => {
+      const id = e.target.dataset && e.target.dataset.ex;
+      if (id) S.openEx[e.target.open ? 'add' : 'delete'](id);
+    }, true);
   }
 
   async function loadOverview() {
-    try {
-      S.overview = await api('/overview');
-    } catch (e) {
-      $('#txp-side').innerHTML = `<div class="txp-err">${esc(errMsg(e))} <button class="txp-link" onclick="TreatmentAI.refresh()">Retry</button></div>`;
+    if (!S.overview && !S.pid) $('#txp-pick').innerHTML = `<div class="txp-card">${DS.skeleton(4)}</div>`;
+    try { S.overview = await api('/overview'); }
+    catch (e) {
+      if (!S.pid) $('#txp-pick').innerHTML = `<div class="txp-card txp-err">${esc(errMsg(e))} <button class="txp-link" onclick="TreatmentAI.refresh()">Try again</button></div>`;
       return;
     }
-    renderSide();
-    loadUsage();
+    if (!S.pid) renderPick();
   }
 
-  async function loadUsage() {
-    try {
-      const u = await api('/usage'); S.usage = u;
-      const el = $('#txp-usage'); if (!el) return;
-      el.innerHTML = `<span title="Estimated AI spend this month for this server">AI this month: <b>$${u.estimated_usd.toFixed(3)}</b> of $${u.budget_usd.toFixed(2)} cap</span>`
-        + (u.today ? `<span>Today: ${u.today.generations}/${u.today.generation_limit} plans · ${u.today.chats}/${u.today.chat_limit} chats</span>` : '');
-    } catch (_) { /* usage is informational */ }
-  }
-
+  // ------------------------------------------------------------------ 1. patient
   // Name: every word typed must appear (any order, any case). Phone: digits only, so "+91 98765" finds "9876543210".
   function matches(p, q) {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return true;
-    const name = (p.full_name || '').toLowerCase();
-    const digits = q.replace(/\D/g, '');
-    const phone = (p.phone || '').replace(/\D/g, '');
+    const name = (p.full_name || '').toLowerCase(), digits = q.replace(/\D/g, ''), phone = (p.phone || '').replace(/\D/g, '');
     if (digits.length >= 3 && phone && (phone.includes(digits) || digits.includes(phone.slice(-10)))) return true;
     return words.every(w => name.includes(w));
   }
+  const pill = s => s === 'approved' ? '<span class="ds-pill ok">Approved</span>' : s === 'draft' ? '<span class="ds-pill warn">Draft</span>' : '';
+  const who = p => [p.age == null ? '' : `${p.age} years`, p.gender].filter(Boolean).join(' · ');
 
-  // The search box is drawn once and keeps focus and the phone keyboard; only the list below it redraws.
-  function renderSide() {
-    const side = $('#txp-side'); if (!side || !S.overview) return;
-    if (!$('#txp-search', side)) {
-      side.innerHTML = `
-        <div class="txp-search-wrap" style="position:relative">
-          <input id="txp-search" class="txp-input" type="search" inputmode="search" autocomplete="off" enterkeyhint="search"
-            placeholder="Search patient by name or phone" aria-label="Search patient by name or phone" oninput="TreatmentAI.search(this.value)">
-        </div>
-        <div id="txp-search-count" class="txp-muted txp-small" style="margin:6px 2px 0"></div>
-        ${S.overview.ai_enabled ? '' : '<div class="txp-warn">AI is switched off on this server. You can still view and edit plans.</div>'}
-        <div class="txp-plist" id="txp-plist"></div>`;
-      $('#txp-search', side).value = S.filter;
+  function renderPick() {
+    const box = $('#txp-pick');
+    if (S.pid) { box.innerHTML = ''; return; }
+    if (!S.overview) return;
+    if (!$('#txp-search')) {
+      box.innerHTML = `
+        <div class="txp-card">
+          <label class="txp-lead" for="txp-search">Select patient</label>
+          <div class="txp-search-wrap">${ic('search', 18)}
+            <input id="txp-search" class="txp-input" type="search" autocomplete="off" enterkeyhint="search" placeholder="Search by name or phone"
+              role="combobox" aria-expanded="true" aria-controls="txp-results" oninput="TreatmentAI.search()" onkeydown="TreatmentAI.searchKey(event)"></div>
+          ${S.overview.ai_enabled ? '' : '<div class="txp-warn">New plans can\'t be generated on this server. Saved plans still open.</div>'}
+          <div id="txp-results" class="txp-results" role="listbox" aria-label="Patients"></div>
+        </div>`;
     }
-    renderList();
+    renderResults();
   }
 
-  function renderList() {
-    const list = $('#txp-plist'); if (!list || !S.overview) return;
-    const q = S.filter.trim();
-    const rows = S.overview.patients.filter(p => matches(p, q));
-    const count = $('#txp-search-count');
-    if (count) count.textContent = q ? `${rows.length} of ${S.overview.patients.length} patients` : `${S.overview.patients.length} patients`;
-    list.innerHTML = rows.map(p => `
-        <div class="txp-pt ${p.patient_id === S.patientId ? 'on' : ''}">
-          <button class="txp-pt-name" onclick="TreatmentAI.openPatient('${p.patient_id}')">${esc(p.full_name)}
-            <span>${p.phone ? esc(p.phone) + ' · ' : ''}${p.plans.length ? p.plans.length + ' plan' + (p.plans.length > 1 ? 's' : '') : 'No plan yet'}</span></button>
-          ${p.plans.map(pl => `
-            <div class="txp-plan-row ${p.patient_id === S.patientId && pl.id === S.planId ? 'on' : ''}">
-              <button class="txp-link" onclick="TreatmentAI.openPlan('${p.patient_id}','${pl.id}')">${assessmentLabel(pl.assessment_session)} plan · <i>${esc(pl.status === 'approved' ? 'Approved' : pl.status === 'empty' ? 'Not generated' : 'Draft')}</i></button>
-              <div class="txp-sess">${(pl.sessions || []).map(s => `
-                <button class="txp-sess-chip ${s.status === 'completed' ? 'done' : ''} ${p.patient_id === S.patientId && pl.id === S.planId && s.number === S.sessionNo ? 'on' : ''}"
-                  onclick="TreatmentAI.openPlan('${p.patient_id}','${pl.id}',${s.number})">Session ${pad(s.number)}${s.approved ? ' ✓' : ''}</button>`).join('')}</div>
-            </div>`).join('')}
-        </div>`).join('') || `<div class="txp-muted">${q ? 'No patient matches “' + esc(q) + '”. Try part of the name or the last digits of the phone.' : 'No patients yet. Register a patient first.'}</div>`;
+  function renderResults() {
+    const list = $('#txp-results'); if (!list) return;
+    const q = $('#txp-search').value.trim(), all = S.overview.patients;
+    const rows = (q ? all.filter(p => matches(p, q)) : all).slice(0, 30);
+    list.innerHTML = (q || !rows.some(p => p.status) ? '' : '<div class="txp-muted txp-small">Latest plans first</div>') + rows.map(p => `
+      <button type="button" class="txp-pt" role="option" data-pid="${p.patient_id}" onclick="TreatmentAI.openPatient('${p.patient_id}')">
+        <span class="txp-pt-av">${esc((p.full_name || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span>
+        <span class="txp-pt-txt"><b>${esc(p.full_name)}</b><small>${esc([who(p), p.phone].filter(Boolean).join(' · ') || 'No details yet')}</small></span>
+        ${pill(p.status)}</button>`).join('')
+      || `<div class="txp-muted">${q ? 'No patient found. Try part of the name or the phone number.' : 'No patients yet. Register a patient first.'}</div>`;
+  }
+  function searchKey(e) {
+    const first = $('#txp-results .txp-pt');
+    if (e.key === 'Enter' && first) { e.preventDefault(); first.click(); }
+    if (e.key === 'ArrowDown' && first) { e.preventDefault(); first.focus(); }
   }
 
-  // ------------------------------------------------------------------ open patient / plan
-  async function openPatient(pid) {
-    S.patientId = pid; S.planId = null; S.plan = null; S.sessionNo = null; S.session = null;
-    S.sideOpen = false; $('#txp-side') && $('#txp-side').classList.remove('open');
-    renderSide();
-    $('#txp-main').innerHTML = window.DS ? `<div class="txp-card">${window.DS.skeleton(5)}</div>` : '<div class="txp-loading">Loading patient…</div>';
+  /** Shows the patient with everything recorded, and their latest plan if there is one. Makes nothing new.
+      planId: one plan; session: the assessment a plan is wanted for. */
+  async function openPatient(pid, { planId, session } = {}) {
+    if (S.making) { toast('A plan is being generated. One moment.', 'warning'); return; }
+    if (!(await flush())) return;
+    if (typeof mediaRecorder !== 'undefined' && mediaRecorder && mediaRecorder.state === 'recording') { toast('Stop the recording first.', 'warning'); return; }
+    const load = ++S.load;
+    Object.assign(S, { pid, ctx: null, session: null, planId: null, plan: null, chat: [], appts: [], tab: 'strategy', staffOpen: false });
+    S.openEx.clear();
+    ['pick', 'instr', 'chat', 'plan', 'care'].forEach(x => { $('#txp-' + x).innerHTML = ''; });
+    $('#txp-ctx').innerHTML = `<div class="txp-card">${DS.skeleton(5)}</div>`;
     try {
-      S.ctx = await api(`/patients/${pid}/context`);
+      let ctx = await api(`/patients/${pid}/context${session ? `?assessment_session=${session}` : ''}`);
+      const plan = planId ? ctx.plans.find(p => p.id === planId) : ctx.plans.find(p => !session || p.assessment_session === session);
+      const ready = (ctx.context.assessment_sessions || []).filter(a => a.status === 'completed').map(a => a.session_number);
+      const want = plan ? plan.assessment_session : session || (ready.length ? Math.max(...ready) : null);
+      const [right, data] = await Promise.all([
+        want && want !== (ctx.context.assessment || {}).session_number ? api(`/patients/${pid}/context?assessment_session=${want}`) : ctx,
+        plan ? api(`/patients/${pid}/plans/${plan.id}`) : null,
+        Slots.load().catch(() => null)]);
+      if (load !== S.load) return;
+      ctx = right;
+      Object.assign(S, { ctx, session: want });
+      if (data) Object.assign(S, { planId: plan.id, plan: data.plan, chat: data.chat, appts: data.appointments });
     } catch (e) {
-      $('#txp-main').innerHTML = `<div class="txp-err">${esc(errMsg(e))}</div>`; return;
-    }
-    const sessions = S.ctx.context.assessment_sessions || [];
-    $('#txp-main').innerHTML = `
-      ${contextHtml(S.ctx, false)}
-      <div class="txp-card"><h3 class="txp-hic">${ic('clipboard-check')} Treatment plans by assessment</h3>
-        ${sessions.length ? sessions.map(a => {
-          const pl = (S.ctx.plans || []).find(p => p.assessment_session === a.session_number);
-          return `<div class="txp-arow"><div><b>${assessmentLabel(a.session_number)}</b> · ${esc(a.date)} · ${a.status === 'completed' ? 'Completed' : 'Draft'}</div>
-            ${a.status === 'completed'
-              ? `<button class="btn btn-primary" onclick="TreatmentAI.openFromAssessment('${pid}',${a.session_number})">${pl ? 'Open treatment plan' : 'Start treatment planning'}</button>`
-              : '<span class="txp-muted">Finish this assessment first</span>'}</div>`;
-        }).join('') : '<div class="txp-muted">This patient has no assessment yet. Complete an assessment first.</div>'}
-      </div>`;
-  }
-
-  async function openFromAssessment(pid, assessmentSession) {
-    if (typeof show === 'function') {
-      const btn = Array.from(document.querySelectorAll('.nav-btn')).find(b => (b.getAttribute('onclick') || '').includes("'treatment-plan'"));
-      show('treatment-plan', btn);
-    }
-    if (typeof closeViewPanel === 'function') { try { closeViewPanel(); } catch (_) { /* not open */ } }
-    shell();
-    try {
-      const plan = await api(`/patients/${pid}/plans`, 'POST', { assessment_session: assessmentSession });
-      if (!S.overview) await loadOverview();
-      await openPlan(pid, plan.id);
-    } catch (e) { toast(errMsg(e), 'error'); }
-  }
-
-  async function openPlan(pid, planId, sessionNo) {
-    if (!(await flushAll())) return;
-    S.patientId = pid; S.planId = planId;
-    S.sideOpen = false; $('#txp-side') && $('#txp-side').classList.remove('open');
-    $('#txp-main').innerHTML = '<div class="txp-loading">Loading treatment plan…</div>';
-    try {
-      const [ctx, data] = await Promise.all([
-        S.ctx && S.ctx.context.patient.id === pid ? Promise.resolve(S.ctx) : api(`/patients/${pid}/context`),
-        api(pbase()),
-      ]);
-      S.plan = data.plan; S.sessions = data.sessions; S.docInfo = data.document; S.pdfs = data.pdfs;
-      S.ctx = await api(`/patients/${pid}/context?assessment_session=${S.plan.assessment_session}`).catch(() => ctx);
-    } catch (e) {
-      $('#txp-main').innerHTML = `<div class="txp-err">${esc(errMsg(e))} <button class="txp-link" onclick="TreatmentAI.openPlan('${pid}','${planId}')">Retry</button></div>`;
+      if (load !== S.load) return;
+      $('#txp-ctx').innerHTML = `<div class="txp-card txp-err">${esc(errMsg(e))}
+        <div class="txp-actions"><button class="btn btn-primary" onclick="TreatmentAI.openPatient('${pid}')">Try again</button>
+        <button class="btn btn-outline" onclick="TreatmentAI.change()">Choose another patient</button></div></div>`;
       return;
     }
-    S.sessionNo = sessionNo || (S.sessions.length ? S.sessions[S.sessions.length - 1].number : null);
-    renderSide();
-    renderMain();
-    if (S.sessionNo) await openSession(S.sessionNo, true);
+    renderAll();
   }
 
-  // ------------------------------------------------------------------ patient context
+  async function change() {
+    if (S.making) { toast('A plan is being generated. One moment.', 'warning'); return; }
+    if (!(await flush())) return;
+    S.load++;
+    Object.assign(S, { pid: null, ctx: null, planId: null, plan: null, chat: [], appts: [] });
+    ['ctx', 'instr', 'chat', 'plan', 'care'].forEach(x => { $('#txp-' + x).innerHTML = ''; });
+    renderPick();
+    window.scrollTo(0, 0);
+    loadOverview();
+  }
+
+  function goHere() {
+    const btn = Array.from(document.querySelectorAll('.nav-btn')).find(b => (b.getAttribute('onclick') || '').includes("'treatment-plan'"));
+    if (typeof closeViewPanel === 'function') { try { closeViewPanel(); } catch (_) { /* not open */ } }
+    window.show('treatment-plan', btn);
+    shell();
+    window.scrollTo(0, 0);
+  }
+  const openFromAssessment = (pid, session) => { goHere(); return openPatient(pid, { session }); };
+  const openFor = (pid, planId) => { goHere(); return openPatient(pid, { planId }); };
+
+  function renderAll() {
+    renderPick();
+    renderContext();
+    renderInstructions();
+    renderChat();
+    renderPlan();
+    renderCare();
+  }
+
+  // ------------------------------------------------------------------ patient's record
+  function renderContext() {
+    const plans = S.ctx.plans || [], newest = Math.max(0, ...(S.ctx.context.assessment_sessions || []).filter(a => a.status === 'completed').map(a => a.session_number));
+    const newer = S.plan && newest > S.plan.assessment_session;
+    $('#txp-ctx').innerHTML = contextHtml(S.ctx, Boolean(content()))
+      + (plans.length > 1 || newer || (care() && S.plan.status === 'approved') ? `
+        <div class="txp-planbar">
+          ${plans.length > 1 ? `<select class="txp-input" aria-label="Plan" onchange="TreatmentAI.openPatient('${S.pid}', { planId: this.value })">${plans.map(p =>
+            `<option value="${esc(p.id)}" ${p.id === S.planId ? 'selected' : ''}>Plan of ${day(p.created_at)} · ${p.approved_at ? 'Approved' : 'Draft'}</option>`).join('')}</select>` : ''}
+          ${newer ? '<span class="txp-small">There is a newer assessment.</span>' : ''}
+          <button type="button" class="txp-link" onclick="TreatmentAI.newPlan(${newer ? newest : S.plan ? S.plan.assessment_session : newest})">${ic('plus', 15)} Start a new plan</button>
+        </div>` : '');
+  }
+
   function contextHtml(c, withPlanInfo) {
     const p = c.context.patient, a = c.context.assessment || {}, cl = c.clinic, f = c.flags, g = c.context.goals || {};
     const v = x => (x === null || x === undefined || x === '' || (Array.isArray(x) && !x.length)) ? '<span class="txp-missing">Not recorded</span>' : esc(Array.isArray(x) ? x.join(', ') : x);
@@ -218,19 +225,19 @@
     };
     const flagBox = (f.red_flags.length || f.missing.length || f.conflicts.length || f.unverified.length) ? `
       <div class="txp-flags">
-        ${f.red_flags.length ? `<div class="txp-flag red"><b>Red flags: medical review needed before exercise.</b><ul>${f.red_flags.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+        ${f.red_flags.length ? `<div class="txp-flag red"><b>Red flags: review before exercise</b><ul>${f.red_flags.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
         ${f.conflicts.length ? `<div class="txp-flag amber"><b>Conflicting information</b><ul>${f.conflicts.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
-        ${f.missing.length ? `<div class="txp-flag grey"><b>Missing information</b> (the AI will not invent it)<ul>${f.missing.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+        ${f.missing.length ? `<details class="txp-flag grey"><summary>Not recorded: ${f.missing.length}</summary><ul>${f.missing.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
         ${f.unverified.length ? `<div class="txp-flag grey"><b>Unverified</b><ul>${f.unverified.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
       </div>` : '';
-    const prev = (c.plans || []).filter(x => !withPlanInfo || x.id !== S.planId);
     return `
       <div class="txp-card txp-ctx">
         <div class="txp-ctx-head"><div><h3>${esc(p.full_name)}</h3>
-          <div class="txp-muted">${p.age != null ? p.age + ' y' : 'Age not recorded'} · ${esc(p.gender || 'Gender not recorded')}${p.occupation ? ' · ' + esc(p.occupation) : ''}${a.session_number ? ' · ' + assessmentLabel(a.session_number) : ''}</div></div>
-          ${a.pain_score != null ? `<div class="txp-pain">Pain <b>${a.pain_score}</b>/10</div>` : ''}</div>
+          <div class="txp-muted">${p.age != null ? p.age + ' years' : 'Age not recorded'} · ${esc(p.gender || 'Gender not recorded')}${p.occupation ? ' · ' + esc(p.occupation) : ''}${a.session_number ? ' · ' + assessmentLabel(a.session_number) : ''}</div></div>
+          <div class="txp-ctx-r">${a.pain_score != null ? `<div class="txp-pain">Pain <b>${a.pain_score}</b>/10</div>` : ''}
+          <button type="button" class="btn btn-outline" onclick="TreatmentAI.change()">Change patient</button></div></div>
         ${flagBox}
-        <details open><summary>Registration and medical history</summary>
+        <details ${withPlanInfo ? '' : 'open'}><summary>Registration and medical history</summary>
           ${row('Date of birth', p.date_of_birth)}${row('Phone', p.phone)}${historyRow(p)}${row('Medications', p.medications)}${row('Registered', (p.registered_at || '').slice(0, 10))}</details>
         ${AssessmentFields.SECTIONS.map((sec, i) => {
           const rows = sec.fields.filter(x => !x.patient && (!(x.beside || x.type === 'flag') || AssessmentFields.text(x, AssessmentFields.value(a, x.key))));
@@ -238,9 +245,7 @@
         }).join('').replace(/<details [^>]*><summary>[^<]*<\/summary><\/details>/g, '')}
         ${a.transcript ? `<details><summary>Voice notes</summary>${row('Notes', a.transcript.slice(0, 1200))}</details>` : ''}
         <details><summary>Goals and expected outcomes</summary>${row('Short-term', g.short_term_goals)}${row('Long-term', g.long_term_goals)}</details>
-        <details><summary>Previous plans and sessions</summary>
-          ${prev.length ? prev.map(x => `<div class="txp-kv"><span>${assessmentLabel(x.assessment_session)}</span><div>${esc(x.status)} · ${(x.sessions || []).length} session(s)</div></div>`).join('') : '<div class="txp-muted">None</div>'}
-          ${(c.context.other_assessments || []).length ? `<div class="txp-kv"><span>Other assessments</span><div>${c.context.other_assessments.map(o => assessmentLabel(o.session_number) + ': ' + esc((o.chief_complaint || '').slice(0, 60))).join('<br>')}</div></div>` : ''}</details>
+        ${(c.context.other_assessments || []).length ? `<details><summary>Other assessments</summary>${c.context.other_assessments.map(o => row(assessmentLabel(o.session_number), (o.chief_complaint || '').slice(0, 60))).join('')}</details>` : ''}
         <details><summary>Clinic services, equipment and team</summary>
           ${row('Equipment', cl.equipment.map(e => e.name + (e.quantity > 1 ? ' ×' + e.quantity : '')))}
           ${row('Services', cl.services)}${row('Facilities', cl.facilities)}
@@ -249,565 +254,698 @@
       </div>`;
   }
 
-  // ------------------------------------------------------------------ main plan view
-  function renderMain() {
-    const pl = S.plan, c = pl.content, fl = S.ctx.flags;
-    const approved = pl.approved_version_no;
-    const statusLine = pl.status === 'approved'
-      ? `<span class="txp-state ok">Approved · version ${approved}</span>`
-      : pl.status === 'draft'
-        ? `<span class="txp-state draft">${pl.content_source === 'ai' ? 'AI draft: needs your review' : 'Draft with your edits'}${approved ? ` · last approved: version ${approved}` : ''}</span>`
-        : '<span class="txp-state">Not generated yet</span>';
-    const gen = pl.last_generation;
-    $('#txp-main').innerHTML = `
-      ${contextHtml(S.ctx, true)}
-      <div class="txp-card txp-gen">
-        <div class="txp-row-between"><h3>Treatment plan · ${assessmentLabel(pl.assessment_session)}</h3>${statusLine}</div>
-        ${gen && gen.issues && gen.issues.length ? `<div class="txp-flag amber"><b>Checks on the last AI draft</b><ul>${gen.issues.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
-        <textarea id="txp-instr" class="txp-input" rows="2" placeholder="Optional instructions for the AI, e.g. 'avoid floor exercises, patient cannot kneel'"></textarea>
-        ${fl.red_flags.length ? `<label class="txp-ack"><input type="checkbox" id="txp-ack"> I have reviewed the red flags above and want a conservative draft anyway.</label>` : ''}
-        <div class="txp-actions">
-          <button class="btn btn-primary txp-big" onclick="TreatmentAI.generate(false)" ${S.overview && !S.overview.ai_enabled ? 'disabled' : ''}>${ic('sparkles')} ${c ? 'Regenerate AI Treatment Plan' : 'Generate AI Treatment Plan'}</button>
-          ${c ? '<button class="btn btn-outline" onclick="TreatmentAI.generate(true)" title="Ask again even if nothing changed">Force a fresh draft</button>' : ''}
-        </div>
-        ${gen && gen.usage ? `<div class="txp-muted txp-small">Last AI draft: ${esc((gen.at || '').replace('T', ' ').slice(0, 16))} UTC · ${gen.usage.input_tokens + gen.usage.output_tokens} tokens · about $${Number(gen.usage.usd || 0).toFixed(4)}</div>` : ''}
-      </div>
-      ${c ? planEditorHtml() : ''}
-      <div id="txp-session-area"></div>
-      ${c ? `<div class="txp-card txp-pdf-cta" data-tour="plan-pdf">
-        <div><h3>Treatment plan PDF</h3><div class="txp-muted">${approved ? `Made from approved version ${approved}${pl.status !== 'approved' ? ' (your newer edits are not in it until you approve them)' : ''}.` : 'Approve the plan first. The PDF only ever contains the approved version.'}</div></div>
-        <button class="btn btn-primary txp-big" onclick="TreatmentAI.openDocument()" ${approved ? '' : 'disabled'}>${ic('file-down')} Generate Treatment Plan PDF</button></div>` : ''}`;
+  // ------------------------------------------------------------------ 2. additional treatment instructions
+  function micHtml(id, label) {
+    return `<button type="button" class="txp-mic" id="${id}" aria-label="${label}" onclick="TreatmentAI.mic('${id}')">${ic('mic', 18)}<span></span></button>`;
+  }
+  const boxes = { 'txp-instr-mic': '#txp-instr-text', 'txp-chat-mic': '#txp-q' };
+  const targets = {};
+  /** Tap to speak, tap to stop; the words are added to the box, where they can be changed before they are sent. */
+  function mic(id) {
+    const at = S.pid;
+    const target = targets[id] = targets[id] || { show(state, text) {
+      const b = $('#' + id); if (!b) return;
+      b.className = 'txp-mic ' + state;
+      b.disabled = state === 'busy';
+      b.querySelector('span').textContent = state === 'recording' ? `${text} Stop` : state === 'busy' ? 'Writing…' : '';
+    }, text(words) {
+      const box = $(boxes[id]);
+      if (!box || S.pid !== this.patientId) return;
+      if (!words) { toast('Nothing was heard. Please try again.', 'warning'); return; }
+      box.value = [box.value.trim(), words].filter(Boolean).join(box.id === 'txp-q' ? ' ' : '\n');
+      if (box.id === 'txp-q') grow(box);
+      box.focus();
+    } };
+    if (!(mediaRecorder && mediaRecorder.state === 'recording')) Object.assign(target, { patientId: at, session: S.session || 1 });
+    toggleRecordingFor(target);
   }
 
-  function planEditorHtml() {
-    const tabs = [['strategy', 'Strategy'], ['phases', 'Phases'], ['exercises', 'Exercises'], ['home', 'Home programme'], ['safety', 'Safety'], ['versions', 'Versions']];
-    return `
-      <div class="txp-card" id="txp-editor">
-        <div class="txp-tabs">${tabs.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" onclick="TreatmentAI.tabTo('${k}')">${l}</button>`).join('')}</div>
-        <div id="txp-tab">${tabHtml()}</div>
-        <div class="txp-savebar">
-          <span id="txp-save-state" class="txp-muted">All changes saved</span>
-          <button class="btn btn-outline" onclick="TreatmentAI.savePlan(true)">Save version</button>
-          <button class="btn btn-primary" onclick="TreatmentAI.approvePlan()">${ic('circle-check')} Approve plan</button>
-        </div>
+  function renderInstructions() {
+    if (!S.session) {
+      const draft = (S.ctx.context.assessment_sessions || []).length;
+      $('#txp-instr').innerHTML = `<div class="txp-card">${DS.empty({ icon: 'clipboard-list', title: draft ? 'The assessment is not finished' : 'No assessment yet', text: 'Complete the assessment first. The plan is made from it.' })}
+        <div class="txp-actions center"><button class="btn btn-primary" onclick="addAssessmentFor('${S.pid}')">${draft ? 'Continue the assessment' : 'Start assessment'}</button></div></div>`;
+      return;
+    }
+    $('#txp-instr').innerHTML = `
+      <div class="txp-card" data-tour="plan-instr">
+        <label class="txp-lead" for="txp-instr-text">Additional Treatment Instructions <small>(optional)</small></label>
+        <textarea id="txp-instr-text" class="txp-input" rows="3" maxlength="4000" placeholder="For example: recent knee surgery, avoid squats, prefers home exercises">${esc((S.plan && S.plan.doctor_instructions) || '')}</textarea>
+        <div class="txp-row-between">${micHtml('txp-instr-mic', 'Speak your instructions')}
+          <button class="btn btn-primary" id="txp-submit" onclick="TreatmentAI.submit()">Submit</button></div>
       </div>`;
   }
 
-  const F = (label, path, val, opts) => {
-    opts = opts || {};
-    const t = opts.type || '', r = opts.root || 'plan';
-    if (opts.area) return `<label class="txp-f ${opts.cls || ''}"><span>${label}</span><textarea class="txp-input" rows="${opts.rows || 2}" data-root="${r}" data-bind="${path}" data-type="${t}">${esc(t === 'lines' ? lines(val) : t === 'csv' ? (val || []).join(', ') : val)}</textarea></label>`;
-    if (opts.select) return `<label class="txp-f ${opts.cls || ''}"><span>${label}</span><select class="txp-input" data-root="${r}" data-bind="${path}">${opts.select.map(o => `<option ${o === val ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
-    return `<label class="txp-f ${opts.cls || ''}"><span>${label}</span><input class="txp-input" ${t === 'int' ? 'type="number" min="0"' : ''} data-root="${r}" data-bind="${path}" data-type="${t}" value="${esc(t === 'csv' ? (val || []).join(', ') : val)}"></label>`;
+  /** The plan's record, made when the doctor sends something for the first time; choosing a patient makes nothing. */
+  async function ensurePlan() {
+    if (S.plan) return;
+    const plan = await api(`/patients/${S.pid}/plans`, 'POST', { assessment_session: S.session });
+    Object.assign(S, { plan, planId: plan.id });
+  }
+
+  /** Instructions that are typed but not submitted still count. */
+  async function keepInstructions() {
+    const box = $('#txp-instr-text'), text = box ? box.value.trim() : '';
+    if (!box || text === ((S.plan && S.plan.doctor_instructions) || '')) return;
+    await ensurePlan();
+    S.plan = (await api(pbase() + '/instructions', 'PUT', { instructions: text, ask: false })).plan;
+  }
+
+  async function submit() {
+    if (S.sending || S.making || S.chatBusy) return;
+    const btn = $('#txp-submit'), pid = S.pid;
+    if (!(await flush())) return;
+    S.sending = true; btn.disabled = true; btn.textContent = 'Reading…';
+    renderChat();
+    try {
+      await ensurePlan();
+      const r = await api(pbase() + '/instructions', 'PUT', { instructions: $('#txp-instr-text').value });
+      if (S.pid !== pid) return;
+      S.plan = r.plan; S.chat = S.chat.concat(r.messages);
+    } catch (e) { toast(errMsg(e), 'error'); }
+    finally {
+      S.sending = false;
+      const b = $('#txp-submit'); if (b) { b.disabled = false; b.textContent = 'Submit'; }
+      if (S.pid === pid) { renderChat(); showAnswer(); }
+    }
+  }
+
+  // ------------------------------------------------------------------ 3. Treatment Assistant
+  const EXAMPLES = ['Can you simplify this treatment strategy?', 'Suggest an alternative exercise.', 'Explain why this exercise is recommended.',
+    'Modify the home programme.', 'Review the safety precautions.', 'Suggest a suitable progression.'];
+
+  /** Ready in the box when the talk about a new plan has not begun: the doctor only taps Send. */
+  const opener = () => S.session && !content() && !proposed() && !S.chat.length && !S.sending
+    ? `Start creating a treatment plan for ${S.ctx.context.patient.full_name}.` : '';
+  /** The answer, Proceed and the box to write in are on the screen, above the phone's menu. */
+  const showAnswer = () => { const row = $('.txp-chat-in'); if (row) row.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'nearest' }); };
+  const grow = box => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 2, 130) + 'px'; };
+
+  function renderChat() {
+    const box = $('#txp-chat');
+    if (!S.session) { box.innerHTML = ''; return; }
+    const old = $('#txp-q') ? $('#txp-q').value : '', typed = !old || old === S.opener ? opener() : old, last = [...S.chat].reverse().find(m => m.role === 'assistant');
+    const asking = last && ['ready', 'question'].includes(last.kind) && last === S.chat[S.chat.length - 1] && !S.making;
+    const confirm = proposed() && !S.making && !(asking && last.kind === 'ready');
+    const known = ((S.plan || {}).last_generation || {}).red_flags_ok || [], flags = S.ctx.flags.red_flags.some(f => !known.includes(f)), off = S.overview && !S.overview.ai_enabled;
+    box.innerHTML = `
+      <div class="txp-card txp-chat" data-tour="plan-chat">
+        <h3 class="txp-hic"><span class="txp-bot">${ic('message-square-text', 17)}</span>Treatment Assistant</h3>
+        <div class="txp-msgs" id="txp-msgs" aria-live="polite">${S.chat.map(msgHtml).join('')
+          || (S.sending ? '' : `<div class="txp-chat-empty">Tap Send to start. You can change the message first.</div>`)}${S.sending || S.chatBusy ? '<div class="txp-msg assistant"><div class="txp-bubble txp-dots"><i></i><i></i><i></i></div></div>' : ''}</div>
+        ${confirm && !S.sending && !S.chatBusy ? `<div class="txp-proceed">
+          <button class="btn btn-outline txp-big" onclick="TreatmentAI.wantChange()">Change</button>
+          <button class="btn btn-primary txp-big" id="txp-show" onclick="TreatmentAI.showPlan()">Proceed</button></div>` : ''}
+        ${asking && !confirm && !S.sending && !S.chatBusy ? `<div class="txp-proceed">
+          ${flags ? `<label class="txp-ack"><input type="checkbox" id="txp-ack"> I have reviewed the red flags</label>` : ''}
+          <button class="btn btn-primary txp-big" onclick="TreatmentAI.generate()" ${off ? 'disabled' : ''}>${last.kind === 'ready' ? 'Proceed' : 'Proceed without this'}</button></div>` : ''}
+        ${content() && !asking ? `<div class="txp-quick">${EXAMPLES.map((q, i) => `<button type="button" class="txp-chip" onclick="TreatmentAI.ask(${i})">${esc(q)}</button>`).join('')}</div>` : ''}
+        <div class="txp-chat-in">${micHtml('txp-chat-mic', 'Speak')}
+          <textarea id="txp-q" class="txp-input" rows="1" maxlength="2000" enterkeyhint="send" oninput="TreatmentAI.grow(this)" placeholder="Type a message" aria-label="Message to the Treatment Assistant"
+            onkeydown="if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); TreatmentAI.send(); }"></textarea>
+          <button class="btn btn-primary" onclick="TreatmentAI.send()" ${S.chatBusy || S.sending ? 'disabled' : ''}>Send</button></div>
+      </div>`;
+    S.opener = opener();
+    $('#txp-q').value = typed;
+    grow($('#txp-q'));
+    const m = $('#txp-msgs'); m.scrollTop = m.scrollHeight;
+  }
+
+  function changeText(ch) {
+    const ex = ((content() || proposed() || {}).exercises || []).find(e => e.id === ch.exercise_id), name = ex ? ex.name : (ch.exercise || {}).name || 'exercise';
+    if (ch.op === 'add_exercise') return `Add ${(ch.exercise || {}).name || 'an exercise'}`;
+    if (ch.op === 'remove_exercise') return `Take out ${name}`;
+    if (ch.op === 'set_text') return `${{ summary: 'Strategy', primary_goals: 'Main goals', key_priorities: 'Key priorities', short_term_goals: 'Short-term goals', long_term_goals: 'Long-term goals',
+      home_instructions: 'Home programme', home_frequency: 'Home programme, how often', home_duration: 'Home programme, how long', home_precautions: 'Home precautions', precautions: 'Precautions',
+      warning_signs: 'Warning signs', doctor_notes: 'Notes' }[ch.field] || 'Plan'}: ${ch.text}`;
+    return `${name}: ${[ch.sets ? plural(ch.sets, 'set') : '', ch.reps ? `${ch.reps} reps` : '', ch.hold_or_duration, ch.intensity].filter(Boolean).join(', ') || 'new instructions'}`;
+  }
+
+  function msgHtml(m) {
+    const st = m.proposal_status;
+    const prop = st && st !== 'none' ? `
+      <div class="txp-prop ${st}"><b>Suggested change</b><ul>${(m.changes || []).map(ch => `<li>${esc(changeText(ch))}</li>`).join('')}</ul>
+        ${st === 'pending' ? `<button class="btn btn-primary" onclick="TreatmentAI.decide('${m.id}','approve')">Apply</button> <button class="btn btn-outline" onclick="TreatmentAI.decide('${m.id}','reject')">No, keep the plan</button>`
+          : `<i>${st === 'approved' ? 'Applied' : 'Not applied'}</i>`}</div>` : '';
+    return `<div class="txp-msg ${m.role}"><div class="txp-bubble">${esc(m.text).replace(/\n/g, '<br>')}</div>${prop}</div>`;
+  }
+
+  async function send(text) {
+    const box = $('#txp-q'), q = (text || box.value).trim(), pid = S.pid;
+    if (!q || S.chatBusy || S.sending || S.making) return;
+    if (!(await flush())) return;
+    S.chatBusy = true;
+    if (!text) box.value = '';
+    S.chat.push({ role: 'user', text: q, waiting: true });
+    renderChat();
+    let start = false, shown = false;
+    try {
+      await ensurePlan();
+      if (!content()) await keepInstructions();
+      const r = await api(pbase() + '/chat', 'POST', { message: q });
+      if (S.pid !== pid) return;
+      S.chat = S.chat.filter(m => !m.waiting).concat(r.messages);
+      start = r.start;
+      if (proposed()) { S.plan = r.plan; shown = !proposed(); }     // a plan on the page may have newer edits: it stays
+    } catch (e) {
+      if (S.pid !== pid) return;
+      S.chat = S.chat.filter(m => !m.waiting);
+      toast(errMsg(e), 'error');
+      if ($('#txp-q') && !$('#txp-q').value) $('#txp-q').value = q;     // not lost: it can be sent again
+    } finally {
+      S.chatBusy = false;
+      if (S.pid === pid) { renderChat(); shown ? reveal() : showAnswer(); }
+    }
+    if (start) generate();      // "we can start": the same as Proceed
+  }
+
+  /** Yes to the strategy in the chat: the plan appears below. */
+  async function showPlan() {
+    const btn = $('#txp-show'), pid = S.pid;
+    if (btn) btn.disabled = true;
+    try {
+      const r = await api(pbase() + '/show', 'POST', {});
+      if (S.pid !== pid) return;
+      Object.assign(S, { plan: r.plan, chat: S.chat.concat(r.messages) });
+      renderChat();
+      reveal();
+    } catch (e) { if (btn) btn.disabled = false; e.status === 409 ? conflict() : toast(errMsg(e), 'error'); }
+  }
+  function reveal() {
+    S.tab = 'strategy';
+    renderContext(); renderPlan(); renderCare();
+    setTimeout(() => $('#txp-plan').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' }), 60);
+    refreshSoon();
+  }
+  function wantChange() {
+    const box = $('#txp-q');
+    box.placeholder = 'For example: 6 weeks, 3 sessions a week';
+    box.focus();
+  }
+
+  async function decide(id, decision) {
+    if (!(await flush())) return;
+    try {
+      const r = await api(pbase() + `/chat/${id}/decision`, 'POST', { decision });
+      const m = S.chat.find(x => x.id === id);
+      if (m) m.proposal_status = decision === 'approve' ? 'approved' : 'rejected';
+      S.plan = r.plan;
+      renderChat();
+      if (decision === 'approve') { renderPlan(); renderCare(); toast('Applied. Approve the plan when you are ready.'); refreshSoon(); }
+    } catch (e) { e.status === 409 && e.code !== 'proposal_decided' ? conflict() : toast(errMsg(e), 'error'); }
+  }
+
+  // ------------------------------------------------------------------ 4. making the plan
+  const STEPS = ['Reading the assessment', 'Matching your clinic\'s equipment', 'Choosing exercises', 'Checking safety'];
+
+  async function generate() {
+    if (S.making || S.sending || S.chatBusy) return;
+    const ack = $('#txp-ack');
+    if (ack && !ack.checked) { toast('Please confirm that you reviewed the red flags.', 'warning'); ack.focus(); return; }
+    if (!(await flush())) return;
+    const pid = S.pid, chatBtn = S.chat.length;
+    S.making = { step: 0 };
+    renderChat(); renderPlan();
+    $('#txp-plan').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const steps = setInterval(() => { if (S.making && S.making.step < STEPS.length - 1) { S.making.step++; paintSteps(); } }, 3500);
+    try {
+      await keepInstructions();
+      const r = await api(pbase() + '/generate', 'POST', { acknowledge_flags: Boolean(ack && ack.checked), force: chatBtn > 0 && Boolean(S.plan.content) });
+      clearInterval(steps);
+      if (S.pid !== pid) return;
+      S.making.step = STEPS.length; paintSteps();
+      await new Promise(done => setTimeout(done, calm() ? 300 : 1100));       // the green tick is seen before the plan replaces it
+      Object.assign(S, { plan: r.plan, chat: S.chat.concat(r.messages), making: null, tab: 'strategy' });
+      S.openEx.clear();
+      renderAll();
+      if (proposed()) showAnswer();
+      else $('#txp-plan').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+      refreshSoon();
+    } catch (e) {
+      clearInterval(steps);
+      S.making = null;
+      renderChat(); renderPlan();
+      if (e.status === 409) conflict();
+      else $('#txp-plan').insertAdjacentHTML('afterbegin', `<div class="txp-card txp-flag red" role="alert"><b>The plan was not generated.</b> ${esc(errMsg(e))}
+        <div class="txp-actions"><button class="btn btn-primary" onclick="TreatmentAI.generate()">Try again</button></div></div>`);
+    }
+  }
+
+  function paintSteps() {
+    const box = $('#txp-making'); if (!box) return;
+    const n = S.making.step, done = n >= STEPS.length;
+    box.classList.toggle('done', done);
+    $('.txp-ring', box).innerHTML = done ? ic('check', 40) : '';
+    $('h3', box).textContent = done ? 'Treatment plan ready' : 'Generating the treatment plan';
+    box.querySelectorAll('li').forEach((li, i) => { li.className = i < n ? 'ok' : i === n ? 'now' : ''; });
+  }
+
+  // ------------------------------------------------------------------ 5. the plan
+  function renderPlan() {
+    const box = $('#txp-plan'), c = content();
+    if (S.making) {
+      box.innerHTML = `<div class="txp-card txp-making" id="txp-making" role="status"><div class="txp-ring"></div><h3></h3><ul>${STEPS.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
+      paintSteps();
+      return;
+    }
+    if (!c) { box.innerHTML = ''; return; }
+    const tabs = [['strategy', 'Strategy'], ['phases', 'Phases'], ['exercises', 'Exercises'], ['home', 'Home programme'], ['safety', 'Safety'], ['history', 'Plan History']];
+    const issues = [...new Set((c.exercises || []).filter(e => e.review !== 'rejected').flatMap(e => (e.flags || []).map(f => `${e.name}: ${f}`)))];
+    box.innerHTML = `
+      <div class="txp-card" id="txp-editor" data-tour="plan-editor">
+        <div class="txp-row-between"><h3>Generated Treatment Plan</h3><span id="txp-state">${stateHtml()}</span></div>
+        ${issues.length ? `<div class="txp-flag amber"><b>Please check</b><ul>${issues.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+        <div class="txp-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${S.tab === k}" class="${S.tab === k ? 'on' : ''}" onclick="TreatmentAI.tabTo('${k}')">${l}</button>`).join('')}</div>
+        <div id="txp-tab">${tabHtml()}</div>
+        <div class="txp-savebar"><span id="txp-save-state" class="txp-muted">Saved</span>
+          <button class="btn btn-outline" onclick="TreatmentAI.keep()">Save to history</button>
+          <button class="btn btn-primary" id="txp-approve" onclick="TreatmentAI.approve()" ${approvedNow() ? 'hidden' : ''}>${ic('circle-check')} Approve Treatment Plan</button></div>
+      </div>`;
+    if (S.tab === 'history') loadHistory();
+  }
+  const approvedNow = () => S.plan.status === 'approved' && Boolean(care()) && !S.dirty;
+  const stateHtml = () => approvedNow() ? '<span class="txp-state ok">Approved</span>'
+    : `<span class="txp-state draft">${S.plan.approved_version_no && care() ? 'Changed since approval' : 'Draft'}</span>`;
+
+  const rowsFor = (v, min) => Math.min(9, Math.max(min || 1, String(v || '').split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 62)), 0)));
+  const F = (label, path, val, o = {}) => {
+    const t = o.type || '', r = o.root || 'plan', v = t === 'lines' ? lines(val) : t === 'csv' ? (val || []).join(', ') : val;
+    if (o.area) return `<label class="txp-f ${o.cls || ''}"><span>${label}</span><textarea class="txp-input" rows="${rowsFor(v, o.rows || 2)}" data-root="${r}" data-bind="${path}" data-type="${t}">${esc(v)}</textarea></label>`;
+    if (o.select) return `<label class="txp-f"><span>${label}</span><select class="txp-input" data-root="${r}" data-bind="${path}">${o.select.map(([k, l]) => `<option value="${k}" ${k === val ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+    return `<label class="txp-f ${o.cls || ''}"><span>${label}</span><input class="txp-input" ${t === 'int' ? `type="number" inputmode="numeric" min="${o.min || 0}" max="${o.max || 99}"` : ''} data-root="${r}" data-bind="${path}" data-type="${t}" value="${esc(v)}"></label>`;
   };
+  const L = (label, path, val) => F(label, path, val, { area: true, type: 'lines' });
 
   function tabHtml() {
     const c = S.plan.content;
     if (S.tab === 'strategy') {
       const st = c.strategy, r = c.clinical_reasoning;
       return `
-        ${F('Summary', 'strategy.summary', st.summary, { area: true, rows: 3 })}
-        <div class="txp-grid3">${F('Duration (weeks)', 'strategy.duration_weeks', st.duration_weeks, { type: 'int' })}${F('Sessions per week', 'strategy.sessions_per_week', st.sessions_per_week, { type: 'int' })}${F('Estimated sessions', 'strategy.estimated_sessions', st.estimated_sessions, { type: 'int' })}</div>
-        <div class="txp-grid2">
-          ${F('Primary goals (one per line)', 'strategy.primary_goals', st.primary_goals, { area: true, type: 'lines' })}
-          ${F('Outcome measures', 'strategy.outcome_measures', st.outcome_measures, { area: true, type: 'lines' })}
-          ${F('Short-term goals', 'strategy.short_term_goals', st.short_term_goals, { area: true, type: 'lines' })}
-          ${F('Long-term goals', 'strategy.long_term_goals', st.long_term_goals, { area: true, type: 'lines' })}
-          ${F('Progression criteria', 'strategy.progression_criteria', st.progression_criteria, { area: true, type: 'lines' })}
-          ${F('Modification criteria', 'strategy.modification_criteria', st.modification_criteria, { area: true, type: 'lines' })}
-          ${F('Discharge criteria', 'strategy.discharge_criteria', st.discharge_criteria, { area: true, type: 'lines' })}
-          ${F('Clinical notes', 'doctor_notes', c.doctor_notes, { area: true })}
-        </div>
-        <details><summary>Clinical reasoning (AI)</summary>
-          ${F('Key findings', 'clinical_reasoning.key_findings', r.key_findings, { area: true, type: 'lines' })}
-          ${F('Problem list', 'clinical_reasoning.problem_list', r.problem_list, { area: true, type: 'lines' })}
-          ${F('Considerations', 'clinical_reasoning.considerations', r.considerations, { area: true, type: 'lines' })}
-          ${F('Missing information', 'missing_information', c.missing_information, { area: true, type: 'lines' })}
-          ${F('Evidence notes (no invented citations)', 'evidence_notes', c.evidence_notes, { area: true, type: 'lines' })}
-        </details>`;
+        <div class="txp-tiles">
+          ${F('Weeks', 'strategy.duration_weeks', st.duration_weeks, { type: 'int', min: 1, max: 52, cls: 'tile' })}
+          ${F('Sessions a week', 'strategy.sessions_per_week', st.sessions_per_week, { type: 'int', min: 1, max: 7, cls: 'tile' })}
+          <div class="txp-f tile"><span>Total sessions</span><b id="txp-total">${st.estimated_sessions}</b></div></div>
+        ${st.duration_reason ? `<div class="txp-why">${esc(st.duration_reason)}</div>` : ''}
+        ${F('Strategy', 'strategy.summary', st.summary, { area: true })}
+        <div class="txp-grid2">${L('Main goals', 'strategy.primary_goals', st.primary_goals)}${L('Key priorities', 'strategy.key_priorities', st.key_priorities)}</div>
+        <details class="txp-more"><summary>More details</summary>
+          <div class="txp-grid2">
+            ${L('Short-term goals', 'strategy.short_term_goals', st.short_term_goals)}${L('Long-term goals', 'strategy.long_term_goals', st.long_term_goals)}
+            ${L('How progress is measured', 'strategy.outcome_measures', st.outcome_measures)}${L('Move on when', 'strategy.progression_criteria', st.progression_criteria)}
+            ${L('Change the plan when', 'strategy.modification_criteria', st.modification_criteria)}${L('Finish when', 'strategy.discharge_criteria', st.discharge_criteria)}
+            ${L('Key findings', 'clinical_reasoning.key_findings', r.key_findings)}${L('Problems', 'clinical_reasoning.problem_list', r.problem_list)}
+            ${L('Considered', 'clinical_reasoning.considerations', r.considerations)}${L('Still missing', 'missing_information', c.missing_information)}
+          </div></details>
+        ${F('Your notes for the patient', 'doctor_notes', c.doctor_notes, { area: true })}`;
     }
     if (S.tab === 'phases') {
       return (c.phases || []).map((p, i) => `
         <div class="txp-sub-card">
-          <div class="txp-grid3">${F('Phase', `phases.${i}.name`, p.name)}${F('When', `phases.${i}.weeks`, p.weeks)}${F('Focus', `phases.${i}.focus`, p.focus)}</div>
-          <div class="txp-grid2">${F('Goals', `phases.${i}.goals`, p.goals, { area: true, type: 'lines' })}${F('Move on when', `phases.${i}.progression_criteria`, p.progression_criteria, { area: true, type: 'lines' })}</div>
-          <div class="txp-muted txp-small">Exercises: ${(p.exercise_ids || []).map(id => esc((c.exercises.find(e => e.id === id) || {}).name || id)).join(', ') || 'none'}</div>
+          <div class="txp-grid2">${F(`Phase ${i + 1}`, `phases.${i}.name`, p.name)}${F('When', `phases.${i}.weeks`, p.weeks)}</div>
+          <div class="txp-grid2">${L('Goals', `phases.${i}.goals`, p.goals)}${L('Move on when', `phases.${i}.progression_criteria`, p.progression_criteria)}</div>
+          <div class="txp-muted txp-small">${(p.exercise_ids || []).map(id => (c.exercises.find(e => e.id === id) || {}).name).filter(Boolean).map(esc).join(', ')}</div>
         </div>`).join('') || '<div class="txp-muted">No phases.</div>';
     }
     if (S.tab === 'exercises') {
-      return `<div class="txp-muted txp-small">Approve or reject each AI suggestion. Rejected exercises stay in the history but are left out of the approved plan and the PDF.</div>
-        ${(c.exercises || []).map((e, i) => exerciseHtml(e, i, 'plan', 'exercises')).join('')}
-        <button class="btn btn-outline" onclick="TreatmentAI.addExercise('plan')">+ Add exercise</button>`;
+      return `${(c.exercises || []).map(exerciseHtml).join('')}
+        <button type="button" class="btn btn-outline" onclick="TreatmentAI.addExercise()">${ic('plus', 16)} Add exercise</button>`;
     }
     if (S.tab === 'home') {
-      const h = c.home_programme;
+      const h = c.home_programme, at = (c.exercises || []).filter(e => e.review !== 'rejected' && ((h.exercise_ids || []).includes(e.id) || e.setting === 'home'));
       return `
-        <div class="txp-muted txp-small">Home exercises: ${(c.exercises || []).filter(e => (h.exercise_ids || []).includes(e.id) || e.setting === 'home').map(e => esc(e.name)).join(', ') || 'none'} (set an exercise's setting to Home or Both to include it)</div>
-        ${F('Instructions for the patient', 'home_programme.instructions', h.instructions, { area: true, rows: 3 })}
+        <div class="txp-homelist">${at.map(e => `<div>${ic('house', 15)}<b>${esc(e.name)}</b><span>${esc(dose(e))}</span></div>`).join('') || '<div class="txp-muted">No home exercises.</div>'}</div>
+        ${F('Instructions', 'home_programme.instructions', h.instructions, { area: true })}
         <div class="txp-grid2">${F('How often', 'home_programme.frequency', h.frequency)}${F('How long', 'home_programme.duration', h.duration)}</div>
-        ${F('Precautions', 'home_programme.precautions', h.precautions, { area: true, type: 'lines' })}`;
+        ${L('Take care', 'home_programme.precautions', h.precautions)}`;
     }
     if (S.tab === 'safety') {
       const s = c.safety;
-      return `<div class="txp-grid2">
-        ${F('Warning signs (stop or modify)', 'safety.warning_signs', s.warning_signs, { area: true, type: 'lines', rows: 4 })}
-        ${F('Precautions', 'safety.precautions', s.precautions, { area: true, type: 'lines', rows: 4 })}
-        ${F('Contraindications', 'safety.contraindications', s.contraindications, { area: true, type: 'lines' })}
-        ${F('Fall prevention', 'safety.fall_prevention', s.fall_prevention, { area: true, type: 'lines' })}
-        ${F('Pain monitoring', 'safety.pain_monitoring', s.pain_monitoring, { area: true })}
-        ${F('Patient education', 'safety.education', s.education, { area: true, type: 'lines' })}</div>`;
+      return `<div class="txp-grid2">${L('Stop and call the clinic if', 'safety.warning_signs', s.warning_signs)}${L('Precautions', 'safety.precautions', s.precautions)}
+        ${L('Do not do', 'safety.contraindications', s.contraindications)}${L('Preventing falls', 'safety.fall_prevention', s.fall_prevention)}
+        ${F('Pain', 'safety.pain_monitoring', s.pain_monitoring, { area: true })}${L('Advice', 'safety.education', s.education)}</div>`;
     }
-    return '<div id="txp-versions" class="txp-muted">Loading versions…</div>';
+    return '<div id="txp-history" class="txp-muted">Loading…</div>';
   }
 
-  function exerciseHtml(e, i, rootName, base) {
-    const p = `${base}.${i}`, o = { root: rootName };
-    const rej = e.review === 'rejected';
+  const PLACES = { clinic: 'Clinic', home: 'Home', both: 'Clinic and home' };
+  const dose = e => [e.sets ? plural(e.sets, 'set') : '', e.reps ? `${e.reps} reps` : '', e.hold_or_duration].filter(Boolean).join(' · ');
+
+  function exerciseHtml(e, i) {
+    const p = `exercises.${i}`, out = e.review === 'rejected';
     return `
-      <div class="txp-ex ${rej ? 'rejected' : ''} ${e.flags && e.flags.length ? 'flagged' : ''}">
-        <div class="txp-ex-head">
-          <input class="txp-input txp-ex-name" data-root="${rootName}" data-bind="${p}.name" value="${esc(e.name)}">
-          ${srcBadge(e.source)}${e.session_change ? `<span class="txp-badge">${esc(e.session_change)}</span>` : ''}
-          <span class="txp-badge ${e.review === 'approved' ? 'ok' : rej ? 'rej' : ''}">${e.review === 'approved' ? 'Approved' : rej ? 'Rejected' : 'Pending review'}</span>
-        </div>
-        ${e.flags && e.flags.length ? `<div class="txp-flag red small">${e.flags.map(esc).join('<br>')}</div>` : ''}
-        ${e.session_note ? `<div class="txp-muted txp-small">${esc(e.session_note)}</div>` : ''}
-        <div class="txp-grid4">
-          ${F('Sets', p + '.sets', e.sets, { ...o, type: 'int' })}${F('Reps', p + '.reps', e.reps, o)}${F('Hold / duration', p + '.hold_or_duration', e.hold_or_duration, o)}${F('Rest', p + '.rest', e.rest, o)}
-          ${F('Frequency', p + '.frequency', e.frequency, o)}${F('Intensity', p + '.intensity', e.intensity, o)}
-          ${F('Setting', p + '.setting', e.setting, { ...o, select: ['clinic', 'home', 'both'] })}${F('Equipment (comma separated)', p + '.equipment', e.equipment, { ...o, type: 'csv' })}
-        </div>
-        <details><summary>Purpose, instructions and variations</summary>
-          <div class="txp-grid2">
-            ${F('Clinical purpose', p + '.purpose', e.purpose, { ...o, area: true })}${F('Why for this patient', p + '.rationale', e.rationale, { ...o, area: true })}
-            ${F('Target muscles / areas', p + '.targets', e.targets, o)}${F('Starting position', p + '.starting_position', e.starting_position, o)}
-          </div>
-          ${F('Steps (one per line)', p + '.steps', e.steps, { ...o, area: true, type: 'lines', rows: 4 })}
-          <div class="txp-grid2">
-            ${F('Progression', p + '.progression', e.progression, { ...o, area: true })}${F('Precautions', p + '.precautions', e.precautions, { ...o, area: true })}
-            ${F('Easier', p + '.easier', e.easier, { ...o, area: true })}${F('Harder', p + '.harder', e.harder, { ...o, area: true })}
-          </div>
-        </details>
-        <div class="txp-ex-actions">
-          <button class="txp-link" onclick="TreatmentAI.review('${rootName}','${base}',${i},'approved')">✓ Approve</button>
-          <button class="txp-link" onclick="TreatmentAI.review('${rootName}','${base}',${i},'rejected')">✗ Reject</button>
-          <button class="txp-link danger" onclick="TreatmentAI.removeExercise('${rootName}','${base}',${i})">Remove</button>
-        </div>
-      </div>`;
+      <details class="txp-ex ${out ? 'rejected' : ''} ${(e.flags || []).length && !out ? 'flagged' : ''}" data-ex="${esc(e.id)}" ${S.openEx.has(e.id) ? 'open' : ''}>
+        <summary><span class="txp-ex-t"><b>${esc(e.name)}</b><small>${esc(dose(e))}</small></span>
+          <span class="txp-badge ${out ? 'rej' : ''}">${out ? 'Left out' : PLACES[e.setting] || ''}</span></summary>
+        ${(e.flags || []).length ? `<div class="txp-flag red small">${e.flags.map(esc).join('<br>')}</div>` : ''}
+        ${F('Exercise', p + '.name', e.name)}
+        <div class="txp-grid4">${F('Sets', p + '.sets', e.sets, { type: 'int' })}${F('Reps', p + '.reps', e.reps)}${F('Hold or time', p + '.hold_or_duration', e.hold_or_duration)}${F('Rest', p + '.rest', e.rest)}
+          ${F('How often', p + '.frequency', e.frequency)}${F('Intensity', p + '.intensity', e.intensity)}${F('Where', p + '.setting', e.setting, { select: Object.entries(PLACES) })}${F('Equipment', p + '.equipment', e.equipment, { type: 'csv' })}</div>
+        ${F('Why', p + '.purpose', e.purpose, { area: true, rows: 1 })}
+        ${L('Steps', p + '.steps', e.steps)}
+        ${F('Take care', p + '.precautions', e.precautions, { area: true, rows: 1 })}
+        <div class="txp-grid2">${F('Easier', p + '.easier', e.easier, { area: true, rows: 1 })}${F('Harder', p + '.harder', e.harder, { area: true, rows: 1 })}</div>
+        <div class="txp-ex-actions"><button type="button" class="txp-link" onclick="TreatmentAI.leaveOut(${i})">${out ? 'Put back' : 'Leave out'}</button>
+          <button type="button" class="txp-link danger" onclick="TreatmentAI.removeExercise(${i})">Delete</button></div>
+      </details>`;
   }
 
-  // ------------------------------------------------------------------ binding + autosave
+  function leaveOut(i) {
+    const e = content().exercises[i];
+    e.review = e.review === 'rejected' ? 'pending' : 'rejected';
+    markDirty(); rerenderTab();
+  }
+  function addExercise() {
+    const list = content().exercises, ids = new Set(list.map(e => e.id));
+    let n = list.length + 1; while (ids.has('ex' + n)) n++;
+    list.push({ id: 'ex' + n, name: 'New exercise', purpose: '', targets: '', setting: 'clinic', phase: 1, starting_position: '', steps: [], sets: 2, reps: '10', hold_or_duration: '', rest: '30 s', frequency: '', intensity: '', progression: '', equipment: ['None'], precautions: '', easier: '', harder: '', rationale: '', review: 'pending', source: 'doctor', flags: [] });
+    S.openEx.add('ex' + n);
+    markDirty(); rerenderTab();
+  }
+  function removeExercise(i) {
+    if (!confirm('Delete this exercise from the plan?')) return;
+    content().exercises.splice(i, 1);
+    markDirty(); rerenderTab();
+  }
+  function rerenderTab() {
+    const t = $('#txp-tab'); if (!t) return;
+    t.innerHTML = tabHtml();
+    document.querySelectorAll('#txp-editor .txp-tabs button').forEach(b => { const on = b.dataset.tab === S.tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    if (S.tab === 'history') loadHistory();
+  }
+
+  // ------------------------------------------------------------------ typing + autosave
   function onInput(ev) {
     const el = ev.target;
     if (!el.dataset || !el.dataset.bind) return;
-    const r = el.dataset.root;
-    if (r === 'plan' && S.plan && S.plan.content) { setPath(S.plan.content, el.dataset.bind, parseVal(el)); markDirty('plan'); }
-    else if (r === 'session' && S.session && S.session.content) {
-      setPath(S.session.content, el.dataset.bind, parseVal(el)); markDirty('session');
-      if (el.dataset.bind.startsWith('blocks')) updateBlockTotal();
-    } else if (r === 'doc' && S.doc) { setPath(S.doc.document, el.dataset.bind, parseVal(el)); S.doc.dirty = true; }
+    if (el.dataset.root === 'doc') { if (S.doc) { setPath(S.doc.document, el.dataset.bind, parseVal(el)); S.doc.dirty = true; } return; }
+    if (!content()) return;
+    setPath(S.plan.content, el.dataset.bind, parseVal(el));
+    const st = S.plan.content.strategy;
+    if (/duration_weeks|sessions_per_week/.test(el.dataset.bind)) {
+      if (ev.type === 'change') {     // when leaving the field: a number that makes sense
+        const [min, max] = [Number(el.min), Number(el.max)], v = Math.min(max, Math.max(min, parseInt(el.value, 10) || min));
+        el.value = v; setPath(S.plan.content, el.dataset.bind, v);
+      }
+      st.estimated_sessions = st.duration_weeks * st.sessions_per_week;
+      $('#txp-total').textContent = st.estimated_sessions || '–';
+    }
+    markDirty();
   }
 
-  function markDirty(kind) {
-    S.dirty[kind] = true;
-    const st = $(kind === 'plan' ? '#txp-save-state' : '#txs-save-state'); if (st) st.textContent = 'Unsaved changes…';
-    clearTimeout(S.timers[kind]);
-    S.timers[kind] = setTimeout(() => (kind === 'plan' ? savePlan(false) : saveSession(false)), 1800);
-  }
-
-  async function savePlan(snapshot) {
-    clearTimeout(S.timers.plan);
-    if (!S.plan || !S.plan.content) return true;
-    if (S.saving.plan) { S.dirty.plan = true; return false; }
-    if (!S.dirty.plan && !snapshot) return true;
-    S.saving.plan = true; S.dirty.plan = false;
+  function markDirty() {
+    S.dirty = true;
     const st = $('#txp-save-state'); if (st) st.textContent = 'Saving…';
+    const state = $('#txp-state'); if (state) state.innerHTML = stateHtml();
+    const btn = $('#txp-approve'); if (btn) btn.hidden = false;
+    clearTimeout(S.timer);
+    S.timer = setTimeout(() => savePlan(false), 1500);
+  }
+
+  let saved = Promise.resolve(true);    // saves go one after the other
+  function savePlan(snapshot) {
+    clearTimeout(S.timer);
+    saved = saved.then(() => saveNow(snapshot));
+    return saved;
+  }
+  async function saveNow(snapshot) {
+    if (!content() || (!S.dirty && !snapshot)) return true;
+    const id = S.planId, st = $('#txp-save-state');
+    S.dirty = false;
     try {
-      const r = await api(pbase(), 'PUT', { version: S.plan.version, content: S.plan.content, snapshot: !!snapshot });
+      const r = await api(pbase(), 'PUT', { version: S.plan.version, content: S.plan.content, snapshot: Boolean(snapshot) });
+      if (S.planId !== id) return true;
+      const typed = S.plan.content;
       S.plan = r.plan;
-      if (st) st.textContent = snapshot ? `Saved as version ${S.plan.current_version_no}` : 'All changes saved';
-      if (r.issues && r.issues.length && snapshot) toast('Saved. Check: ' + r.issues[0], 'warning');
-      if (snapshot) { renderMain(); if (S.sessionNo) renderSession(); }
+      if (S.dirty) S.plan.content = typed;     // typed while it was saving: goes with the next save
+      const flags = JSON.stringify((typed.exercises || []).map(e => e.flags || [])) !== JSON.stringify((r.plan.content.exercises || []).map(e => e.flags || []));
+      if (!S.dirty && flags && !(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.bind)) renderPlan();
+      if (st && !S.dirty) st.textContent = 'Saved';
+      renderCare();
       return true;
     } catch (e) {
-      S.dirty.plan = true;
-      if (st) st.textContent = e.status === 409 ? 'Someone else changed this plan. Reload to continue.' : 'Not saved: ' + errMsg(e);
+      if (S.planId !== id) return true;
+      S.dirty = true;
+      if (st) st.innerHTML = `<span class="txp-bad">Not saved.</span> ${esc(errMsg(e))}`;
       if (e.status === 409) conflict();
       return false;
-    } finally {
-      S.saving.plan = false;
-      if (S.dirty.plan && !snapshot) S.timers.plan = setTimeout(() => savePlan(false), 1500);
     }
   }
-
+  async function keep() {
+    if (await savePlan(true)) { toast('Saved to Plan History.'); if (S.tab === 'history') loadHistory(); }
+  }
+  /** Saves what was typed before the page shows something else. false = stay here. */
+  async function flush() {
+    if (!S.plan || !S.dirty) return true;
+    return (await savePlan(false)) || confirm('Your last changes could not be saved. Go on without them?');
+  }
   function conflict() {
-    modal(`<h3>This record changed</h3><p>Someone else saved a newer version while you were editing. Your unsaved change could not be stored.</p>
-      <div class="txp-actions"><button class="btn btn-primary" onclick="TreatmentAI.reload()">Reload latest</button></div>`);
+    modal(`<h3>The plan was changed by someone else</h3><p>Load the latest plan to continue. Your last change was not saved.</p>
+      <div class="txp-actions"><button class="btn btn-primary" onclick="TreatmentAI.reload()">Load the latest</button></div>`);
   }
 
-  async function flushAll() {
-    let ok = true;
-    if (S.dirty.plan) ok = (await savePlan(false)) && ok;
-    if (S.dirty.session) ok = (await saveSession(false)) && ok;
-    if (!ok) return confirm('Some changes could not be saved. Leave anyway?');
-    return true;
+  // ------------------------------------------------------------------ Plan History
+  /** Older entries have the words of earlier versions of the app. */
+  function note(v) {
+    const n = v.note || '';
+    if (/^AI draft/i.test(n)) return 'New plan';
+    if (/^Doctor edit/i.test(n)) return 'Your changes';
+    if (/^Restored from version/i.test(n)) return 'Brought back an earlier plan';
+    return n.replace(/^Chat proposal:\s*/i, '');
   }
-
-  // ------------------------------------------------------------------ generation
-  async function generate(force) {
-    if (S.busy) return;
-    if (!(await flushAll())) return;
-    const ack = $('#txp-ack');
-    const body = { force: !!force, doctor_instructions: ($('#txp-instr') || {}).value || '', acknowledge_flags: !!(ack && ack.checked) };
-    if (S.plan.content && S.plan.status === 'approved' && !confirm('The current plan is approved. A new AI draft will become the editable plan; the approved version stays in the history and in the PDF until you approve again. Continue?')) return;
-    setBusy(true, 'The AI is reading the assessment and your clinic resources… (usually 20-90 seconds)');
-    try {
-      const r = await api(pbase() + '/generate', 'POST', body);
-      if (r.reused) toast('Nothing changed since the last draft, so it was reused (no AI cost). Use "Force a fresh draft" for a new one.', 'warning');
-      else toast('AI draft ready. Review every exercise before approving.');
-      S.tab = 'strategy';
-      await openPlan(S.patientId, S.planId, 1);
-      loadUsage(); refreshOverviewSoon();
-    } catch (e) {
-      const d = e.detail || {};
-      if (d.code === 'red_flags') toast('Red flags found. Review them and tick the box to continue.', 'error');
-      else modal(`<h3>AI plan not generated</h3><p>${esc(errMsg(e))}</p><div class="txp-actions">
-        <button class="btn btn-primary" onclick="TreatmentAI.closeModal();TreatmentAI.generate(${!!force})">Try again</button>
-        <button class="btn btn-outline" onclick="TreatmentAI.closeModal()">Close</button></div>`);
-    } finally { setBusy(false); }
-  }
-
-  async function approvePlan() {
-    if (!(await savePlan(false))) return;
-    try {
-      const r = await api(pbase() + '/approve', 'POST', { version: S.plan.version });
-      S.plan = r.plan; toast(`Plan approved (version ${S.plan.approved_version_no}).`);
-      renderMain(); if (S.sessionNo) renderSession(); refreshOverviewSoon();
-    } catch (e) {
-      const d = e.detail || {};
-      if (d.issues) modal(`<h3>Not approved yet</h3><p>${esc(d.message)}</p><ul>${d.issues.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-        <div class="txp-actions"><button class="btn btn-primary" onclick="TreatmentAI.closeModal();TreatmentAI.tabTo('exercises')">Go to exercises</button></div>`);
-      else if (e.status === 409) conflict();
-      else toast(errMsg(e), 'error');
-    }
-  }
-
-  function review(rootName, base, i, val) {
-    const obj = rootName === 'plan' ? S.plan.content : S.session.content;
-    const e = getPath(obj, base)[i]; e.review = val;
-    markDirty(rootName === 'plan' ? 'plan' : 'session');
-    rootName === 'plan' ? rerenderTab() : renderSession();
-  }
-
-  function addExercise(rootName) {
-    const obj = rootName === 'plan' ? S.plan.content : S.session.content;
-    const ids = new Set((obj.exercises || []).map(e => e.id));
-    let n = (obj.exercises || []).length + 1; while (ids.has('ex' + n)) n++;
-    obj.exercises.push({ id: 'ex' + n, name: 'New exercise', purpose: '', targets: '', setting: 'clinic', phase: 1, starting_position: '', steps: [], sets: 2, reps: '10', hold_or_duration: '', rest: '30 s', frequency: '', intensity: '', progression: '', equipment: ['None'], precautions: '', easier: '', harder: '', rationale: '', review: 'pending', source: 'doctor', flags: [] });
-    markDirty(rootName === 'plan' ? 'plan' : 'session');
-    rootName === 'plan' ? rerenderTab() : renderSession();
-  }
-
-  function removeExercise(rootName, base, i) {
-    if (!confirm('Remove this exercise? It stays in the version history.')) return;
-    const obj = rootName === 'plan' ? S.plan.content : S.session.content;
-    getPath(obj, base).splice(i, 1);
-    markDirty(rootName === 'plan' ? 'plan' : 'session');
-    rootName === 'plan' ? rerenderTab() : renderSession();
-  }
-
-  function rerenderTab() {
-    const t = $('#txp-tab'); if (t) t.innerHTML = tabHtml();
-    document.querySelectorAll('#txp-editor .txp-tabs button').forEach(b => b.classList.toggle('on', b.getAttribute('onclick').includes(`'${S.tab}'`)));
-    if (S.tab === 'versions') loadVersions();
-  }
-
-  async function loadVersions() {
+  async function loadHistory() {
+    const id = S.planId;
     try {
       const vs = await api(pbase() + '/versions');
-      $('#txp-versions').innerHTML = `<table class="txp-table"><tr><th>Version</th><th>Status</th><th>Source</th><th>When</th><th>Note</th><th></th></tr>
-        ${vs.map(v => `<tr><td>${v.no}</td><td>${esc(v.status)}</td><td>${srcBadge(v.source)}</td><td>${esc((v.created_at || '').replace('T', ' ').slice(0, 16))}</td><td>${esc(v.note || '')}</td>
-        <td><button class="txp-link" onclick="TreatmentAI.restore(${v.no})">Restore as draft</button></td></tr>`).join('')}</table>`;
-    } catch (e) { $('#txp-versions').textContent = errMsg(e); }
+      const box = $('#txp-history'); if (!box || S.planId !== id) return;
+      box.className = 'txp-hist';
+      box.innerHTML = vs.map((v, i) => `
+        <div class="txp-hrow"><div><b>${dayTime(v.created_at)}</b><span>${esc(note(v))}</span></div>
+          <span class="txp-state ${v.status === 'approved' ? 'ok' : ''}">${v.status === 'approved' ? 'Approved' : v.status === 'superseded' ? 'Approved earlier' : 'Draft'}</span>
+          <button type="button" class="txp-link" onclick="TreatmentAI.view(${v.no})">View</button>
+          ${i ? `<button type="button" class="txp-link" onclick="TreatmentAI.restore(${v.no})">Use this plan</button>` : '<span class="txp-muted txp-small">Latest</span>'}</div>`).join('') || 'Nothing here yet.';
+    } catch (e) { const box = $('#txp-history'); if (box) box.textContent = errMsg(e); }
   }
-
-  async function restore(no) {
-    if (!(await savePlan(false))) return;
-    if (!confirm(`Bring version ${no} back as the editable draft? Nothing is deleted.`)) return;
+  async function view(no) {
     try {
-      const r = await api(pbase() + `/versions/${no}/restore`, 'POST', { version: S.plan.version });
-      S.plan = r.plan; toast(`Version ${no} restored as a draft.`); S.tab = 'strategy'; renderMain(); if (S.sessionNo) renderSession();
+      const v = await api(pbase() + `/versions/${no}`), c = v.content, st = c.strategy;
+      const list = a => (a || []).length ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+      modal(`<h3>Plan of ${dayTime(v.created_at)}</h3>
+        <p><b>${plural(st.duration_weeks, 'week')} · ${st.sessions_per_week} a week · ${plural(st.estimated_sessions, 'session')}</b></p><p>${esc(st.summary)}</p>
+        <h4>Goals</h4>${list(st.primary_goals)}
+        <h4>Exercises</h4>${list(c.exercises.filter(e => e.review !== 'rejected').map(e => `${e.name}${dose(e) ? `: ${dose(e)}` : ''}`))}
+        <h4>Home programme</h4><p>${esc([c.home_programme.instructions, c.home_programme.frequency, c.home_programme.duration].filter(Boolean).join(' · '))}</p>
+        <h4>Precautions</h4>${list(c.safety.precautions)}
+        <div class="txp-actions"><button class="btn btn-primary" onclick="TreatmentAI.closeModal()">Close</button></div>`);
+    } catch (e) { toast(errMsg(e), 'error'); }
+  }
+  async function restore(no) {
+    if (!(await flush())) return;
+    try {
+      S.plan = (await api(pbase() + `/versions/${no}/restore`, 'POST', { version: S.plan.version })).plan;
+      S.tab = 'strategy'; renderPlan(); renderCare(); refreshSoon();
+      toast('This plan is back as a draft. The other one stays in Plan History.');
     } catch (e) { e.status === 409 ? conflict() : toast(errMsg(e), 'error'); }
   }
 
-  // ------------------------------------------------------------------ sessions
-  async function openSession(no, quiet) {
-    if (!quiet && !(await flushAll())) return;
-    S.sessionNo = no;
-    const area = $('#txp-session-area'); if (!area) return;
-    area.innerHTML = '<div class="txp-card txp-loading">Loading session…</div>';
+  // ------------------------------------------------------------------ 6. approval
+  function overlay(id, title, sub, html, foot) {
+    closeOverlay();
+    const box = document.createElement('div');
+    box.className = 'sched-overlay open txo'; box.id = id;
+    box.innerHTML = `<div class="sched-modal" role="dialog" aria-modal="true" aria-labelledby="${id}-t"><div class="sched-header"><h2 id="${id}-t">${title}</h2><p>${sub}</p></div>
+      <div class="sched-body">${html}</div><div class="sched-footer">${foot}</div></div>`;
+    box.dataset.txo = '1';
+    document.body.appendChild(box);
+    document.body.style.overflow = 'hidden';
+    return box;
+  }
+  function closeOverlay() {
+    const box = $('[data-txo]'); if (!box) return;
+    box.remove(); document.body.style.overflow = '';
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeOverlay(); if (!S.doc) closeModal(); } });
+
+  async function approve() {
+    if (!(await savePlan(false))) return;
+    const c = content(), st = c.strategy, p = S.ctx.context.patient, old = care() || {}, me = (window.currentUser || {}).id;
+    let prices = [];
     try {
-      const r = await api(pbase() + `/sessions/${no}`);
-      S.session = r.session; S.chat = r.chat; S.prev = r.previous; S.sessionVersions = r.versions;
-    } catch (e) { area.innerHTML = `<div class="txp-card txp-err">${esc(errMsg(e))}</div>`; return; }
-    renderSide(); renderSession();
+      const [, services] = await Promise.all([Slots.load(), API._fetch('/billing/services', 'GET')]);
+      prices = services.filter(s => s.active && s.kind === 'service' && s.rate_paise);
+    } catch (_) { /* the fee can be typed */ }
+    const doctors = Slots.options().members.filter(m => ['owner', 'admin', 'doctor'].includes(m.role) || /doctor|physio/i.test(m.designation));
+    const mine = doctors.find(m => m.id === old.doctor_id) || doctors.find(m => m.user_id && m.user_id === me) || doctors[0] || {};
+    const fee = old.fee_paise || (prices.length === 1 ? prices[0].rate_paise : 0);
+    const fact = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
+    const box = overlay('txa', 'Approve Treatment Plan', 'Check the details, then approve.', `
+      <div class="txa-facts">${fact('Patient', esc(p.full_name))}${fact('Age', p.age == null ? '–' : `${p.age} years`)}${fact('Duration', plural(st.duration_weeks, 'week'))}
+        ${fact('Sessions a week', st.sessions_per_week)}${fact('Total sessions', st.estimated_sessions)}</div>
+      ${doctors.length > 1 ? `<label class="txp-f"><span>Doctor</span><select id="txa-doctor" class="txp-input">${doctors.map(m => `<option value="${esc(m.id)}" ${m.id === mine.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>` : ''}
+      <label class="txp-f"><span>Fee per session (₹)</span><input id="txa-fee" class="txp-input" inputmode="decimal" autocomplete="off" value="${fee ? fee / 100 : ''}" placeholder="0"></label>
+      ${prices.length ? `<div class="txp-quick">${prices.slice(0, 6).map(s => `<button type="button" class="txp-chip" data-fee="${s.rate_paise}">${esc(s.name)} ${rupees(s.rate_paise)}</button>`).join('')}</div>` : ''}
+      <div class="txa-total"><span>Estimated total</span><b id="txa-total"></b><small>An estimate, not a payment received.</small></div>
+      <div id="txa-msg" role="alert"></div>`,
+      `<button type="button" class="btn-outline" onclick="TreatmentAI.closeOverlay()">Back</button><button type="button" class="btn btn-primary" id="txa-ok" onclick="TreatmentAI.approveNow()">Approve</button>`);
+    const input = $('#txa-fee', box), total = () => { const f = feeOf(input.value); $('#txa-msg', box).innerHTML = ''; $('#txa-total', box).textContent = f === null ? '–' : rupees(f * st.estimated_sessions); };
+    input.addEventListener('input', total);
+    box.addEventListener('click', e => { const b = e.target.closest('[data-fee]'); if (b) { input.value = b.dataset.fee / 100; total(); } });
+    total();
+  }
+  /** Paise, or null when it is not an amount. Empty is a plan without a fee. */
+  function feeOf(text) {
+    const t = String(text).replace(/[₹,\s]/g, '');
+    return t === '' ? 0 : /^\d{1,6}(\.\d{1,2})?$/.test(t) ? Math.round(Number(t) * 100) : null;
   }
 
-  function sessionTabsHtml() {
-    return `<div class="txp-sess-tabs">${S.sessions.map(s => `<button class="txp-sess-chip ${s.status === 'completed' ? 'done' : ''} ${s.number === S.sessionNo ? 'on' : ''}" onclick="TreatmentAI.openSession(${s.number})">Session ${pad(s.number)}${s.approved_version_no ? ' ✓' : ''}</button>`).join('')}
-      ${S.plan.approved_version_no ? '<button class="txp-sess-chip add" onclick="TreatmentAI.newSession()">+ Next session</button>' : ''}</div>`;
-  }
-
-  function renderSession() {
-    const area = $('#txp-session-area'); if (!area) return;
-    if (!S.sessions.length) { area.innerHTML = ''; return; }
-    const s = S.session; if (!s) { area.innerHTML = `<div class="txp-card">${sessionTabsHtml()}</div>`; return; }
-    const c = s.content, n = s.number, pr = s.progress || {};
-    const rec = c && c.recommendation;
-    const target = S.ctx.clinic.session_minutes;
-    area.innerHTML = `
-      <div class="txp-card" id="txs" data-tour="plan-sessions">
-        <div class="txp-row-between"><h3>Session ${pad(n)} ${s.date ? '· ' + esc(s.date) : ''}</h3>
-          <span class="txp-state ${s.status === 'completed' ? 'ok' : ''}">${s.status === 'completed' ? 'Completed' : 'Planned'}${s.approved_version_no ? ' · plan approved' : c ? ' · plan not approved' : ''}</span></div>
-        ${sessionTabsHtml()}
-        ${n > 1 && S.prev ? `<div class="txp-flag grey"><b>From previous sessions:</b> rule check suggests <b>${esc(S.prev.baseline_decision)}</b> (${S.prev.baseline_reasons.map(esc).join('; ')})</div>` : ''}
-        ${!c ? `<div class="txp-empty">${n === 1 ? 'Generate the AI treatment plan above to plan Session 01.' : `Plan Session ${pad(n)} from what actually happened in earlier sessions.`}</div>
-          ${n > 1 ? `<div class="txp-actions"><button class="btn btn-primary txp-big" onclick="TreatmentAI.generateSession()">${ic('sparkles')} Generate Session ${pad(n)} with AI</button>
-            <button class="btn btn-outline" onclick="TreatmentAI.blankSession()">Plan it myself</button></div>` : ''}` : `
-          ${rec ? `<div class="txp-rec ${rec}"><b>AI recommendation: ${esc(rec)}</b> ${esc(c.recommendation_reason || '')}${c.progress_summary ? `<div class="txp-small">${esc(c.progress_summary)}</div>` : ''}</div>` : ''}
-          ${srcBadge(s.content_source)}
-          ${F('Session objectives (one per line)', 'objectives', c.objectives, { root: 'session', area: true, type: 'lines' })}
-          <h4>Session structure <span id="txs-total" class="txp-muted"></span></h4>
-          <table class="txp-table txp-blocks"><tr><th>Activity</th><th>Min</th><th>Details</th><th></th></tr>
-            ${(c.blocks || []).map((b, i) => `<tr><td><input class="txp-input" data-root="session" data-bind="blocks.${i}.title" value="${esc(b.title)}"></td>
-              <td><input class="txp-input txp-min" type="number" min="0" data-root="session" data-type="int" data-bind="blocks.${i}.minutes" value="${b.minutes}"></td>
-              <td><textarea class="txp-input" rows="2" data-root="session" data-bind="blocks.${i}.details">${esc(b.details)}</textarea></td>
-              <td><button class="txp-link danger" onclick="TreatmentAI.removeBlock(${i})">✗</button></td></tr>`).join('')}
-          </table>
-          <button class="txp-link" onclick="TreatmentAI.addBlock()">+ Add activity</button>
-          <h4>Exercise prescription for this session</h4>
-          ${(c.exercises || []).map((e, i) => exerciseHtml(e, i, 'session', 'exercises')).join('')}
-          <button class="btn btn-outline" onclick="TreatmentAI.addExercise('session')">+ Add exercise</button>
-          <div class="txp-grid2">
-            ${F('Patient education', 'education', c.education, { root: 'session', area: true, type: 'lines' })}
-            ${F('Home programme notes', 'home_programme_notes', c.home_programme_notes, { root: 'session', area: true })}
-            ${F('Expected outcome', 'expected_outcome', c.expected_outcome, { root: 'session', area: true })}
-            ${F('Clinical notes', 'clinical_notes', c.clinical_notes, { root: 'session', area: true })}
-          </div>
-          <div class="txp-savebar">
-            <span id="txs-save-state" class="txp-muted">All changes saved</span>
-            ${n > 1 && s.status !== 'completed' ? '<button class="btn btn-outline" onclick="TreatmentAI.generateSession()">Regenerate with AI</button>' : ''}
-            <button class="btn btn-outline" onclick="TreatmentAI.saveSession(true)">Save version</button>
-            <button class="btn btn-primary" onclick="TreatmentAI.approveSession()">${ic('circle-check')} Approve session plan</button>
-          </div>
-          <details><summary>Session versions (${(S.sessionVersions || []).length})</summary>
-            <table class="txp-table">${(S.sessionVersions || []).map(v => `<tr><td>v${v.no}</td><td>${esc(v.status)}</td><td>${srcBadge(v.source)}</td><td>${esc((v.created_at || '').replace('T', ' ').slice(0, 16))}</td><td>${esc(v.note || '')}</td>
-              <td><button class="txp-link" onclick="TreatmentAI.restoreSession(${v.no})">Restore</button></td></tr>`).join('')}</table></details>`}
-      </div>
-      ${c ? progressHtml(s, pr) : ''}
-      ${chatHtml()}`;
-    updateBlockTotal(target);
-    scrollChat();
-  }
-
-  function updateBlockTotal() {
-    const el = $('#txs-total'); if (!el || !S.session || !S.session.content) return;
-    const tot = (S.session.content.blocks || []).reduce((a, b) => a + (parseInt(b.minutes, 10) || 0), 0);
-    const target = S.ctx.clinic.session_minutes;
-    S.session.content.total_minutes = target;
-    el.innerHTML = tot === target ? `· ${tot} of ${target} min ✓` : `<span class="txp-bad">· ${tot} of ${target} min: adjust to match the appointment</span>`;
-  }
-
-  function progressHtml(s, pr) {
-    const ex = (s.content.exercises || []).filter(e => e.review !== 'rejected');
-    const done = new Set(pr.completed_exercise_ids || []);
-    const sel = (id, opts, v) => `<select class="txp-input" id="${id}">${opts.map(([k, l]) => `<option value="${k}" ${String(v) === String(k) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-    const pain = [['', '-']].concat([...Array(11).keys()].map(i => [i, i + '/10']));
-    return `
-      <div class="txp-card" id="txs-progress">
-        <h3 class="txp-hic">${ic('notebook-pen')} Session ${pad(s.number)} record: what actually happened</h3>
-        <div class="txp-muted txp-small">The next session is planned from this record, never from the plan alone.</div>
-        <label class="txp-ack"><input type="checkbox" id="pr-attended" ${pr.attended === false ? '' : 'checked'}> Patient attended</label>
-        <div class="txp-checks">${ex.map(e => `<label><input type="checkbox" class="pr-done" value="${esc(e.id)}" ${done.has(e.id) ? 'checked' : ''}> ${esc(e.name)}</label>`).join('')}</div>
-        <div class="txp-grid3">
-          <label class="txp-f"><span>Pain before</span>${sel('pr-pb', pain, pr.pain_before ?? '')}</label>
-          <label class="txp-f"><span>Pain after</span>${sel('pr-pa', pain, pr.pain_after ?? '')}</label>
-          <label class="txp-f"><span>Objectives met</span>${sel('pr-om', [['', '-'], ['yes', 'Yes'], ['partly', 'Partly'], ['no', 'No']], pr.objectives_met || '')}</label>
-        </div>
-        <div class="txp-grid2">
-          <label class="txp-f"><span>Patient feedback</span><textarea class="txp-input" id="pr-fb" rows="2">${esc(pr.patient_feedback || '')}</textarea></label>
-          <label class="txp-f"><span>Updated findings (ROM, strength, function)</span><textarea class="txp-input" id="pr-fi" rows="2">${esc(pr.findings || '')}</textarea></label>
-          <label class="txp-f"><span>Improvements observed</span><textarea class="txp-input" id="pr-im" rows="2">${esc(pr.improvements || '')}</textarea></label>
-          <label class="txp-f"><span>Exercises modified</span><textarea class="txp-input" id="pr-mo" rows="2">${esc(pr.modified || '')}</textarea></label>
-          <label class="txp-f"><span>Exercises discontinued and why</span><textarea class="txp-input" id="pr-di" rows="2">${esc(pr.discontinued || '')}</textarea></label>
-          <label class="txp-f"><span>Adverse events</span><textarea class="txp-input" id="pr-ae" rows="2">${esc(pr.adverse_events || '')}</textarea></label>
-        </div>
-        <div class="txp-actions"><button class="btn btn-primary" onclick="TreatmentAI.saveProgress(true)">${s.status === 'completed' ? 'Update session record' : 'Mark session completed'}</button>
-          ${s.status === 'completed' ? '<button class="btn btn-outline" onclick="TreatmentAI.saveProgress(false)">Reopen session</button><button class="btn btn-outline" onclick="TreatmentAI.bill()">Create invoice</button>' : ''}</div>
-      </div>`;
-  }
-
-  function chatHtml() {
-    const s = S.session; if (!s) return '';
-    const quick = ['Why did you recommend these exercises?', 'Suggest an alternative using our available equipment', 'Can we reduce the exercise intensity?', 'What should we focus on in the next session?', 'The patient reports increased pain. How should I reassess?'];
-    return `
-      <div class="txp-card txp-chat" id="txs-chat" data-tour="plan-chat">
-        <h3 class="txp-hic"><span class="txp-bot">${ic('bot', 18)}</span>Session ${pad(s.number)} AI chat</h3>
-        <div class="txp-muted txp-small">Knows this patient's record, the plan, earlier sessions and this session. Suggested changes are only applied when you approve them.</div>
-        <div class="txp-msgs" id="txs-msgs">${S.chat.length ? S.chat.map(msgHtml).join('') : `<div class="txp-chat-empty">${ic('message-square-text', 22)}<span>No messages yet. Ask a question or tap a suggestion below.</span></div>`}</div>
-        <div class="txp-quick">${quick.map(q => `<button class="txp-chip" onclick="TreatmentAI.ask(${esc(JSON.stringify(q))})">${esc(q)}</button>`).join('')}</div>
-        <div class="txp-chat-in"><textarea id="txs-q" class="txp-input" rows="2" placeholder="Ask about this patient or session…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();TreatmentAI.send();}"></textarea>
-          <button class="btn btn-primary" id="txs-send" onclick="TreatmentAI.send()">Send</button></div>
-      </div>`;
-  }
-
-  function msgHtml(m) {
-    const prop = m.proposal_status && m.proposal_status !== 'none' ? `
-      <div class="txp-prop ${m.proposal_status}"><b>Proposed change:</b> ${esc(m.proposal_summary)}
-        <ul>${(m.changes || []).map(ch => `<li>${esc(ch.op.replace('_', ' '))}${ch.exercise_id ? ' ' + esc(ch.exercise_id) : ''}${ch.sets ? ', sets ' + ch.sets : ''}${ch.reps ? ', reps ' + esc(ch.reps) : ''}${ch.intensity ? ', ' + esc(ch.intensity) : ''}${ch.reason ? ': ' + esc(ch.reason) : ''}</li>`).join('')}</ul>
-        ${m.proposal_status === 'pending' ? `<button class="btn btn-primary" onclick="TreatmentAI.decide('${m.id}','approve')">Approve change</button> <button class="btn btn-outline" onclick="TreatmentAI.decide('${m.id}','reject')">Reject</button>`
-          : `<i>${m.proposal_status === 'approved' ? 'Approved and applied as a new session version' : 'Rejected'}</i>`}
-      </div>` : '';
-    return `<div class="txp-msg ${m.role}"><div class="txp-bubble">${esc(m.text).replace(/\n/g, '<br>')}</div>${prop}</div>`;
-  }
-  function scrollChat() { const b = $('#txs-msgs'); if (b) b.scrollTop = b.scrollHeight; }
-
-  async function send(text) {
-    const box = $('#txs-q'); const q = (text || (box && box.value) || '').trim();
-    if (!q || S.chatBusy) return;
-    if (!(await flushAll())) return;
-    S.chatBusy = true; const btn = $('#txs-send'); if (btn) { btn.disabled = true; btn.textContent = '…'; }
-    const msgs = $('#txs-msgs');
-    if (msgs) msgs.insertAdjacentHTML('beforeend', `<div class="txp-msg user pending"><div class="txp-bubble">${esc(q)}</div></div><div class="txp-msg assistant pending"><div class="txp-bubble txp-typing">Thinking…</div></div>`);
-    scrollChat();
+  async function approveNow() {
+    const fee = feeOf($('#txa-fee').value), btn = $('#txa-ok'), doctor = $('#txa-doctor');
+    if (fee === null) { $('#txa-msg').innerHTML = '<div class="txp-flag red small">Write the fee as a number, for example 500.</div>'; $('#txa-fee').focus(); return; }
+    btn.disabled = true; btn.textContent = 'Approving…';
     try {
-      const r = await api(pbase() + `/sessions/${S.sessionNo}/chat`, 'POST', { message: q });
-      S.chat = S.chat.concat(r.messages); if (box) box.value = '';
-      loadUsage();
-    } catch (e) { toast(errMsg(e), 'error'); if (box) box.value = q; }
-    finally {
-      S.chatBusy = false;
-      const area = $('#txs-chat'); if (area) area.outerHTML = chatHtml();
-      scrollChat();
-    }
-  }
-
-  async function decide(id, decision) {
-    if (!(await flushAll())) return;
-    try {
-      const r = await api(pbase() + `/sessions/${S.sessionNo}/chat/${id}/decision`, 'POST', { decision });
-      toast(decision === 'approve' ? 'Change applied as a new session version. Approve the session plan when ready.' : 'Proposal rejected.');
-      await openSession(S.sessionNo, true);
-      if (r.applied && r.applied.length && decision === 'approve') toast(r.applied.join('; '));
-    } catch (e) { toast(errMsg(e), 'error'); }
-  }
-
-  async function saveSession(snapshot) {
-    clearTimeout(S.timers.session);
-    if (!S.session || !S.session.content) return true;
-    if (S.saving.session) { S.dirty.session = true; return false; }
-    if (!S.dirty.session && !snapshot) return true;
-    S.saving.session = true; S.dirty.session = false;
-    const st = $('#txs-save-state'); if (st) st.textContent = 'Saving…';
-    try {
-      const r = await api(pbase() + `/sessions/${S.sessionNo}`, 'PUT', { version: S.session.version, content: S.session.content, snapshot: !!snapshot });
-      S.session = r.session;
-      if (st) st.textContent = snapshot ? 'Saved as a new version' : 'All changes saved';
-      if (snapshot) await openSession(S.sessionNo, true);
-      return true;
-    } catch (e) {
-      S.dirty.session = true;
-      if (st) st.textContent = e.status === 409 ? 'Someone else changed this session. Reload.' : 'Not saved: ' + errMsg(e);
-      if (e.status === 409) conflict();
-      return false;
-    } finally {
-      S.saving.session = false;
-      if (S.dirty.session && !snapshot) S.timers.session = setTimeout(() => saveSession(false), 1500);
-    }
-  }
-
-  async function approveSession() {
-    if (!(await saveSession(false))) return;
-    try {
-      const r = await api(pbase() + `/sessions/${S.sessionNo}/approve`, 'POST', { version: S.session.version });
-      S.session = r.session; toast(`Session ${pad(S.sessionNo)} plan approved.`); await reloadSessions(); renderSession(); refreshOverviewSoon();
+      const r = await api(pbase() + '/approve', 'POST', { version: S.plan.version, fee_paise: fee, doctor_id: doctor ? doctor.value : '' });
+      S.plan = r.plan;
+      closeOverlay();
+      renderPlan(); renderContext(); renderCare(); refreshSoon();
+      toast('Treatment plan approved.');
+      $('#txp-care').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
     } catch (e) {
       const d = e.detail || {};
-      if (d.issues) modal(`<h3>Not approved yet</h3><p>${esc(d.message)}</p><ul>${d.issues.map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="txp-actions"><button class="btn btn-primary" onclick="TreatmentAI.closeModal()">OK</button></div>`);
-      else if (e.status === 409) conflict(); else toast(errMsg(e), 'error');
+      if (e.code === 'stale_version') { closeOverlay(); conflict(); return; }
+      btn.disabled = false; btn.textContent = 'Approve';
+      $('#txa-msg').innerHTML = `<div class="txp-flag red small">${esc(errMsg(e))}${(d.issues || []).length ? `<ul>${d.issues.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+        <button type="button" class="txp-link" onclick="TreatmentAI.closeOverlay();TreatmentAI.tabTo('exercises')">Go to the exercises</button>` : ''}</div>`;
     }
   }
 
-  async function saveProgress(completed) {
-    if (!(await saveSession(false))) return;
-    const g = id => ($('#' + id) || {}).value || '';
-    const num = id => g(id) === '' ? null : parseInt(g(id), 10);
-    const progress = {
-      attended: !!($('#pr-attended') || {}).checked,
-      completed_exercise_ids: Array.from(document.querySelectorAll('.pr-done:checked')).map(x => x.value),
-      pain_before: num('pr-pb'), pain_after: num('pr-pa'), objectives_met: g('pr-om'),
-      patient_feedback: g('pr-fb'), findings: g('pr-fi'), improvements: g('pr-im'), modified: g('pr-mo'),
-      discontinued: g('pr-di'), adverse_events: g('pr-ae'),
-    };
-    try {
-      const r = await api(pbase() + `/sessions/${S.sessionNo}/progress`, 'PUT', { version: S.session.version, progress, completed });
-      S.session = r.session; toast(completed ? `Session ${pad(S.sessionNo)} recorded as completed.` : 'Session reopened.');
-      await reloadSessions(); renderSession(); refreshOverviewSoon();
-    } catch (e) { e.status === 409 ? conflict() : toast(errMsg(e), 'error'); }
+  // ------------------------------------------------------------------ 7. staff member, appointments, PDFs
+  const active = () => S.appts.filter(a => a.status !== 'Cancelled');
+  /** One row per session: its appointment, or the cancelled one if it has no other. */
+  function rows() {
+    const by = new Map();
+    S.appts.forEach(a => { const was = by.get(a.session_number); if (!was || was.status === 'Cancelled') by.set(a.session_number, a); });
+    return [...by.values()].sort((a, b) => a.session_number - b.session_number);
+  }
+  function openNumbers() {
+    const has = new Set(active().map(a => a.session_number));
+    return Array.from({ length: care().total_sessions }, (_, i) => i + 1).filter(n => !has.has(n));
   }
 
-  async function reloadSessions() {
-    const d = await api(pbase()); S.plan = d.plan; S.sessions = d.sessions;
+  function renderCare() {
+    const box = $('#txp-care'), k = care();
+    if (!k || S.making) { box.innerHTML = ''; return; }
+    const left = openNumbers(), list = rows(), who = Slots.member(k.staff_id);
+    box.innerHTML = `
+      <div class="txp-card" data-tour="plan-staff">
+        <div class="txp-row-between"><h3 class="txp-hic">${ic('users')} Assign Treatment Staff</h3>
+          ${k.staff_id && !S.staffOpen ? '<button type="button" class="txp-link" onclick="TreatmentAI.staffList(true)">Change</button>' : ''}</div>
+        ${k.staff_id && !S.staffOpen ? `<div class="txs-one"><span class="txp-pt-av">${esc(initials(k.staff_name))}</span><span><b>${esc(k.staff_name)}</b><small>${esc(k.staff_designation)}${who ? '' : ' (no longer in the clinic)'}</small></span></div>`
+          : `<div class="txs-grid" role="radiogroup" aria-label="Staff member">${Slots.options().members.map(m => `
+            <button type="button" class="txs-card ${m.id === k.staff_id ? 'on' : ''}" role="radio" aria-checked="${m.id === k.staff_id}" onclick="TreatmentAI.assign('${m.id}')">
+              <span class="txp-pt-av">${esc(initials(m.name))}</span><span><b>${esc(m.name)}</b><small>${esc(m.designation || 'Team member')}</small>
+              <small class="${m.booked_this_week ? '' : 'free'}">${m.booked_this_week ? `${m.booked_this_week} booked in the next 7 days` : 'Free in the next 7 days'}</small></span></button>`).join('')}</div>`}
+      </div>
+      ${k.staff_id ? `
+      <div class="txp-card" data-tour="plan-sessions">
+        <h3 class="txp-hic">${ic('calendar-days')} ${list.length ? 'Appointment Summary' : 'Schedule Appointments'}</h3>
+        <div class="txa-facts">${[['Patient', S.ctx.context.patient.full_name], ['Doctor', k.doctor_name], ['Staff', k.staff_name], ['Duration', plural(k.duration_weeks, 'week')], ['Total sessions', k.total_sessions],
+          ...(k.fee_paise ? [['Estimated total', `${rupees(k.fee_paise * k.total_sessions)} (${rupees(k.fee_paise)} each)`]] : [])].map(([a, b]) => `<div><span>${a}</span><b>${esc(b)}</b></div>`).join('')}</div>
+        ${list.length ? `<div class="txs-list">${list.map(a => `
+          <button type="button" class="txs-row ${a.status.toLowerCase()}" onclick="TreatmentAI.openAppt('${a.id}')">
+            <b>Session ${a.session_number}</b><span>${a.date ? Slots.longDay(a.date) : 'No date yet'}</span><span>${Slots.clock(a.time)}</span>
+            <span class="a-badge ${a.status.toLowerCase()}">${statusLabel(a.status, Boolean(a.date && a.time))}</span>${ic('chevron-right', 16)}
+            ${a.staff_id && a.staff_id !== k.staff_id ? `<small>with ${esc(a.staff_name)}</small>` : ''}</button>`).join('')}</div>` : ''}
+        ${left.length ? `<div class="txp-actions"><button class="btn btn-primary txp-big" onclick="TreatmentAI.schedule()">${list.length ? `Schedule ${left.length} more` : `Schedule ${plural(left.length, 'appointment')}`}</button></div>` : ''}
+      </div>` : ''}
+      <div class="txp-card txp-pdf-cta" data-tour="plan-pdf">
+        ${active().length ? `<button class="btn btn-primary" onclick="TreatmentAI.apptPdf()">${ic('file-down')} Generate Appointment Plan PDF</button>` : ''}
+        <button class="btn btn-outline" onclick="TreatmentAI.openDocument()">${ic('file-text')} Treatment plan PDF</button>
+        <button class="btn btn-outline" onclick="TreatmentAI.bill()">${ic('receipt-indian-rupee')} Create invoice</button></div>`;
   }
+  const initials = name => String(name || '?').replace(/^dr\.?\s+/i, '').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 
-  async function newSession() {
-    if (!(await flushAll())) return;
+  async function assign(id, onlyPlan) {
+    if (id === care().staff_id && !onlyPlan) { S.staffOpen = false; renderCare(); return; }
+    if (!(await flush())) return;
+    const m = Slots.member(id), coming = active().filter(a => a.status !== 'Completed' && a.date >= Slots.today() && a.staff_id !== id).length;
+    if (onlyPlan === undefined && care().staff_id && coming) {
+      modal(`<h3>Give the ${plural(coming, 'coming appointment')} to ${esc(m.name)} too?</h3>
+        <div class="txp-actions"><button class="btn btn-primary" onclick="TreatmentAI.closeModal();TreatmentAI.assign('${id}', false)">Yes, move them</button>
+        <button class="btn btn-outline" onclick="TreatmentAI.closeModal();TreatmentAI.assign('${id}', true)">Only new ones</button></div>`);
+      return;
+    }
+    setBusy(true, 'Saving…');
     try {
-      const s = await api(pbase() + '/sessions', 'POST', {});
-      await reloadSessions(); await openSession(s.number, true); refreshOverviewSoon();
-      toast(`Session ${pad(s.number)} added. Record the previous session's outcome first so the AI can plan from it.`);
-    } catch (e) { toast(errMsg(e), 'error'); }
-  }
-
-  async function generateSession() {
-    if (S.busy) return;
-    if (!(await flushAll())) return;
-    const prevDone = S.sessions.filter(s => s.number < S.sessionNo).every(s => s.status === 'completed');
-    if (!prevDone && !confirm('An earlier session has no recorded outcome. The AI will not assume progress and will likely suggest reassessment. Continue?')) return;
-    setBusy(true, `Planning Session ${pad(S.sessionNo)} from the recorded progress…`);
-    try {
-      const r = await api(pbase() + `/sessions/${S.sessionNo}/generate`, 'POST', {});
-      if (r.issues && r.issues.length) toast('Check: ' + r.issues[0], 'warning'); else toast('Session plan drafted. Review and approve it.');
-      await reloadSessions(); await openSession(S.sessionNo, true); loadUsage();
+      const r = await api(pbase() + '/staff', 'PUT', { staff_id: id, move_appointments: !onlyPlan });
+      Object.assign(S, { plan: r.plan, appts: r.appointments, staffOpen: false });
+      renderCare(); refreshSoon();
+      toast(`${m.name} is assigned.`);
+      loadDashboard();
     } catch (e) {
-      modal(`<h3>Session not generated</h3><p>${esc(errMsg(e))}</p><div class="txp-actions"><button class="btn btn-primary" onclick="TreatmentAI.closeModal();TreatmentAI.generateSession()">Try again</button><button class="btn btn-outline" onclick="TreatmentAI.closeModal()">Close</button></div>`);
+      const list = (e.detail || {}).conflicts;
+      if (list) modal(`<h3>${esc(errMsg(e))}</h3><ul>${list.map(x => `<li>Session ${x.session_number}, ${Slots.longDay(x.date)}: ${esc(x.message)}</li>`).join('')}</ul>
+        <div class="txp-actions"><button class="btn btn-primary" onclick="TreatmentAI.closeModal();TreatmentAI.assign('${id}', true)">Assign for new appointments only</button>
+        <button class="btn btn-outline" onclick="TreatmentAI.closeModal()">Cancel</button></div>`);
+      else e.status === 409 ? conflict() : toast(errMsg(e), 'error');
     } finally { setBusy(false); }
   }
 
-  async function blankSession() {
-    const prevS = S.sessions.filter(s => s.number < S.sessionNo).pop();
-    let base = null;
-    try { base = prevS ? (await api(pbase() + `/sessions/${prevS.number}`)).session.content : null; } catch (_) { /* start empty */ }
-    S.session.content = base ? JSON.parse(JSON.stringify(base)) : { objectives: [], total_minutes: S.ctx.clinic.session_minutes, blocks: [], exercises: [], education: [], home_programme_notes: '', expected_outcome: '', recommendation: 'continue', recommendation_reason: '', progress_summary: '', clinical_notes: '' };
-    S.session.content.recommendation_reason = 'Planned by the physiotherapist';
-    (S.session.content.exercises || []).forEach(e => { e.review = 'pending'; e.source = 'doctor'; });
-    S.dirty.session = true; await saveSession(true);
+  function schedule() {
+    PlanSchedule.open({ patient: { id: S.pid, name: S.ctx.context.patient.full_name }, planId: S.planId, care: care(), numbers: openNumbers().slice(0, 45),
+      done: r => { S.appts = r.appointments; renderCare(); loadDashboard(); Slots.load().catch(() => null); } });
   }
 
-  function addBlock() { S.session.content.blocks.push({ kind: 'therapeutic_exercise', title: 'New activity', minutes: 5, details: '', exercise_ids: [], equipment: [] }); markDirty('session'); renderSession(); }
-  function removeBlock(i) { S.session.content.blocks.splice(i, 1); markDirty('session'); renderSession(); }
-
-  async function restoreSession(no) {
-    if (!(await saveSession(false))) return;
+  /** An appointment opens in the normal scheduler: date, time, status, staff member. A cancelled one gets a new time. */
+  function openAppt(id) {
+    const a = S.appts.find(x => x.id === id);
+    if (a.status === 'Cancelled') openRestoreScheduler(id, 'This session was cancelled.', a);
+    else openEditModal(id, a);
+  }
+  /** Something was changed in the scheduler, here or on the dashboard: read the appointments again. */
+  async function reloadAppts() {
+    if (!S.planId || !care()) return;
+    const id = S.planId;
     try {
-      await api(pbase() + `/sessions/${S.sessionNo}/versions/${no}/restore`, 'POST', { version: S.session.version });
-      toast(`Session version ${no} restored.`); await openSession(S.sessionNo, true);
-    } catch (e) { e.status === 409 ? conflict() : toast(errMsg(e), 'error'); }
+      const d = await api(pbase());
+      if (S.planId !== id) return;
+      S.appts = d.appointments;
+      renderCare();
+    } catch (e) { toast(errMsg(e), 'error'); }
+  }
+  window.addEventListener('appointmentsChanged', reloadAppts);
+
+  async function newPlan(session) {
+    if (!(await flush())) return;
+    try {
+      const plan = await api(`/patients/${S.pid}/plans`, 'POST', { assessment_session: session, another: true });
+      await openPatient(S.pid, { planId: plan.id });
+    } catch (e) { toast(errMsg(e), 'error'); }
   }
 
-  // ------------------------------------------------------------------ document + PDF
+  // ------------------------------------------------------------------ PDFs
+  async function download(path, fallback) {
+    setBusy(true, 'Creating the PDF…');
+    try {
+      const token = await API.getAccessToken();
+      const res = await fetch(`${API_BASE_URL}/treatment${pbase()}${path}`, { method: 'POST', headers: token ? { Authorization: 'Bearer ' + token } : {}, credentials: 'same-origin' });
+      if (!res.ok) { const d = await res.json().catch(() => null); throw new Error(API._message(d, res.status)); }
+      const blob = await res.blob();
+      const name = ((res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || fallback;
+      if (window.AndroidBridge && typeof window.AndroidBridge.savePdf === 'function') {
+        const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
+        const out = window.AndroidBridge.savePdf(b64, name), ok = out && out.startsWith('saved');
+        toast(ok ? 'PDF saved to Downloads.' : 'Could not save the PDF on this phone.', ok ? 'success' : 'error');
+      } else {
+        const url = URL.createObjectURL(blob), a = document.createElement('a');
+        a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+        toast('PDF downloaded.');
+      }
+    } catch (e) { toast(errMsg(e), 'error'); } finally { setBusy(false); }
+  }
+  const apptPdf = () => download('/appointments/pdf', 'appointment-plan.pdf');
+
   async function openDocument() {
-    if (!(await flushAll())) return;
+    if (!(await flush())) return;
     setBusy(true, 'Preparing the document…');
     try { S.doc = await api(pbase() + '/document'); S.doc.dirty = false; }
     catch (e) { toast(errMsg(e), 'error'); return; } finally { setBusy(false); }
@@ -823,32 +961,29 @@
         ${T(`${key}.${i}.name`, e.name)}
         <div class="txp-doc-label">Why</div>${T(`${key}.${i}.purpose`, e.purpose, 2)}
         <div class="txp-doc-grid"><div><div class="txp-doc-label">Dose</div>${T(`${key}.${i}.dose`, e.dose)}</div><div><div class="txp-doc-label">How often</div>${T(`${key}.${i}.frequency`, e.frequency)}</div><div><div class="txp-doc-label">Equipment</div>${T(`${key}.${i}.equipment`, e.equipment)}</div></div>
-        <div class="txp-doc-label">How to do it (one step per line)</div>${L(`${key}.${i}.how`, e.how, 3)}
+        <div class="txp-doc-label">How to do it</div>${L(`${key}.${i}.how`, e.how, 3)}
         <div class="txp-doc-label">Take care</div>${T(`${key}.${i}.precautions`, e.precautions, 2)}
       </div>`).join('');
     modal(`
-      <div class="txp-doc-bar"><b>Treatment plan document</b> · approved version ${d.based_on_version}${S.doc.outdated_draft ? ' · <span class="txp-bad">your earlier edits were for an older approved version and were replaced</span>' : ''}
+      <div class="txp-doc-bar"><b>Treatment plan PDF</b>${S.doc.outdated_draft ? ' <span class="txp-bad">Made new from the plan you approved last.</span>' : ''}
         <span class="txp-spacer"></span>
-        <button class="btn btn-outline" onclick="TreatmentAI.saveDoc()">Save changes</button>
-        <button class="btn btn-primary" onclick="TreatmentAI.pdf()">⬇ Generate final PDF</button>
+        <button class="btn btn-outline" onclick="TreatmentAI.saveDoc()">Save</button>
+        <button class="btn btn-primary" onclick="TreatmentAI.pdf()">Generate PDF</button>
         <button class="btn btn-outline" onclick="TreatmentAI.closeDoc()">Close</button></div>
       <div class="txp-doc">
-        <div class="txp-doc-head">${T('clinic.name', d.clinic.name)}<div class="txp-doc-small">${esc([d.clinic.address, d.clinic.city, d.clinic.phone, d.clinic.email].filter(Boolean).join(' · '))}</div></div>
         <h2>Physiotherapy Treatment Plan</h2>
-        <div class="txp-doc-grid"><div><div class="txp-doc-label">Patient</div>${T('patient.name', d.patient.name)}</div><div><div class="txp-doc-label">Patient ID</div>${esc(d.patient.patient_id)}</div>
+        <div class="txp-doc-grid"><div><div class="txp-doc-label">Patient</div>${T('patient.name', d.patient.name)}</div><div><div class="txp-doc-label">Phone</div>${T('patient.phone', d.patient.phone)}</div>
           <div><div class="txp-doc-label">Assessment date</div>${T('dates.assessment', d.dates.assessment)}</div><div><div class="txp-doc-label">Plan date</div>${T('dates.plan', d.dates.plan)}</div></div>
         <h3>Clinical summary</h3>${T('summary', d.summary, 3)}${L('findings', d.findings)}
-        <h3>Rehabilitation goals</h3><div class="txp-doc-grid"><div><div class="txp-doc-label">Short-term</div>${L('goals.short_term', d.goals.short_term)}</div><div><div class="txp-doc-label">Long-term</div>${L('goals.long_term', d.goals.long_term)}</div></div>
-        <h3>Phase-wise plan</h3>${(d.phases || []).map((p, i) => `<div class="txp-doc-ex">${T(`phases.${i}.name`, p.name)} ${T(`phases.${i}.weeks`, p.weeks)}<div class="txp-doc-label">Goals</div>${L(`phases.${i}.goals`, p.goals, 2)}<div class="txp-doc-label">Move on when</div>${L(`phases.${i}.move_on_when`, p.move_on_when, 2)}</div>`).join('')}
+        <h3>Goals</h3><div class="txp-doc-grid"><div><div class="txp-doc-label">Short-term</div>${L('goals.short_term', d.goals.short_term)}</div><div><div class="txp-doc-label">Long-term</div>${L('goals.long_term', d.goals.long_term)}</div></div>
+        <h3>Phases</h3>${(d.phases || []).map((p, i) => `<div class="txp-doc-ex">${T(`phases.${i}.name`, p.name)} ${T(`phases.${i}.weeks`, p.weeks)}<div class="txp-doc-label">Goals</div>${L(`phases.${i}.goals`, p.goals, 2)}<div class="txp-doc-label">Move on when</div>${L(`phases.${i}.move_on_when`, p.move_on_when, 2)}</div>`).join('')}
         <h3>Exercises in the clinic</h3>${exs('clinic_exercises', d.clinic_exercises)}
-        <h3>Home exercise programme</h3>${T('home_programme.instructions', d.home_programme.instructions, 2)}${exs('home_programme.exercises', d.home_programme.exercises)}
-        ${(d.sessions || []).map((s, i) => `<h3>${esc(s.title)}</h3>${L(`sessions.${i}.objectives`, s.objectives, 2)}<table class="txp-table">${(s.blocks || []).map((b, j) => `<tr><td>${T(`sessions.${i}.blocks.${j}.title`, b.title)}</td><td>${esc(b.minutes)} min</td><td>${T(`sessions.${i}.blocks.${j}.details`, b.details, 2)}</td></tr>`).join('')}</table>`).join('')}
-        <h3>Safety: stop and contact the clinic if</h3>${L('safety.warning_signs', d.safety.warning_signs)}
+        <h3>Home programme</h3>${T('home_programme.instructions', d.home_programme.instructions, 2)}${exs('home_programme.exercises', d.home_programme.exercises)}
+        <h3>Stop and call the clinic if</h3>${L('safety.warning_signs', d.safety.warning_signs)}
         <div class="txp-doc-label">Precautions</div>${L('safety.precautions', d.safety.precautions)}
         <div class="txp-doc-label">Pain monitoring</div>${T('safety.pain_monitoring', d.safety.pain_monitoring, 2)}
         <h3>Notes from your physiotherapist</h3>${T('notes', d.notes, 3)}
         <h3>Approval</h3><div class="txp-doc-grid"><div><div class="txp-doc-label">Physiotherapist</div>${T('doctor.name', d.doctor.name)}</div><div><div class="txp-doc-label">Credentials</div>${T('doctor.credentials', d.doctor.credentials)}</div><div><div class="txp-doc-label">Registration no.</div>${T('doctor.registration', d.doctor.registration)}</div></div>
-        <div class="txp-doc-sign"><span>Signature</span><span>Date</span></div>
       </div>`, true);
   }
 
@@ -861,70 +996,44 @@
 
   async function pdf() {
     if (S.doc && S.doc.dirty && !(await saveDoc())) return;
-    setBusy(true, 'Creating the PDF…');
-    try {
-      const token = await API.getAccessToken();
-      const res = await fetch(`${API_BASE_URL}/treatment${pbase()}/pdf`, { method: 'POST', headers: token ? { Authorization: 'Bearer ' + token } : {}, credentials: 'same-origin' });
-      if (!res.ok) { const d = await res.json().catch(() => null); throw new Error(API._message(d, res.status)); }
-      const blob = await res.blob();
-      const cd = res.headers.get('Content-Disposition') || '';
-      const name = (cd.match(/filename="([^"]+)"/) || [])[1] || 'treatment-plan.pdf';
-      if (window.AndroidBridge && typeof window.AndroidBridge.savePdf === 'function') {
-        const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
-        const out = window.AndroidBridge.savePdf(b64, name);
-        toast(out && out.startsWith('saved') ? 'PDF saved to Downloads.' : 'Could not save the PDF on this phone.', out && out.startsWith('saved') ? 'success' : 'error');
-      } else {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 30000);
-        toast('PDF downloaded.');
-      }
-    } catch (e) { toast(errMsg(e), 'error'); } finally { setBusy(false); }
+    await download('/pdf', 'treatment-plan.pdf');
   }
 
   function closeDoc() {
-    if (S.doc && S.doc.dirty && !confirm('Close without saving your document changes?')) return;
+    if (S.doc && S.doc.dirty && !confirm('Close without saving your changes?')) return;
+    S.doc = null;
     closeModal();
   }
 
   // ------------------------------------------------------------------ modal + misc
   function modal(html, wide) {
     const m = $('#txp-modal'); if (!m) return;
-    m.innerHTML = `<div class="txp-modal-box ${wide ? 'wide' : ''}">${html}</div>`;
+    m.innerHTML = `<div class="txp-modal-box ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
     m.style.display = 'flex';
   }
   function closeModal() { const m = $('#txp-modal'); if (m) { m.style.display = 'none'; m.innerHTML = ''; } }
   let ovTimer = null;
-  function refreshOverviewSoon() { clearTimeout(ovTimer); ovTimer = setTimeout(loadOverview, 400); }
+  function refreshSoon() { clearTimeout(ovTimer); ovTimer = setTimeout(loadOverview, 600); }
 
-  function init() {
-    shell();
-    if (!root()) return;
-    root().addEventListener('input', onInput);
-    root().addEventListener('change', onInput);
-    loadOverview();
-  }
-
-  window.addEventListener('beforeunload', e => { if (S.dirty.plan || S.dirty.session || (S.doc && S.doc.dirty)) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (S.dirty || S.making || (S.doc && S.doc.dirty)) { e.preventDefault(); e.returnValue = ''; } });
 
   window.TreatmentAI = {
-    init, refresh: loadOverview, openPatient, openPlan, openFromAssessment, generate, approvePlan, savePlan,
-    tabTo: t => { S.tab = t; rerenderTab(); }, review, addExercise, removeExercise, restore, openSession, newSession,
-    generateSession, saveSession, approveSession, saveProgress, blankSession, addBlock, removeBlock, restoreSession,
-    send, ask: q => send(q), decide, openDocument, saveDoc, pdf, closeDoc, closeModal,
-    search: v => { S.filter = v; renderList(); },
-    bill: async () => { if (await flushAll()) window.Billing.forPatient(S.patientId, 'invoice'); },
-    toggleSide: () => { S.sideOpen = !S.sideOpen; $('#txp-side').classList.toggle('open', S.sideOpen); },
-    reload: () => { closeModal(); S.dirty.plan = S.dirty.session = false; if (S.planId) openPlan(S.patientId, S.planId, S.sessionNo); },
+    refresh: loadOverview, search: renderResults, searchKey, openPatient, openFromAssessment, openFor, change, newPlan,
+    mic, grow, showPlan, wantChange, submit, send: () => send(), ask: i => send(EXAMPLES[i]), decide, generate,
+    tabTo: t => { S.tab = t; rerenderTab(); }, leaveOut, addExercise, removeExercise, keep, view, restore,
+    approve, approveNow, closeOverlay, staffList: on => { S.staffOpen = on; renderCare(); }, assign, schedule, openAppt,
+    apptPdf, openDocument, saveDoc, pdf, closeDoc, closeModal,
+    bill: async () => { if (await flush()) window.Billing.forPatient(S.pid, 'invoice'); },
+    reload: () => { closeModal(); S.dirty = false; openPatient(S.pid, { planId: S.planId }); },
     _state: S,
   };
 
-  // Load the tab's data whenever it is opened
+  // Load the page's data whenever it is opened
   const origShow = window.show;
   if (typeof origShow === 'function') {
-    window.show = function (id, btn) {
+    window.show = function (id) {
       const r = origShow.apply(this, arguments);
-      if (id === 'treatment-plan') { if (!root()) init(); else loadOverview(); }
+      if (id === 'treatment-plan') { shell(); loadOverview(); reloadAppts(); }
       return r;
     };
   }

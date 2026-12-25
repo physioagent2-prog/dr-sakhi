@@ -75,7 +75,7 @@
       clinic: { name: user.clinic_name || '', type: 'Physiotherapy clinic', address: '', city: '', state: '', pincode: '',
         phone: user.phone || user.phone_number || '', email: user.email || '', website: '',
         working_days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], opening_time: '09:00', closing_time: '19:00',
-        break_start: '', break_end: '' },
+        break_start: '', break_end: '', holidays: [] },
       services: { selected: [], custom: [] },
       infrastructure: { treatment_rooms: 1, consultation_rooms: 1, area_sq_ft: 0, amenities: ['Waiting area', 'Washroom'], custom_amenities: [] },
       equipment: [],
@@ -235,6 +235,13 @@
   }
 
   /* ---------------- steps ---------------- */
+  var dayText = function (iso) { return new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); };
+  function holidays(c) {
+    return '<div class="cp-hol"><input type="date" class="cp-in" id="cp-hol-new" aria-label="Holiday date"><button type="button" class="ds-btn ds-btn-soft" data-hol-add="1">Add</button></div>' +
+      '<div class="cp-chips">' + (c.holidays || []).map(function (d) {
+        return '<button type="button" class="cp-chip on" data-hol="' + esc(d) + '" aria-label="Remove ' + esc(dayText(d)) + '">' + esc(dayText(d)) + ' &times;</button>';
+      }).join('') + '</div>';
+  }
   function step1() {
     var c = S.data.clinic;
     var days = '<div class="cp-days">' + DAYS.map(function (d) {
@@ -255,7 +262,8 @@
         input('clinic.opening_time', 'Opens at', 'time', { req: 1 }) +
         input('clinic.closing_time', 'Closes at', 'time', { req: 1 }) +
         input('clinic.break_start', 'Break from', 'time', { hint: 'Optional, e.g. lunch' }) +
-        input('clinic.break_end', 'Break until', 'time', {}) + '</div>') +
+        input('clinic.break_end', 'Break until', 'time', {}) +
+        field('clinic.holidays', 'Holidays', holidays(c), { full: 1, hint: 'Optional. No sessions are booked with a staff member on these days.' }) + '</div>') +
       card('Cancelled appointments', '', '<div class="cp-grid">' +
         select('trash_days', 'Delete cancelled appointments after', TRASH, { int: 1, full: 1,
           hint: 'Until then you can restore them from Trash. After that they are deleted for good. A change applies to appointments cancelled from now on.' }) + '</div>') +
@@ -509,6 +517,15 @@
       delete S.errors['clinic.working_days'];
       return renderStepOnly();
     }
+    if (d.holAdd) {
+      var day = document.getElementById('cp-hol-new').value, had = S.data.clinic.holidays || [];
+      if (day && had.indexOf(day) < 0) S.data.clinic.holidays = had.concat(day).sort();
+      return renderStepOnly();
+    }
+    if (d.hol) {
+      S.data.clinic.holidays = S.data.clinic.holidays.filter(function (x) { return x !== d.hol; });
+      return renderStepOnly();
+    }
     if (d.chip) {
       var list = getPath(d.chip), j = list.indexOf(d.v);
       if (j > -1) list.splice(j, 1); else list.push(d.v);
@@ -658,7 +675,7 @@
         '<div class="cp-stats"><div class="cp-stat"><b>' + services.length + '</b><span>Services</span></div><div class="cp-stat"><b>' + d.infrastructure.treatment_rooms +
           '</b><span>Treatment rooms</span></div><div class="cp-stat"><b>' + eqTotal + '</b><span>Equipment items</span></div><div class="cp-stat"><b>' + staffTotal + '</b><span>Team members</span></div></div>' +
         section('Clinic information', 1, dl([['Clinic type', c.type], ['Contact number', c.phone], ['Email', c.email], ['Website', c.website],
-          ['Address', [c.address, c.city, c.state, c.pincode].filter(Boolean).join(', '), 1], ['Working days', daysText(c.working_days)], ['Hours', hours]])) +
+          ['Address', [c.address, c.city, c.state, c.pincode].filter(Boolean).join(', '), 1], ['Working days', daysText(c.working_days)], ['Hours', hours], ['Holidays', (c.holidays || []).map(dayText).join(', ')]])) +
         section('Cancelled appointments', 1, dl([['Deleted for good after', TRASH.filter(function (t) { return t[0] === d.trash_days; })[0][1]]])) +
         section('Registration & credentials', 1, dl([['Registration number', d.credentials.registration_number], ['Registered with', d.credentials.registration_authority],
           ['Qualification', d.credentials.owner_qualification], ['Council registration', d.credentials.council_registration],

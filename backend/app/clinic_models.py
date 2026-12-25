@@ -5,6 +5,7 @@ A draft can be saved with any fields missing (onboarding is resumable after a re
 """
 
 import re
+from datetime import date
 from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -45,6 +46,15 @@ class ClinicInfo(_Base):
     closing_time: str = Field(default="", max_length=5)
     break_start: str = Field(default="", max_length=5)
     break_end: str = Field(default="", max_length=5)
+    holidays: List[str] = Field(default=[], max_length=100, description="Dates the clinic is closed, YYYY-MM-DD")
+
+    @field_validator("holidays")
+    @classmethod
+    def _holidays(cls, v):
+        try:
+            return sorted({date.fromisoformat(d).isoformat() for d in v})
+        except ValueError:
+            raise ValueError("Use dates like 2027-01-26.") from None
 
     @field_validator("working_days")
     @classmethod

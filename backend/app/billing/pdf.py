@@ -1,15 +1,15 @@
-"""Invoice, receipt and credit note PDFs (fpdf2, free). Fonts are embedded, so the rupee sign and Hindi or Gujarati
-names print correctly on any device. Input is what service.document() returns."""
+"""Invoice, receipt and credit note PDFs, and the page every PDF of the clinic is made with (fpdf2, free).
+Fonts are embedded, so the rupee sign and Hindi or Gujarati names print correctly on any device. Input is what
+service.document() returns."""
 
-import io
 import re
 from datetime import date
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
 from fpdf import FPDF
-from PIL import Image
 
+from .. import letterhead
 from . import gst
 from .calc import amount_in_words, percent, rupees
 from .service import PAYMENT_METHODS, REVERSAL_REASONS
@@ -31,10 +31,13 @@ def money(paise: int) -> str:
     return rupees(paise, "")
 
 
-class _Page(FPDF):
-    def __init__(self, title: str, footer: str, stamp: str, text: str):
+class Page(FPDF):
+    """A4 page with the clinic's fonts, helpers for text and tables, a footer and, with `pad`, the clinic's letterhead."""
+
+    def __init__(self, title: str, footer: str, stamp: str, text: str, pad: Optional[dict] = None):
         super().__init__(format="A4", unit="mm")
-        self._footer, self._stamp = footer, stamp
+        self._footer, self._stamp, self._pad = footer, stamp, pad
+        text += _all_text(pad or {})
         self.set_title(title)
         self.set_creator("Move Better")
         self.set_margins(MARGIN, 14, MARGIN)
@@ -52,12 +55,15 @@ class _Page(FPDF):
         self.add_page()
 
     def header(self):
+        if self._pad:
+            letterhead.draw(self, self._pad)
+            self.set_xy(MARGIN, letterhead.BELOW)
         if self._stamp:
             self.style(58, True, (238, 226, 224))
             with self.rotation(38, 105, 150):
                 self.set_xy(0, 138)
                 self.cell(210, 24, self._stamp, align="C")
-            self.set_xy(MARGIN, 14)
+            self.set_xy(MARGIN, letterhead.BELOW if self._pad else 14)
 
     def footer(self):
         self.set_y(-15)
@@ -166,40 +172,31 @@ def _state(code: str) -> str:
     return f"{gst.STATES[code]} ({code})" if code in gst.STATES else ""
 
 
-def _masthead(pdf: _Page, seller: dict, logo: Optional[bytes], title: str, number: str,
-              status: Optional[tuple] = None) -> None:
-    x, top = MARGIN, pdf.get_y()
-    if logo:
-        with Image.open(io.BytesIO(logo)) as picture:
-            scale = min(26 / picture.width, 20 / picture.height)
-            w, h = picture.width * scale, picture.height * scale
-        pdf.image(io.BytesIO(logo), x=x, y=top, w=w, h=h)
-        x += w + 4
-    place = ", ".join(v for v in (seller["address"], seller["city"], seller["state"]) if v)
-    bottom = pdf.block(x, MARGIN + 116 - x, [
-        (seller["name"], 14, True, BRAND),
-        (seller["legal_name"] if seller["legal_name"] != seller["name"] else "", 8, False, GREY),
-        (f"{place} {seller['pincode']}".strip(), 8, False, GREY),
-        (" | ".join(v for v in (seller["phone"], seller["email"], seller["website"]) if v), 8, False, GREY),
+def _on_pad(pad: Optional[dict], seller: dict) -> dict:
+    """The letterhead with the clinic as it was when the document was issued. The logo and the doctor are today's."""
+    return {"doctor": "", "qualification": "", "logo": None, "own_mark": False, **(pad or {}), "clinic": seller["name"],
+            "address": letterhead.address(seller), "phone": seller["phone"]}
+
+
+def _masthead(pdf: Page, seller: dict, title: str, number: str, status: Optional[tuple] = None) -> None:
+    top = pdf.get_y()
+    bottom = pdf.block(MARGIN, 100, [
+        (seller["legal_name"] if seller["legal_name"] != seller["name"] else "", 8, True, INK),
+        (" | ".join(v for v in (seller["email"], seller["website"]) if v), 8, False, GREY),
         (f"GSTIN: {seller['gstin']}" if seller["gstin"] else "", 8, True, INK),
         (f"Reg. no.: {seller['registration_number']}" if seller["registration_number"] else "", 8, False, GREY)])
-    pdf.set_xy(MARGIN + 118, top)
+    pdf.set_xy(MARGIN + 102, top)
     pdf.style(13, True, INK)
-    pdf.multi_cell(64, 6, title.upper(), align="R", new_x="LEFT", new_y="NEXT")
+    pdf.multi_cell(80, 6, title.upper(), align="R", new_x="LEFT", new_y="NEXT")
     pdf.style(10, True, BRAND)
-    pdf.cell(64, 6, number, align="R", new_x="LEFT", new_y="NEXT")
+    pdf.cell(80, 6, number, align="R", new_x="LEFT", new_y="NEXT")
     if status:
         pdf.pill(*status, MARGIN + WIDTH, pdf.get_y() + 1)
         pdf.ln(6)
-    y = max(bottom, pdf.get_y(), top + (20 if logo else 0)) + 3
-    pdf.set_draw_color(*BRAND)
-    pdf.set_line_width(0.6)
-    pdf.line(MARGIN, y, MARGIN + WIDTH, y)
-    pdf.set_line_width(0.2)
-    pdf.set_xy(MARGIN, y + 4)
+    pdf.set_xy(MARGIN, max(bottom, pdf.get_y()) + 3)
 
 
-def _facts(pdf: _Page, left_title: str, left: Sequence[str], right: Sequence[Tuple[str, str]]) -> None:
+def _facts(pdf: Page, left_title: str, left: Sequence[str], right: Sequence[Tuple[str, str]]) -> None:
     top = pdf.get_y()
     first, *rest = [v for v in left if v]
     bottom = pdf.block(MARGIN, 96, [(left_title.upper(), 7.5, True, BRAND), (first, 10.5, True, INK),
@@ -216,7 +213,7 @@ def _facts(pdf: _Page, left_title: str, left: Sequence[str], right: Sequence[Tup
     pdf.set_xy(MARGIN, max(bottom, y) + 4)
 
 
-def _sum_rows(pdf: _Page, rows: Sequence[Tuple[str, str, str]], beside: Sequence[Tuple[str, str]]) -> None:
+def _sum_rows(pdf: Page, rows: Sequence[Tuple[str, str, str]], beside: Sequence[Tuple[str, str]]) -> None:
     """Right-hand totals (label, value, "" | "strong" | "final"), with short texts (heading, text) in the space on the left."""
     left, height = [], 0.0
     for heading, text in beside:
@@ -241,7 +238,7 @@ def _sum_rows(pdf: _Page, rows: Sequence[Tuple[str, str, str]], beside: Sequence
     pdf.set_xy(MARGIN, max(bottom, pdf.get_y()))
 
 
-def _finish(pdf: _Page, seller: dict, signatory: str) -> bytes:
+def _finish(pdf: Page, seller: dict, signatory: str) -> bytes:
     pdf.room(23)
     pdf.ln(3)
     y = pdf.get_y()
@@ -265,7 +262,7 @@ def _tax_sums(d: dict) -> List[Tuple[str, str, str]]:
     return out
 
 
-def _lines_table(pdf: _Page, d: dict) -> None:
+def _lines_table(pdf: Page, d: dict) -> None:
     rows, taxed = [], _tax_columns(d)
     for n, ln in enumerate(d["lines"], 1):
         off = ln["discount_paise"] + ln["invoice_discount_paise"]
@@ -284,7 +281,7 @@ def _lines_table(pdf: _Page, d: dict) -> None:
         pdf.table(["#", "Date", "Description", "Qty", "Rate", "Discount", "Amount"], [7, 23, 68, 12, 24, 22, 26], rows, (0, 1, 2))
 
 
-def _tax_table(pdf: _Page, d: dict) -> None:
+def _tax_table(pdf: Page, d: dict) -> None:
     rows = d["totals"]["tax_rows"]
     if not rows:
         return
@@ -303,13 +300,13 @@ def _tax_table(pdf: _Page, d: dict) -> None:
         pdf.table(["SAC/HSN", "Taxable value", "CGST rate", "CGST", f"{s} rate", s, "Total tax"], [28, 32, 22, 26, 22, 26, 26], out, (0,))
 
 
-def invoice_pdf(d: dict, logo: Optional[bytes] = None) -> bytes:
+def invoice_pdf(d: dict, pad: Optional[dict] = None) -> bytes:
     head, seller, t, terms = d["head"], d["seller"], d["totals"], d["payment_terms"]
     draft, cancelled = head["status"] == "draft", head["status"] == "cancelled"
     title, number = d["title"], "Draft - not yet issued" if draft else head["number"]
-    pdf = _Page(f"{title} {head['number']}".strip(), f"{seller['name']} | {title} {head['number']}",
-                "DRAFT" if draft else "CANCELLED" if cancelled else "", _all_text(d))
-    _masthead(pdf, seller, logo, title, number, None if draft else STATUS[head["payment_status"]])
+    pdf = Page(f"{title} {head['number']}".strip(), f"{seller['name']} | {title} {head['number']}",
+                "DRAFT" if draft else "CANCELLED" if cancelled else "", _all_text(d), _on_pad(pad, seller))
+    _masthead(pdf, seller, title, number, None if draft else STATUS[head["payment_status"]])
     regular = seller["gst_mode"] == "registered"
     _facts(pdf, "Bill to", [d["billing_name"], f"Patient: {d['patient']['name']}" if d["patient"]["name"] != d["billing_name"] else "",
                             d["billing_address"], d["patient"]["phone"], d["patient"]["email"],
@@ -366,11 +363,11 @@ def invoice_pdf(d: dict, logo: Optional[bytes] = None) -> bytes:
     return _finish(pdf, seller, terms["signatory_name"])
 
 
-def receipt_pdf(d: dict, payment: dict, logo: Optional[bytes] = None) -> bytes:
+def receipt_pdf(d: dict, payment: dict, pad: Optional[dict] = None) -> bytes:
     head, seller, reversed_ = d["head"], d["seller"], payment["status"] == "reversed"
-    pdf = _Page(f"Payment receipt {payment['receipt_number']}", f"{seller['name']} | Receipt {payment['receipt_number']}",
-                "REVERSED" if reversed_ else "", _all_text(d))
-    _masthead(pdf, seller, logo, "Payment receipt", payment["receipt_number"])
+    pdf = Page(f"Payment receipt {payment['receipt_number']}", f"{seller['name']} | Receipt {payment['receipt_number']}",
+                "REVERSED" if reversed_ else "", _all_text(d), _on_pad(pad, seller))
+    _masthead(pdf, seller, "Payment receipt", payment["receipt_number"])
     _facts(pdf, "Received from", [d["billing_name"], d["billing_address"], d["patient"]["phone"]],
            [("Receipt date", day(payment["receipt_date"])), ("Payment date", day(payment["paid_on"])),
             ("Against invoice", head["number"]), ("Invoice date", day(head["invoice_date"]))])
@@ -392,10 +389,11 @@ def receipt_pdf(d: dict, payment: dict, logo: Optional[bytes] = None) -> bytes:
     return _finish(pdf, seller, d["payment_terms"]["signatory_name"])
 
 
-def credit_note_pdf(d: dict, logo: Optional[bytes] = None) -> bytes:
+def credit_note_pdf(d: dict, pad: Optional[dict] = None) -> bytes:
     note, seller, t = d["credit_note"], d["seller"], d["totals"]
-    pdf = _Page(f"Credit note {note['number']}", f"{seller['name']} | Credit note {note['number']}", "", _all_text(d))
-    _masthead(pdf, seller, logo, "Credit note", note["number"])
+    pdf = Page(f"Credit note {note['number']}", f"{seller['name']} | Credit note {note['number']}", "", _all_text(d),
+               _on_pad(pad, seller))
+    _masthead(pdf, seller, "Credit note", note["number"])
     regular = seller["gst_mode"] == "registered"
     _facts(pdf, "Issued to", [d["billing_name"], d["billing_address"], d["patient"]["phone"],
                               f"GSTIN: {d['buyer_gstin']}" if d["buyer_gstin"] else ""],

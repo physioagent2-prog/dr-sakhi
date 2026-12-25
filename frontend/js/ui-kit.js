@@ -113,7 +113,7 @@
         '<path d="M88 76 h60 M88 96 h84 M88 116 h72 M88 136 h80" stroke="#D6EFF9" stroke-width="7" stroke-linecap="round"/>' +
         '<circle cx="88" cy="160" r="6" fill="#1A9AC3"/><path d="M100 160 h50" stroke="#A9DEF1" stroke-width="7" stroke-linecap="round"/>' +
         '<g transform="translate(222 92)"><circle r="34" fill="#0F628A"/><path d="M-12 -2 l6 -14 l6 14 l14 6 l-14 6 l-6 14 l-6 -14 l-14 -6z" fill="#fff"/><circle cx="16" cy="-16" r="4" fill="#D6EFF9"/></g>' +
-        figureLunge(246, 150, .45), 'AI treatment plan');
+        figureLunge(246, 150, .45), 'Treatment plan');
     }
   };
   function art(name) { return ART[name] ? ART[name]() : ''; }

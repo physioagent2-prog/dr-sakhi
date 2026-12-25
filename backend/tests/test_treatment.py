@@ -1,14 +1,16 @@
 """AI treatment planning, end to end with the mocked model (AI_MOCK=true, no AWS, no cost)."""
 
-from datetime import date
+import io
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
+from pypdf import PdfReader
 
 from app.config import get_settings
 from app.treatment import context as cx
 from app.treatment import service
-from app.treatment.pdf import build_pdf, page_count
+from app.treatment.pdf import build_pdf
 
 PROFILE = {
     "clinic": {"name": "Sakhi Physio", "type": "Physiotherapy clinic", "address": "12 MG Road", "city": "Pune",
@@ -62,130 +64,365 @@ def base(pid, plan):
     return f"/api/treatment/patients/{pid}/plans/{plan['id']}"
 
 
-def test_full_workflow(setup):
+def pdf_text(data):
+    return "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(data)).pages)
+
+
+def day(n):
+    """The n-th coming day the clinic of PROFILE is open (Monday and Tuesday), from next week on."""
+    monday = date.today() + timedelta(days=7 - date.today().weekday())
+    return (monday + timedelta(days=7 * (n // 2) + n % 2)).isoformat()
+
+
+def _member(c, h, name):
+    return next(m for m in c.get("/api/appointments/options", headers=h).json()["members"] if m["name"] == name)
+
+
+@pytest.fixture
+def approved(setup):
+    """A clinic with a physio and a front desk in its profile, and an approved plan of 4 weeks x 2 at Rs 500."""
     c, h, pid = setup
-    # context shows registration, assessment, clinic resources and gaps
+    team = [{"name": "Neha Shah", "role": "Physiotherapist"}, {"name": "Ravi Joshi", "role": "Front desk"}]
+    r = c.put("/api/clinic/profile", headers=h, json={**PROFILE, "staff": team})
+    assert r.status_code == 200, r.text
+    plan = _open(c, h, pid)
+    plan = c.post(base(pid, plan) + "/generate", headers=h, json={}).json()["plan"]
+    r = c.post(base(pid, plan) + "/approve", headers=h, json={"version": plan["version"], "fee_paise": 50000})
+    assert r.status_code == 200, r.text
+    return c, h, pid, r.json()["plan"]
+
+
+def test_the_first_message_is_checked_and_a_typed_start_makes_the_plan(setup):
+    c, h, pid = setup
+    plan = _open(c, h, pid)
+    say = lambda text: c.post(base(pid, plan) + "/chat", headers=h, json={"message": text}).json()  # noqa: E731
+    # asking for the plan is not a way around the check of what is missing
+    first = say("Start creating a treatment plan for Asha Mehta.")
+    assert first["start"] is False and first["messages"][1]["kind"] == "question"
+    assert "not recorded" in first["messages"][1]["text"]
+    ready = say("She takes metformin")
+    assert ready["start"] is False and ready["messages"][1]["kind"] == "ready"
+    assert say("OK, we can start now")["start"] is True
+    chat = c.get(base(pid, plan), headers=h).json()["chat"]
+    assert [m["role"] for m in chat] == ["user", "assistant"] * 3 and chat[2]["text"] == "She takes metformin"   # in order
+    # instructions that were typed but not submitted are saved without a second question
+    r = c.put(base(pid, plan) + "/instructions", headers=h, json={"instructions": "Avoid bridging", "ask": False}).json()
+    assert r["messages"] == [] and r["plan"]["doctor_instructions"] == "Avoid bridging"
+
+
+@pytest.mark.parametrize("text, after_ready, after_question", [
+    ("we can start", True, True), ("Proceed", True, True),
+    ("ok lets start creating the treatment plan for Asha Mehta", True, True),
+    ("please generate the treatment plan", True, True), ("proceed without this", True, True), ("yes", True, False), ("Ok.", True, False),
+    ("can we start?", False, False), ("don't start yet", False, False), ("start with gentle exercises", False, False),
+    ("make the exercises easier", False, False), ("yes, she had surgery in 2020", False, False),
+    ("continue her walking programme", False, False),
+    # Hindi, Gujarati and Marathi, in English letters and in their own
+    ("chalo sharu karo", True, True), ("haan shuru karo", True, True), ("plan banavo", True, True), ("ok plan bana do", True, True),
+    ("suru kara", True, True), ("pudhe ja", True, True), ("શરૂ કરો", True, True), ("હા, પ્લાન બનાવો", True, True),
+    ("चलो शुरू करो", True, True), ("सुरू करा", True, True), ("ha", True, False), ("theek hai", True, False), ("બરાબર છે", True, False),
+    ("हो", True, False), ("mat shuru karo", False, False), ("na, shuru mat karo", False, False), ("nako", False, False),
+    ("no", False, False), ("haan, dard kam hai", False, False), ("ઘરે કસરત કરશે", False, False)])
+def test_what_counts_as_start(text, after_ready, after_question):
+    assert (service.wants_start(text, "ready"), service.wants_start(text, "question")) == (after_ready, after_question)
+
+
+def _ready(c, h, pid):
+    plan = _open(c, h, pid)
+    say = lambda text: c.post(base(pid, plan) + "/chat", headers=h, json={"message": text}).json()  # noqa: E731
+    make = lambda: c.post(base(pid, plan) + "/generate", headers=h, json={}).json()  # noqa: E731
+    say("Start creating a treatment plan for Asha Mehta.")
+    say("She takes metformin")
+    return say, make
+
+
+def test_the_doctor_confirms_or_changes_the_strategy(setup):
+    c, h, pid = setup
+    say, make = _ready(c, h, pid)
+    assert say("chalo sharu karo")["start"] is True
+    assert "4 weeks, 2 sessions per week, 8 sessions in total" in make()["messages"][0]["text"]
+    # a question is only answered: the plan still waits for a yes
+    r = say("Why 2 sessions?")
+    assert r["start"] is False and r["messages"][1]["kind"] == "answer" and r["plan"]["proposed"] is True
+    # other numbers: made again at once, with exactly these numbers
+    assert say("Make it 6 weeks and 3 sessions per week")["start"] is True
+    r = make()
+    assert r["messages"][0]["kind"] == "confirm" and r["plan"]["proposed"] is True
+    assert "6 weeks, 3 sessions per week, 18 sessions in total" in r["messages"][0]["text"]
+    r = say("haan theek hai")
+    assert r["plan"]["proposed"] is False and r["start"] is False and r["messages"][-1]["kind"] == "plan_ready"
+    # later: the shown plan stays until the doctor says go, and the new one is shown at once
+    r = say("8 weeks please")
+    assert r["start"] is False and r["messages"][1]["kind"] == "ready" and r["plan"]["content"]["strategy"]["duration_weeks"] == 6
+    assert say("yes")["start"] is True
+    r = make()
+    assert r["plan"]["proposed"] is False and r["messages"][0]["kind"] == "plan_ready"
+    st = r["plan"]["content"]["strategy"]
+    assert (st["duration_weeks"], st["sessions_per_week"], st["estimated_sessions"]) == (8, 3, 24)
+
+
+def test_a_start_in_other_words_is_understood_by_the_model(setup, monkeypatch):
+    from app.treatment import llm
+    c, h, pid = setup
+    say, make = _ready(c, h, pid)
+    seen = []
+
+    def model(kind, clinic, system, prompt, schema, *a, **k):
+        seen.append(prompt)
+        return schema(reply="Fine.", ready=True, start=True, proposal_summary="", changes=[]), {"usd": 0}
+    monkeypatch.setattr(llm, "call", model)
+    r = say("have jaldi thi aa kaam patavi do")
+    assert r["start"] is True and "Gujarati" in seen[0] and "Asha" not in seen[0]
+
+
+def test_the_first_message_without_the_model(setup, monkeypatch):
+    from app.treatment import llm
+    c, h, pid = setup
+    plan = _open(c, h, pid)
+
+    def off(*a, **k):
+        raise llm.AIError("ai_disabled", "off")
+    monkeypatch.setattr(llm, "call", off)
+    r = c.post(base(pid, plan) + "/chat", headers=h, json={"message": "Start creating a treatment plan for Asha Mehta."})
+    a = r.json()["messages"][1]
+    assert a["kind"] == "question" and "not in the record" in a["text"]
+
+
+def test_plan_from_instructions_to_approval(setup):
+    c, h, pid = setup
     ctx = c.get(f"/api/treatment/patients/{pid}/context?assessment_session=1", headers=h).json()
-    assert ctx["context"]["assessment"]["chief_complaint"].startswith("Right knee")
+    assert ctx["context"]["assessment"]["chief_complaint"].startswith("Right knee") and ctx["plans"] == []
     assert [e["name"] for e in ctx["clinic"]["equipment"]] == ["Resistance bands", "Exercise bike"]
-    assert "Patient goals and expected outcomes" in ctx["flags"]["missing"]
 
     plan = _open(c, h, pid)
     assert _open(c, h, pid)["id"] == plan["id"]  # no duplicate plan for the same assessment
-    r = c.post(base(pid, plan) + "/generate", headers=h, json={})
-    assert r.status_code == 200, r.text
-    body = r.json()
+    # the assistant asks for what is missing, and the doctor may go on without it
+    r = c.put(base(pid, plan) + "/instructions", headers=h, json={"instructions": "Avoid sit to stand"}).json()
+    assert r["plan"]["doctor_instructions"] == "Avoid sit to stand"
+    assert r["messages"][0]["kind"] == "question" and "not recorded" in r["messages"][0]["text"]
+    q, a = c.post(base(pid, plan) + "/chat", headers=h, json={"message": "Not known, go on"}).json()["messages"]
+    assert q["role"] == "user" and a["kind"] == "ready" and "start making the treatment plan" in a["text"]
+
+    body = c.post(base(pid, plan) + "/generate", headers=h, json={}).json()
     plan = body["plan"]
+    assert body["messages"][0]["kind"] == "confirm" and plan["proposed"] is True
+    assert "4 weeks, 2 sessions per week, 8 sessions in total" in body["messages"][0]["text"]
+    shown = c.post(base(pid, plan) + "/show", headers=h, json={}).json()
+    plan = shown["plan"]
+    assert plan["proposed"] is False and [m["kind"] for m in shown["messages"]] == ["plan_ready"]
+    assert c.post(base(pid, plan) + "/show", headers=h, json={}).json()["messages"] == []       # a second tap adds nothing
     assert plan["status"] == "draft" and plan["current_version_no"] == 1
     names = [e["name"] for e in plan["content"]["exercises"]]
-    assert "Exercise using Resistance bands" in names
-    assert all(e["review"] == "pending" and e["source"] == "ai" for e in plan["content"]["exercises"])
-    # same context, no force -> no second model call
-    again = c.post(base(pid, plan) + "/generate", headers=h, json={}).json()
-    assert again["reused"] is True
+    assert "Exercise using Resistance bands" in names and "Sit to stand" not in names
+    st = plan["content"]["strategy"]
+    assert (st["duration_weeks"], st["sessions_per_week"], st["estimated_sessions"]) == (4, 2, 8)   # the total always fits
+    assert c.post(base(pid, plan) + "/generate", headers=h, json={}).json()["reused"] is True   # nothing new: no second model call
+    # more details after the plan: the assistant offers to make it again
+    r = c.put(base(pid, plan) + "/instructions", headers=h, json={"instructions": "Avoid sit to stand and bridging"}).json()
+    assert r["messages"][0]["kind"] == "ready" and "again" in r["messages"][0]["text"]
 
-    # session 01 created with blocks that add up to the clinic's 40 minutes
-    s1 = c.get(base(pid, plan) + "/sessions/1", headers=h).json()["session"]
-    assert s1["content"]["total_minutes"] == 40
-    assert sum(b["minutes"] for b in s1["content"]["blocks"]) == 40
+    a = c.post(base(pid, plan) + "/chat", headers=h, json={"message": "Yes, proceed"}).json()
+    assert a["start"] is True and a["messages"][1]["kind"] == "ready"
 
     # doctor edits: change sets, add a treadmill exercise (not in clinic) -> flagged, approval refused
+    plan = r["plan"]
     content = plan["content"]
     content["exercises"][0]["sets"] = 3
-    bad = dict(content["exercises"][0], id="ex9", name="Treadmill walking", equipment=["Treadmill"], setting="clinic")
-    content["exercises"].append(bad)
+    content["exercises"].append({**content["exercises"][0], "id": "ex9", "name": "Treadmill walking", "equipment": ["Treadmill"],
+                                 "setting": "clinic"})
     r = c.put(base(pid, plan), headers=h, json={"version": plan["version"], "content": content, "snapshot": True})
     assert r.status_code == 200, r.text
     plan = r.json()["plan"]
-    assert any("Treadmill" in i for i in r.json()["issues"])
-    assert plan["content"]["exercises"][0]["source"] == "doctor"
+    assert any("Treadmill" in i for i in r.json()["issues"]) and plan["content"]["exercises"][0]["source"] == "doctor"
     r = c.post(base(pid, plan) + "/approve", headers=h, json={"version": plan["version"]})
     assert r.status_code == 422 and r.json()["detail"]["code"] == "plan_has_issues"
-    # reject the unsafe exercise, then approve
-    for e in plan["content"]["exercises"]:
-        if e["id"] == "ex9":
-            e["review"] = "rejected"
+    next(e for e in plan["content"]["exercises"] if e["id"] == "ex9")["review"] = "rejected"
     plan = c.put(base(pid, plan), headers=h, json={"version": plan["version"], "content": plan["content"]}).json()["plan"]
-    r = c.post(base(pid, plan) + "/approve", headers=h, json={"version": plan["version"]})
+    r = c.post(base(pid, plan) + "/approve", headers=h, json={"version": plan["version"], "fee_paise": 60000})
     assert r.status_code == 200, r.text
     plan = r.json()["plan"]
     assert plan["status"] == "approved" and plan["approved_version_no"] == plan["current_version_no"]
-    # stale write refused
-    assert c.post(base(pid, plan) + "/approve", headers=h, json={"version": plan["version"] - 1}).status_code == 409
+    care = plan["care"]
+    assert [care[k] for k in ("fee_paise", "duration_weeks", "sessions_per_week", "total_sessions", "staff_id")] == [60000, 4, 2, 8, ""]
+    assert care["doctor_name"] == "Dr phy"
+    # stale write refused, and it leaves nothing in the history
+    before = c.get(base(pid, plan) + "/versions", headers=h).json()
+    old = {"version": plan["version"] - 1}
+    assert c.post(base(pid, plan) + "/approve", headers=h, json=old).status_code == 409
+    assert c.put(base(pid, plan), headers=h, json={**old, "content": plan["content"], "snapshot": True}).status_code == 409
+    assert c.get(base(pid, plan) + "/versions", headers=h).json() == before
+    assert [v["status"] for v in before] == ["approved", "draft", "draft"]
 
-    # session 01: chat, proposal approved explicitly
-    r = c.post(base(pid, plan) + "/sessions/1/chat", headers=h, json={"message": "Can we reduce the intensity?"})
-    assert r.status_code == 200, r.text
-    q, a = r.json()["messages"]
+    ov = c.get("/api/treatment/overview", headers=h).json()["patients"]
+    assert [(x["patient_id"], x["status"]) for x in ov] == [(pid, "approved")] and ov[0]["age"] >= 55
+
+
+def test_the_assistant_never_changes_a_plan_by_itself(approved):
+    c, h, pid, plan = approved
+    r = c.post(base(pid, plan) + "/chat", headers=h, json={"message": "Can we reduce the intensity?"})
+    a = r.json()["messages"][1]
     assert a["proposal_status"] == "pending"
-    s1 = c.get(base(pid, plan) + "/sessions/1", headers=h).json()["session"]
-    assert s1["content"]["exercises"][0]["sets"] == 2  # not applied silently
-    r = c.post(base(pid, plan) + f"/sessions/1/chat/{a['id']}/decision", headers=h, json={"decision": "approve"})
+    assert c.get(base(pid, plan), headers=h).json()["plan"]["content"] == plan["content"]
+    url = base(pid, plan) + f"/chat/{a['id']}/decision"
+    r = c.post(url, headers=h, json={"decision": "approve"})
     assert r.status_code == 200, r.text
-    s1 = r.json()["session"]
-    assert s1["content"]["exercises"][0]["sets"] == 1 and s1["content_source"] == "chat"
-    assert c.post(base(pid, plan) + f"/sessions/1/chat/{a['id']}/decision", headers=h,
-                  json={"decision": "approve"}).status_code == 404  # decided once only
-    r = c.post(base(pid, plan) + "/sessions/1/approve", headers=h, json={"version": s1["version"]})
-    assert r.status_code == 200, r.text
-    s1 = r.json()["session"]
-
-    # session 02 cannot be generated before session 01's outcome is recorded? it can, but AI is told to reassess
-    s2 = c.post(base(pid, plan) + "/sessions", headers=h, json={}).json()
-    assert s2["number"] == 2
-    assert c.post(base(pid, plan) + "/sessions", headers=h, json={}).status_code == 422  # S02 still empty
-    r = c.post(base(pid, plan) + "/sessions/2/generate", headers=h, json={})
-    assert r.json()["previous"]["baseline_decision"] == "reassess"
-    # record session 01's actual outcome, then plan session 02 from it
-    done = [e["id"] for e in s1["content"]["exercises"]]
-    r = c.put(base(pid, plan) + "/sessions/1/progress", headers=h, json={
-        "version": s1["version"], "completed": True,
-        "progress": {"completed_exercise_ids": done + ["bogus"], "pain_before": 5, "pain_after": 3,
-                     "objectives_met": "yes", "patient_feedback": "Felt easier"}})
-    assert r.status_code == 200, r.text
-    assert "bogus" not in r.json()["session"]["progress"]["completed_exercise_ids"]
-    r = c.post(base(pid, plan) + "/sessions/2/generate", headers=h, json={})
-    assert r.status_code == 200, r.text
-    assert r.json()["previous"]["baseline_decision"] == "progress"
-    s2 = r.json()["session"]
-    assert s2["content"]["recommendation"] == "progress"
-    assert s2["content"]["exercises"][0]["session_change"] == "progressed"
-    # each session keeps its own chat
-    assert len(c.get(base(pid, plan) + "/sessions/1", headers=h).json()["chat"]) == 2
-    assert c.get(base(pid, plan) + "/sessions/2", headers=h).json()["chat"] == []
-
-    # versions and restore
-    vers = c.get(base(pid, plan) + "/versions", headers=h).json()
-    assert [v["status"] for v in vers][0] == "approved" and len(vers) >= 3
-
-    # document + PDF from the approved version
-    d = c.get(base(pid, plan) + "/document", headers=h).json()
-    assert d["saved"] is False and d["document"]["based_on_version"] == plan["approved_version_no"]
-    assert all(e["name"] != "Treadmill walking" for e in d["document"]["clinic_exercises"])
-    doc = d["document"]
-    doc["notes"] = "Bring comfortable shoes."
-    r = c.put(base(pid, plan) + "/document", headers=h, json={"version": d["version"], "document": doc})
-    assert r.status_code == 200, r.text
-    r = c.post(base(pid, plan) + "/pdf", headers=h)
-    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
-    assert r.content.startswith(b"%PDF-1.4") and b"Bring comfortable shoes." in r.content
-    assert r.headers["x-plan-version"] == str(plan["approved_version_no"])
-
-    # editing after approval keeps the approved version for the PDF
-    plan = c.get(base(pid, plan), headers=h).json()["plan"]
-    plan["content"]["doctor_notes"] = "changed later"
+    new = r.json()["plan"]
+    assert new["content"]["exercises"][0]["sets"] == 1 and new["status"] == "draft"
+    assert c.post(url, headers=h, json={"decision": "approve"}).status_code == 404  # decided once only
+    # the approved plan is still in the history, and still the one in the PDF and on the dashboard
+    v = c.get(base(pid, plan) + f"/versions/{plan['approved_version_no']}", headers=h).json()
+    assert v["status"] == "approved" and v["content"]["exercises"][0]["sets"] == 2
+    assert new["approved_version_no"] == plan["approved_version_no"] and new["care"] == plan["care"]
+    a = c.post(base(pid, plan) + "/chat", headers=h, json={"message": "Modify the home programme."}).json()["messages"][1]
+    r = c.post(base(pid, plan) + f"/chat/{a['id']}/decision", headers=h, json={"decision": "reject"})
+    assert r.json()["plan"]["content"] == new["content"]
+    a = c.post(base(pid, plan) + "/chat", headers=h, json={"message": "Why sit to stand?"}).json()["messages"][1]
+    assert a["kind"] == "answer" and a["proposal_status"] == "none"
+    # bring the approved content back
+    r = c.post(base(pid, plan) + f"/versions/{plan['approved_version_no']}/restore", headers=h, json={"version": new["version"]})
+    plan = r.json()["plan"]
+    assert plan["content"]["exercises"][0]["sets"] == 2
+    # changes that were only saved in passing are kept in the history when a new plan takes their place
+    plan["content"]["doctor_notes"] = "My own note"
     plan = c.put(base(pid, plan), headers=h, json={"version": plan["version"], "content": plan["content"]}).json()["plan"]
-    assert plan["status"] == "draft" and plan["approved_version_no"]
-    assert c.get(base(pid, plan) + "/document", headers=h).json()["saved"] is True
+    count = len(c.get(base(pid, plan) + "/versions", headers=h).json())
+    plan = c.post(base(pid, plan) + "/generate", headers=h, json={}).json()["plan"]
+    assert plan["content"]["doctor_notes"] == ""
+    vs = c.get(base(pid, plan) + "/versions", headers=h).json()
+    assert len(vs) == count + 2 and vs[1]["note"] == "Your changes"
+    assert c.get(base(pid, plan) + f"/versions/{vs[1]['no']}", headers=h).json()["content"]["doctor_notes"] == "My own note"
 
-    # sidebar overview
-    ov = c.get("/api/treatment/overview", headers=h).json()
-    row = next(x for x in ov["patients"] if x["patient_id"] == pid)
-    assert [s["number"] for s in row["plans"][0]["sessions"]] == [1, 2]
 
-    # usage is tracked
-    u = c.get("/api/treatment/usage", headers=h).json()
-    assert u["calls"] >= 4 and u["today"]["generations"] >= 2
+def test_a_worse_patient_gets_a_longer_plan(setup):
+    c, h, pid = setup
+    c.put(f"/api/patients/{pid}/assessments", headers=h, json={**ASSESSMENT, "session_number": 2, "pain_score": 9})
+    weeks = [c.post(base(pid, _open(c, h, pid, a)) + "/generate", headers=h, json={}).json()["plan"]["content"]["strategy"]
+             ["duration_weeks"] for a in (1, 2)]
+    assert weeks[1] > weeks[0]
+
+
+def test_another_plan_later_keeps_the_first(approved):
+    c, h, pid, plan = approved
+    url = f"/api/treatment/patients/{pid}/plans"
+    second = c.post(url, headers=h, json={"assessment_session": 1, "another": True}).json()
+    assert second["id"] != plan["id"] and second["status"] == "empty"
+    # not approved yet: asking again opens the same one
+    assert c.post(url, headers=h, json={"assessment_session": 1, "another": True}).json()["id"] == second["id"]
+    assert _open(c, h, pid)["id"] == second["id"]
+    assert c.get(base(pid, plan), headers=h).json()["plan"]["status"] == "approved"
+
+
+def test_staff_booking_summary_and_dashboard(approved):
+    c, h, pid, plan = approved
+    url = base(pid, plan)
+    neha, ravi = _member(c, h, "Neha Shah"), _member(c, h, "Ravi Joshi")
+    assert neha["designation"] == "Physiotherapist" and _member(c, h, "Dr phy")["role"] == "owner"
+    items = [{"session_number": n + 1, "date": day(n), "time": "10:00"} for n in range(8)]
+    items[7]["status"] = "Pending"
+    assert c.post(url + "/appointments", headers=h, json={"items": items}).json()["detail"]["code"] == "staff_missing"
+    assert c.put(url + "/staff", headers=h, json={"staff_id": "nobody"}).status_code == 422
+    r = c.put(url + "/staff", headers=h, json={"staff_id": neha["id"]})
+    assert r.status_code == 200 and r.json()["plan"]["care"]["staff_name"] == "Neha Shah"
+
+    # one bad time: nothing is booked, and the answer says which and why
+    other = c.post("/api/patients", headers=h, json={"full_name": "Bina Rao"}).json()["id"]
+    book = {"patient_id": other, "date": day(2), "time": "10:20", "staff_id": neha["id"]}
+    assert c.post("/api/appointments", headers=h, json=book).status_code == 201
+    r = c.post(url + "/appointments", headers=h, json={"items": items})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "booking_conflicts"
+    assert [(x["session_number"], "Bina Rao" in x["message"]) for x in r.json()["detail"]["conflicts"]] == [(3, True)]
+    assert c.get(url, headers=h).json()["appointments"] == []
+    for wrong, why in (({"date": day(0), "time": "18:40"}, "open from"), ({"date": day(0), "time": "08:00"}, "open from"),
+                       ({"date": (date.fromisoformat(day(0)) + timedelta(days=2)).isoformat()}, "Wednesday"),
+                       ({"date": "2020-01-06"}, "passed")):
+        r = c.post(url + "/appointments", headers=h, json={"items": [{**items[0], **wrong}]})
+        assert r.status_code == 409 and why in r.json()["detail"]["conflicts"][0]["message"], r.text
+    twice = [items[0], {**items[1], "date": day(0), "time": "10:30"}]     # they overlap each other
+    assert c.post(url + "/appointments", headers=h, json={"items": twice}).status_code == 409
+
+    items[2]["time"] = "11:00"
+    r = c.post(url + "/appointments", headers=h, json={"items": items})
+    assert r.status_code == 201, r.text
+    mine = r.json()["appointments"]
+    assert [a["session_number"] for a in mine] == list(range(1, 9)) and mine[7]["status"] == "Pending"
+    assert {(a["staff_name"], a["plan_id"], a["duration_minutes"]) for a in mine} == {("Neha Shah", plan["id"], 40)}
+    assert c.post(url + "/appointments", headers=h, json={"items": items[:1]}).json()["detail"]["code"] == "session_booked"
+    # the same person can't be booked twice, someone else can
+    clash = {"patient_id": other, "date": day(0), "time": "10:30"}
+    assert c.post("/api/appointments", headers=h, json={**clash, "staff_id": neha["id"]}).status_code == 409
+    assert c.post("/api/appointments", headers=h, json={**clash, "staff_id": ravi["id"]}).status_code == 201
+
+    # change one appointment: time, status, cancel
+    first = mine[0]
+    r = c.patch(f"/api/appointments/{first['id']}", headers=h, json={"time": "12:00", "status": "Completed"})
+    assert r.status_code == 200, r.text
+    assert c.patch(f"/api/appointments/{mine[1]['id']}", headers=h, json={"staff_id": ravi["id"]}).json()["staff_name"] == "Ravi Joshi"
+    assert c.delete(f"/api/appointments/{mine[2]['id']}", headers=h).status_code in (200, 204)
+    now = c.get(url, headers=h).json()["appointments"]
+    assert [(a["time"], a["status"]) for a in now[:3]] == [("12:00", "Completed"), ("10:00", "Confirmed"), ("11:00", "Cancelled")]
+    row, = c.get("/api/dashboard/plans", headers=h).json()
+    assert [row[k] for k in ("patient_name", "doctor_name", "staff_name", "duration_weeks", "total_sessions", "status")] == \
+        ["Asha Mehta", "Dr phy", "Neha Shah", 4, 8, "In progress"]
+    assert [row[k] for k in ("upcoming", "pending", "completed", "cancelled")] == [5, 1, 1, 1] and row["next"]["session_number"] == 2
+    assert "fee_paise" not in row
+    # the cancelled session can be booked again
+    again = {**items[2], "date": day(8)}
+    assert c.post(url + "/appointments", headers=h, json={"items": [again]}).status_code == 201
+
+
+def test_changing_the_staff_member_moves_the_coming_appointments(approved):
+    c, h, pid, plan = approved
+    url = base(pid, plan)
+    neha, ravi = _member(c, h, "Neha Shah"), _member(c, h, "Ravi Joshi")
+    c.put(url + "/staff", headers=h, json={"staff_id": neha["id"]})
+    items = [{"session_number": n + 1, "date": day(n), "time": "10:00"} for n in range(2)]
+    assert c.post(url + "/appointments", headers=h, json={"items": items}).status_code == 201
+    other = c.post("/api/patients", headers=h, json={"full_name": "Bina Rao"}).json()["id"]
+    book = {"patient_id": other, "date": day(1), "time": "10:00", "staff_id": ravi["id"]}
+    busy = c.post("/api/appointments", headers=h, json=book).json()
+    r = c.put(url + "/staff", headers=h, json={"staff_id": ravi["id"]})
+    assert r.status_code == 409 and [x["session_number"] for x in r.json()["detail"]["conflicts"]] == [2]
+    assert c.get(url, headers=h).json()["plan"]["care"]["staff_name"] == "Neha Shah"
+    # only the plan
+    r = c.put(url + "/staff", headers=h, json={"staff_id": ravi["id"], "move_appointments": False}).json()
+    assert r["plan"]["care"]["staff_name"] == "Ravi Joshi" and {a["staff_name"] for a in r["appointments"]} == {"Neha Shah"}
+    c.delete(f"/api/appointments/{busy['id']}", headers=h)
+    r = c.put(url + "/staff", headers=h, json={"staff_id": ravi["id"]}).json()
+    assert {a["staff_name"] for a in r["appointments"]} == {"Ravi Joshi"}
+    # Neha's times are free again
+    book = {"patient_id": other, "date": day(0), "time": "10:00", "staff_id": neha["id"]}
+    assert c.post("/api/appointments", headers=h, json=book).status_code == 201
+
+
+def test_documents_on_the_clinic_letterhead(approved):
+    c, h, pid, plan = approved
+    url = base(pid, plan)
+    d = c.get(url + "/document", headers=h).json()
+    assert d["saved"] is False and d["document"]["based_on_version"] == plan["approved_version_no"]
+    doc = {**d["document"], "notes": "Bring comfortable shoes."}
+    assert c.put(url + "/document", headers=h, json={"version": d["version"], "document": doc}).status_code == 200
+    r = c.post(url + "/pdf", headers=h)
+    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
+    text = pdf_text(r.content)
+    for wanted in ("Dr phy", "Sakhi Physio", "12 MG Road, Pune", "+91 98765 43210", "Asha Mehta",
+                   "Bring comfortable shoes.", "Approved on"):
+        assert wanted in text, wanted
+    assert "session_number" not in text and "Version" not in text
+
+    assert c.post(url + "/appointments/pdf", headers=h).status_code == 422      # nothing booked yet
+    c.put(url + "/staff", headers=h, json={"staff_id": _member(c, h, "Neha Shah")["id"]})
+    items = [{"session_number": n + 1, "date": day(n), "time": "16:30", "status": "Pending" if n else "Confirmed"} for n in range(2)]
+    first = c.post(url + "/appointments", headers=h, json={"items": items}).json()["appointments"][0]
+    text = pdf_text(c.post(url + "/appointments/pdf", headers=h).content)
+    d0 = date.fromisoformat(day(0))
+    for wanted in ("Sakhi Physio", "Asha Mehta", "Neha Shah", "Physiotherapist", f"{d0.day} {d0.strftime('%B %Y')}", "Monday", "4:30 PM",
+                   "Scheduled", "Pending", "\u20b9500.00", "\u20b94,000.00", "Reduce pain"):
+        assert wanted in text, wanted
+    assert first["id"] not in text and pid not in text
+    # rescheduled: the next PDF has the new time
+    assert c.patch(f"/api/appointments/{first['id']}", headers=h, json={"time": "17:15"}).status_code == 200
+    text = pdf_text(c.post(url + "/appointments/pdf", headers=h).content)
+    assert "5:15 PM" in text
 
 
 def test_other_clinic_cannot_see_or_touch(setup):
@@ -195,6 +432,12 @@ def test_other_clinic_cannot_see_or_touch(setup):
     assert c.get(f"/api/treatment/patients/{pid}/context", headers=other).status_code == 404
     assert c.get(base(pid, plan), headers=other).status_code == 404
     assert c.post(base(pid, plan) + "/generate", headers=other, json={}).status_code == 404
+    for method, path, body in (("PUT", "/instructions", {"instructions": "x"}), ("POST", "/chat", {"message": "x"}),
+                               ("POST", "/approve", {"version": 1}), ("PUT", "/staff", {"staff_id": "x"}),
+                               ("POST", "/appointments", {"items": [{"session_number": 1, "date": day(0), "time": "10:00"}]}),
+                               ("POST", "/appointments/pdf", None), ("POST", "/pdf", None)):
+        assert c.request(method, base(pid, plan) + path, headers=other, json=body).status_code == 404, path
+    assert c.get("/api/dashboard/plans", headers=other).json() == []
     assert c.post(f"/api/treatment/patients/{pid}/plans", headers=other, json={"assessment_session": 1}).status_code == 404
     assert all(r["patient_id"] != pid for r in c.get("/api/treatment/overview", headers=other).json()["patients"])
     assert c.get("/api/treatment/overview").status_code == 401
@@ -269,22 +512,6 @@ def test_equipment_and_dose_checks():
     assert len(service.check_exercise(heavy, res, False)) == 3
 
 
-def test_session_time_is_fixed_or_flagged():
-    c = {"blocks": [{"kind": "warm_up", "title": "W", "minutes": 10},
-                    {"kind": "therapeutic_exercise", "title": "Main", "minutes": 25}]}
-    notes = service.fix_session_time(c, 40)
-    assert c["blocks"][1]["minutes"] == 30 and notes
-    c2 = {"blocks": [{"kind": "warm_up", "title": "W", "minutes": 5}]}
-    assert "not the 60 min" in service.fix_session_time(c2, 60)[0]
-
-
-def test_progress_never_assumed():
-    s = [{"number": 1, "status": "planned", "content": {"exercises": []}, "progress": None}]
-    assert cx.progress_digest(s, 2)["baseline_decision"] == "reassess"
-    s[0].update(status="completed", progress={"pain_before": 3, "pain_after": 6})
-    assert cx.progress_digest(s, 2)["baseline_decision"] == "regress"
-
-
 def test_ai_context_is_deidentified():
     ctx = {"patient": {"full_name": "Asha Mehta", "phone": "999", "age": 55, "gender": "Female",
                        "medical_history": "x", "date_of_birth": "1970-01-01"},
@@ -342,8 +569,9 @@ def test_pdf_is_valid_and_paginates():
            "phases": [{"name": "P1", "weeks": "1-2", "goals": ["g"], "move_on_when": ["m"]}],
            "clinic_exercises": [{"name": "Squat", "how": ["one", "two"], "dose": "2 sets"}],
            "doctor": {"name": "Dr X"}}
-    pdf = build_pdf(doc, "Version 1")
-    assert pdf.startswith(b"%PDF") and pdf.rstrip().endswith(b"%%EOF") and page_count(pdf) >= 3
+    pages = PdfReader(io.BytesIO(build_pdf(doc, "2026-12-25", {"doctor": "Dr X", "qualification": "BPT", "clinic": "Clinic – Pune",
+                                                              "address": "", "phone": "", "logo": None, "own_mark": True}))).pages
+    assert len(pages) >= 3 and all("MOVE BETTER" in p.extract_text() and "Clinic – Pune" in p.extract_text() for p in pages)
 
 
 def test_converse_route_for_non_claude_models(setup, monkeypatch):
@@ -360,7 +588,7 @@ def test_converse_route_for_non_claude_models(setup, monkeypatch):
     get_settings.cache_clear()
     monkeypatch.setattr(llm, "_conv_mode", 0)
     ctx = {"clinic": {"equipment": ["Resistance bands"], "session_minutes": 40},
-           "assessment": {"chief_complaint": "Knee pain"}, "patient": {"age": 55}}
+           "assessment": {"chief_complaint": "Knee pain", "pain_score": 5}, "patient": {"age": 55}}
     calls = []
 
     class Fake:
@@ -412,7 +640,7 @@ def test_fallback_model_when_main_model_is_blocked(setup, monkeypatch):
 
     def conv(model, region, kind, system, user, schema, max_tokens):
         seen.append(("fb", model, region))
-        data = {"reply": "Fallback answer", "proposal_summary": "", "changes": []} if kind == "chat" else None
+        data = {"reply": "Fallback answer", "ready": False, "proposal_summary": "", "changes": []} if kind == "chat" else None
         return schema.model_validate(data), llm._Usage(100, 50), "end_turn"
 
     monkeypatch.setattr(llm, "_invoke", main)
@@ -466,7 +694,7 @@ def test_groq_free_fallback_when_bedrock_refuses_everything(setup, monkeypatch):
             raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {}, io.BytesIO(
                 b'{"error":{"message":"Rate limit reached ... Please try again in 10.2675s."}}'))
         out = {"choices": [{"finish_reason": "stop", "message": {"content": _json.dumps(
-            {"reply": "Groq answer", "proposal_summary": "", "changes": []})}}],
+            {"reply": "Groq answer", "ready": False, "proposal_summary": "", "changes": []})}}],
             "usage": {"prompt_tokens": 900, "completion_tokens": 120}}
         return Resp(_json.dumps(out).encode())
 
@@ -478,14 +706,6 @@ def test_groq_free_fallback_when_bedrock_refuses_everything(setup, monkeypatch):
     assert sent[0]["max_completion_tokens"] < 8000 and sent[0]["reasoning_effort"] == "low"
     assert len(sent) == 2 and 10 < slept[0] < 12
     get_settings.cache_clear()
-
-
-def test_block_tolerates_missing_title_and_none_placeholders():
-    from app.treatment.models import Block
-
-    b = Block.model_validate({"kind": "warm_up", "minutes": 10, "exercise_ids": ["ex1", "None"],
-                              "equipment": ["None", "Exercise bike"]})
-    assert b.title == "Warm up" and b.details == "" and b.exercise_ids == ["ex1"] and b.equipment == ["Exercise bike"]
 
 
 def test_medical_history_json_reads_as_text():
@@ -504,11 +724,11 @@ def test_medical_history_json_reads_as_text():
 def test_age_typed_at_registration_is_used_without_a_date_of_birth():
     today = date.today()
     three_years_ago = today.replace(year=today.year - 3, day=min(today.day, 28)).isoformat()
-    assert cx._patient_age({"extra": {"age": 40, "age_on": today.isoformat()}}) == 40
-    assert cx._patient_age({"extra": {"age": 40, "age_on": three_years_ago}}) == 43
-    assert cx._patient_age({"date_of_birth": f"{today.year - 30}-01-01", "extra": {"age": 40}}) == 30
-    assert cx._patient_age({"extra": {"age": None}}) is None
-    assert cx._patient_age({}) is None
+    assert cx.patient_age({"extra": {"age": 40, "age_on": today.isoformat()}}) == 40
+    assert cx.patient_age({"extra": {"age": 40, "age_on": three_years_ago}}) == 43
+    assert cx.patient_age({"date_of_birth": f"{today.year - 30}-01-01", "extra": {"age": 40}}) == 30
+    assert cx.patient_age({"extra": {"age": None}}) is None
+    assert cx.patient_age({}) is None
 
 
 def test_age_gender_and_occupation_reach_the_plan_and_nothing_else_about_the_person():

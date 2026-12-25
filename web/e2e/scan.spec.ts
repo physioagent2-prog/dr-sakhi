@@ -78,6 +78,9 @@ async function openAssess(page: Page, patient = "Asha Mehta") {
 }
 const latest = async (page: Page, c: any) => (await (await page.request.get(`${c.api}/patients/${c.patient.id}/assessments/latest?session_number=1`, { headers: c.auth })).json());
 
+/** A line as the reader gives it: from a camera picture it now and then joins two words. The letters must all be right. */
+const line = (words: string) => new RegExp(words.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&").replace(/ /g, " ?"));
+
 test("camera: two pages are captured by themselves, read, checked, saved, and the originals kept", async ({ page }) => {
   const c = await openAssess(page);
   await shot(page, "1-choose");
@@ -102,7 +105,7 @@ test("camera: two pages are captured by themselves, read, checked, saved, and th
   const box = page.locator("#an-text"), missing = page.locator("#an-missing");
   await expect(box).toHaveValue(/Chief complaint: Right shoulder pain while lifting/, { timeout: 60_000 });
   const text = await box.inputValue();
-  for (const l of ["Pain intensity now: 7/10", "Associated symptoms: Tingling, no numbness", "Shoulder: active 110, passive 130, pain severe", "Deltoid: grade 3+/5"]) expect(text).toContain(l);
+  for (const l of ["Pain intensity now: 7/10", "Associated symptoms: Tingling, no numbness", "Shoulder: active 110, passive 130, pain severe", "Deltoid: grade 3+/5"]) expect(text).toMatch(line(l));
   await expect(page.locator("#an-voice")).toBeHidden();
   await expect(page.locator("#as-scan-panel")).toContainText("2 scanned pages", { timeout: 20_000 });
   await page.waitForTimeout(900); await shot(page, "6-text");
@@ -236,14 +239,14 @@ test("a sheet with its own layout is sorted by meaning, without who the patient 
   await page.click("#scan-go");
   await expect(page.locator("#scan-ui")).toBeHidden({ timeout: 60_000 });
   expect(asked).toHaveLength(1);
-  expect(asked[0].source).toBe("scan"); expect(asked[0].text).toMatch(/started ?slowly/); expect(asked[0].text).not.toMatch(/Asha|Mehta|Palm/);
+  expect(asked[0].source).toBe("scan"); expect(asked[0].text).toMatch(line("started slowly")); expect(asked[0].text).not.toMatch(/Asha|Mehta|Palm/);
   const box = page.locator("#an-text");
   await expect(box).toHaveValue(/Chief complaint: Right shoulder pain/); await expect(box).toHaveValue(/Duration: 3 months/);
   await expect(box).toHaveValue(/7\/10/); await expect(box).not.toHaveValue(/2\/10/);        // the paper wins over the AI
   // Everything else is under Extra details; who the patient is and the paper's own plan are kept there too, but never sent
-  await expect(box).toHaveValue(/Extra details: [^]*Brother works as a painter/);
-  await expect(box).toHaveValue(/Personal details: Name: ?Asha Mehta\nAddress: ?12 ?Palm Road/); await expect(box).toHaveValue(/Treatment plan on the paper: Hot pack 10/);
-  expect(asked[0].text).not.toContain("Hot pack");
+  await expect(box).toHaveValue(/Extra details: /); await expect(box).toHaveValue(line("Brother works as a painter"));
+  await expect(box).toHaveValue(line("Personal details: Name: Asha Mehta\nAddress: 12 Palm Road")); await expect(box).toHaveValue(line("Treatment plan on the paper: Hot pack 10"));
+  expect(asked[0].text).not.toMatch(/Hot ?pack/);
   if (SHOTS) await page.waitForTimeout(900);
   await shot(page, "13-sorted-by-meaning");
   await page.click("#an-proceed");
@@ -252,7 +255,7 @@ test("a sheet with its own layout is sorted by meaning, without who the patient 
   await box.press("Control+End"); await box.pressSequentially("\n\nwalks with a limp");
   await page.click("#an-proceed");
   await expect(page.locator("#an-missing")).toBeVisible(); expect(asked).toHaveLength(2);
-  expect(asked[1].text).toContain("limp"); expect(asked[1].text).not.toMatch(/Asha|Palm|Hot pack/);
+  expect(asked[1].text).toContain("limp"); expect(asked[1].text).not.toMatch(/Asha|Palm|Hot ?pack/);
   await page.locator("#an-missing [data-an=save]").click();
   await expect(page.locator("#as-existing-banner")).toContainText("scanned sheet", { timeout: 10_000 });
   const rows = (await latest(page, c)).extra.note.rows;

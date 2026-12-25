@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from fastapi.routing import APIRoute
 from PIL import Image
 
-from .. import repository
+from .. import letterhead, repository
 from ..billing import calc, gst, mailer, pdf, service
 from ..billing.calc import BillingError
 from ..billing.models import BillingSettingsIn, CancelIn, DraftIn, EmailIn, IssueIn, NewDraftIn, PaymentIn, ReverseIn, ServiceIn
@@ -304,7 +304,8 @@ def invoice_document(invoice_id: str, ctx: Context = Depends(get_context)):
     """The invoice with its payments up to now. A draft is marked DRAFT and has no number."""
     st, d, _ = _full(ctx, invoice_id)
     _document_audit(ctx, d, "invoice")
-    return _pdf(pdf.invoice_pdf(d, st.logo()), pdf.file_name("Invoice", d["head"]["number"] or "draft", d["head"]["patient_name"]))
+    return _pdf(pdf.invoice_pdf(d, letterhead.pad(ctx.repo)),
+                pdf.file_name("Invoice", d["head"]["number"] or "draft", d["head"]["patient_name"]))
 
 
 @router.get("/invoices/{invoice_id}/credit-note", response_class=Response, responses={200: {"content": {"application/pdf": {}}}})
@@ -313,7 +314,8 @@ def credit_note_document(invoice_id: str, ctx: Context = Depends(get_context)):
     if not d["credit_note"]:
         raise service.not_found("Credit note")
     _document_audit(ctx, d, "credit_note")
-    return _pdf(pdf.credit_note_pdf(d, st.logo()), pdf.file_name("Credit note", d["credit_note"]["number"], d["head"]["patient_name"]))
+    return _pdf(pdf.credit_note_pdf(d, letterhead.pad(ctx.repo)),
+                pdf.file_name("Credit note", d["credit_note"]["number"], d["head"]["patient_name"]))
 
 
 @router.get("/invoices/{invoice_id}/payments/{payment_id}/receipt", response_class=Response,
@@ -324,7 +326,8 @@ def receipt_document(invoice_id: str, payment_id: str, ctx: Context = Depends(ge
     if payment is None:
         raise service.not_found("Payment")
     _document_audit(ctx, d, "receipt")
-    return _pdf(pdf.receipt_pdf(d, payment, st.logo()), pdf.file_name("Receipt", payment["receipt_number"], d["head"]["patient_name"]))
+    return _pdf(pdf.receipt_pdf(d, payment, letterhead.pad(ctx.repo)),
+                pdf.file_name("Receipt", payment["receipt_number"], d["head"]["patient_name"]))
 
 
 # ---------- email ----------
@@ -333,7 +336,7 @@ def receipt_document(invoice_id: str, payment_id: str, ctx: Context = Depends(ge
 def email_document(invoice_id: str, body: EmailIn, ctx: Context = Depends(get_context)):
     """Emails a document to the patient's registered address. The answer's `status` says whether Amazon SES took it."""
     st, d, patient = _full(ctx, invoice_id)
-    rec = mailer.send_document(st, d, patient, body.model_dump(mode="json"), st.settings(), st.logo(), ctx.actor)
+    rec = mailer.send_document(st, d, patient, body.model_dump(mode="json"), st.settings(), letterhead.pad(ctx.repo), ctx.actor)
     ctx.audit("invoice.email", "invoice", invoice_id, patient_id=patient["id"], document=body.document, status=rec["status"])
     return mailer.shown(rec)
 

@@ -113,8 +113,8 @@ const V1 = {
 
     apptExtra(a) {
         const extra = { ...a };
-        ['patient_id', 'date', 'time', 'session_type', 'session_number', 'status', 'notes', 'doctor_uid', 'id']
-            .forEach(k => delete extra[k]);
+        ['patient_id', 'date', 'time', 'session_type', 'session_number', 'status', 'notes', 'doctor_uid', 'id',
+         'staff_id', 'staff_name', 'duration_minutes', 'plan_id'].forEach(k => delete extra[k]);
         return extra;
     },
 
@@ -354,6 +354,7 @@ const API = {
             time: scheduled ? time : null,
             session_type: V1.str(apptData.session_type || 'Assessment').slice(0, 80),
             session_number: parseInt(apptData.session_number || 1, 10) || 1,
+            staff_id: String(apptData.staff_id || ''),
             status: scheduled && wantsConfirmed ? 'Confirmed' : 'Pending',
             notes: V1.str(apptData.notes).slice(0, 2000),
             extra: V1.apptExtra(apptData),
@@ -371,6 +372,7 @@ const API = {
             const s = String(updateData.status).toLowerCase();
             body.status = { pending: 'Pending', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled' }[s] || 'Pending';
         }
+        if ('staff_id' in updateData) body.staff_id = String(updateData.staff_id || '');
         if ('notes' in updateData) body.notes = V1.str(updateData.notes).slice(0, 2000);
         const extra = V1.apptExtra(updateData);
         if (Object.keys(extra).length) {

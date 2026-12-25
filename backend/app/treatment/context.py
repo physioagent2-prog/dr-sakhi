@@ -3,7 +3,6 @@
 * Patient Context Agent  - registration, history, assessments, goals, earlier plans
 * Clinic Resource Agent  - services, equipment, facilities, staff, session length
 * Clinical Safety Agent  - red flags, missing and conflicting information (before), plan checks (after)
-* Session Progress Agent - what earlier sessions planned, what was done and how the patient responded
 
 `for_ai()` builds the minimum, de-identified context sent to the model: no name, phone, email,
 address or date of birth (age only), no clinic contact details.
@@ -14,7 +13,7 @@ import re
 from datetime import date
 from typing import Dict, List, Optional, Tuple
 
-DEFAULT_SESSION_MINUTES = 45
+from ..repository import DEFAULT_SESSION_MINUTES
 
 
 def _pieces(value) -> List[str]:
@@ -94,7 +93,7 @@ def _age(dob: Optional[str]) -> Optional[int]:
     return t.year - d.year - ((t.month, t.day) < (d.month, d.day))
 
 
-def _patient_age(patient: dict) -> Optional[int]:
+def patient_age(patient: dict) -> Optional[int]:
     """From the date of birth, or the age typed at registration plus the years since then."""
     extra = patient.get("extra") if isinstance(patient.get("extra"), dict) else {}
     age = _age(patient.get("date_of_birth"))
@@ -277,7 +276,7 @@ def patient_context(repo, patient_id: str, assessment_session: Optional[int] = N
         history_sections = [*history_sections, {"label": "From the assessment notes", "items": noted}]
         history_meds = "\n".join(x for x in (history_meds, rows.get("medications")) if x)
     person = noted_person(rows.get("personal_details", ""))        # only for what the registration does not have
-    age = _patient_age(patient)
+    age = patient_age(patient)
     return {
         "patient": {
             "id": patient.get("id"),
@@ -356,67 +355,6 @@ def flags(ctx: dict, resources: dict) -> dict:
         unverified.append("The assessment was made from a scanned sheet: check the values against the page")
     return {"red_flags": red, "missing": missing, "conflicts": conflicts, "unverified": unverified,
             "high_pain": bool(a) and int(a.get("pain_score") or 0) >= 8}
-
-
-# ----------------------------------------------------------------------------- Session Progress Agent
-
-def progress_digest(sessions: List[dict], upto: int) -> dict:
-    """Deterministic summary of sessions before `upto`, and a baseline recommendation.
-    It never assumes progress: no documented outcome -> reassess/record first."""
-    prev = [s for s in sorted(sessions, key=lambda s: s["number"]) if s["number"] < upto]
-    rows, decision, reasons = [], "continue", []
-    for s in prev:
-        c, pr = s.get("content") or {}, s.get("progress") or {}
-        planned = [e.get("name") for e in c.get("exercises", []) if e.get("review") != "rejected"]
-        done_ids = set(pr.get("completed_exercise_ids") or [])
-        rows.append({
-            "session": s["number"],
-            "status": s.get("status"),
-            "objectives": c.get("objectives", []),
-            "planned_exercises": [
-                {"id": e.get("id"), "name": e.get("name"), "sets": e.get("sets"), "reps": e.get("reps"),
-                 "hold_or_duration": e.get("hold_or_duration"), "intensity": e.get("intensity"),
-                 "completed": e.get("id") in done_ids}
-                for e in c.get("exercises", []) if e.get("review") != "rejected"],
-            "planned_count": len(planned),
-            "attended": pr.get("attended", s.get("status") == "completed"),
-            "pain_before": pr.get("pain_before"), "pain_after": pr.get("pain_after"),
-            "objectives_met": pr.get("objectives_met", ""),
-            "patient_feedback": pr.get("patient_feedback", ""),
-            "findings": pr.get("findings", ""),
-            "improvements": pr.get("improvements", ""),
-            "modified": pr.get("modified", ""), "discontinued": pr.get("discontinued", ""),
-            "adverse_events": pr.get("adverse_events", ""),
-            "doctor_notes": c.get("clinical_notes", ""),
-        })
-    last = rows[-1] if rows else None
-    if last is None:
-        decision, reasons = "start", ["First session"]
-    elif last["status"] != "completed":
-        decision = "reassess"
-        reasons.append(f"Session {last['session']:02d} has no recorded outcome yet: record it before progressing")
-    else:
-        pb, pa = last["pain_before"], last["pain_after"]
-        if last["adverse_events"]:
-            decision = "reassess"
-            reasons.append("An adverse event was recorded in the last session")
-        elif pb is not None and pa is not None and pa - pb >= 2:
-            decision = "regress"
-            reasons.append(f"Pain rose from {pb}/10 to {pa}/10 during the last session")
-        elif last["objectives_met"] == "yes" and (pa is None or pa <= 3):
-            decision = "progress"
-            reasons.append("Last session's objectives were met with acceptable pain")
-        elif last["objectives_met"] in ("partly", "no"):
-            decision = "continue"
-            reasons.append(f"Last session's objectives were met: {last['objectives_met']}")
-        else:
-            decision = "continue"
-            reasons.append("Outcome recorded without clear evidence of progress")
-        firsts = [r["pain_before"] for r in rows if r["pain_before"] is not None]
-        if len(firsts) >= 2 and firsts[-1] - firsts[0] >= 2:
-            decision = "reassess"
-            reasons.append(f"Resting pain trend worsened from {firsts[0]}/10 to {firsts[-1]}/10 across sessions")
-    return {"sessions": rows, "baseline_decision": decision, "baseline_reasons": reasons}
 
 
 # ----------------------------------------------------------------------------- minimum context for the model

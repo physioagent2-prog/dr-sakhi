@@ -5,21 +5,28 @@ the backend validates and stores, so an AI draft and a doctor's edit are checked
 Every field is required in the AI schema; empty strings and lists mean "nothing to say".
 """
 
+from datetime import date as Date
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..schemas import TIME_PATTERN
 
 Setting = Literal["clinic", "home", "both"]
-BlockKind = Literal[
-    "warm_up", "therapeutic_exercise", "manual_therapy", "modality",
-    "functional_training", "cool_down", "education", "home_programme_review",
-]
-Decision = Literal["start", "continue", "progress", "regress", "reassess"]
 Review = Literal["pending", "approved", "rejected"]
 
 
 class _M(BaseModel):
     model_config = ConfigDict(extra="ignore")
+
+
+def _all_required(schema: dict) -> None:
+    """The model must answer every field; the defaults are for plans stored before a field existed."""
+    schema["required"] = list(schema["properties"])
+
+
+class _Answer(_M):
+    model_config = ConfigDict(json_schema_extra=_all_required)
 
 
 class Exercise(_M):
@@ -55,14 +62,16 @@ class Phase(_M):
     exercise_ids: List[str]
 
 
-class Strategy(_M):
+class Strategy(_Answer):
     summary: str
     primary_goals: List[str]
     short_term_goals: List[str]
     long_term_goals: List[str]
-    duration_weeks: int
+    key_priorities: List[str] = Field(default=[], description="What matters most for THIS patient, 2-4 short points")
+    duration_weeks: int = Field(description="For THIS patient's condition, severity and goals; never a standard number")
     sessions_per_week: int
-    estimated_sessions: int
+    estimated_sessions: int = Field(description="duration_weeks x sessions_per_week")
+    duration_reason: str = Field(default="", description="One short sentence: the findings that decided this duration")
     outcome_measures: List[str] = Field(description="Measurable functional outcome indicators with baseline if known")
     progression_criteria: List[str]
     modification_criteria: List[str]
@@ -73,44 +82,6 @@ class Reasoning(_M):
     key_findings: List[str]
     problem_list: List[str]
     considerations: List[str] = Field(description="Age, comorbidities, precautions, resource limits that shaped the plan")
-
-
-class Block(_M):
-    kind: BlockKind
-    title: str
-    minutes: int
-    details: str
-    exercise_ids: List[str]
-    equipment: List[str]
-
-    @model_validator(mode="before")
-    @classmethod
-    def _fill_small_gaps(cls, v):
-        """Smaller models sometimes drop a block's title or details; a missing title is named from its kind
-        (nothing clinical is invented). "None" placeholders in lists are removed."""
-        if isinstance(v, dict):
-            v = dict(v)
-            if not v.get("title") and v.get("kind"):
-                v["title"] = str(v["kind"]).replace("_", " ").capitalize()
-            v.setdefault("details", "")
-            for key in ("exercise_ids", "equipment"):
-                items = v.get(key)
-                if items is None:
-                    v[key] = []
-                elif isinstance(items, list):
-                    v[key] = [x for x in items if not (isinstance(x, str) and x.strip().lower() in ("none", "", "n/a"))]
-        return v
-
-
-class Prescription(_M):
-    """One exercise as dosed for one session."""
-    exercise_id: str
-    sets: int
-    reps: str
-    hold_or_duration: str
-    intensity: str
-    change: Literal["new", "unchanged", "progressed", "regressed", "modified"]
-    note: str
 
 
 class HomeProgramme(_M):
@@ -130,42 +101,27 @@ class Safety(_M):
     education: List[str]
 
 
-class SessionPlanAI(_M):
-    objectives: List[str]
-    total_minutes: int
-    blocks: List[Block]
-    prescriptions: List[Prescription]
-    education: List[str]
-    home_programme_notes: str
-    expected_outcome: str
-    recommendation: Decision
-    recommendation_reason: str
-
-
 class PlanAI(_M):
-    """What the Treatment Planning Agent returns for a new plan (overall plan + Session 01)."""
+    """What the model returns for a treatment plan. Appointments are made separately, by the clinic."""
     clinical_reasoning: Reasoning
     strategy: Strategy
     phases: List[Phase]
     exercises: List[Exercise]
-    first_session: SessionPlanAI
     home_programme: HomeProgramme
     safety: Safety
     missing_information: List[str]
     evidence_notes: List[str] = Field(description="Guideline or evidence basis in general terms. Never invent citations.")
 
 
-class NextSessionAI(_M):
-    """What the Session Progress + Planning agents return for Session N (N > 1)."""
-    progress_summary: str
-    session: SessionPlanAI
-    new_exercises: List[Exercise]
-    discontinued: List[str] = Field(description="Exercise ids to stop, each explained in a prescription note or reason")
-    discontinue_reasons: List[str]
+PlanField = Literal[
+    "", "summary", "primary_goals", "key_priorities", "short_term_goals", "long_term_goals", "duration_weeks",
+    "sessions_per_week", "home_instructions", "home_frequency", "home_duration", "home_precautions", "precautions",
+    "warning_signs", "doctor_notes",
+]
 
 
-class ChangeOp(_M):
-    op: Literal["update_exercise", "add_exercise", "remove_exercise", "set_objectives", "set_note"]
+class ChangeOp(_Answer):
+    op: Literal["update_exercise", "add_exercise", "remove_exercise", "set_text"]
     exercise_id: str
     sets: int = Field(description="0 = leave unchanged")
     reps: str = Field(description='"" = leave unchanged')
@@ -173,13 +129,18 @@ class ChangeOp(_M):
     intensity: str
     instructions: List[str] = Field(description="New steps, empty = leave unchanged")
     exercise: Optional[Exercise] = Field(description="Only for add_exercise, else null")
-    text: str = Field(description="Objectives (one per line) or note text, else empty")
+    field: PlanField = Field(default="", description='Only for set_text: the part of the plan to replace, else ""')
+    text: str = Field(description="Only for set_text: the new text (lists: one per line), else empty")
     reason: str
 
 
-class ChatAI(_M):
-    reply: str
-    proposal_summary: str = Field(description='"" when no change to the session is proposed')
+class ChatAI(_Answer):
+    reply: str = Field(description="At most 60 words")
+    ready: bool = Field(default=False, description="true = make the plan (again) now, false = still talking")
+    start: bool = Field(default=False, description="true = their new message tells you to go ahead now, in any language")
+    duration_weeks: int = Field(default=0, description="Weeks they ask for in their new message, 0 = not said")
+    sessions_per_week: int = Field(default=0, description="Sessions a week they ask for in their new message, 0 = not said")
+    proposal_summary: str = Field(description='"" when no change to the plan is proposed')
     changes: List[ChangeOp]
 
 
@@ -189,8 +150,6 @@ class StoredExercise(Exercise):
     review: Review = "pending"
     source: Literal["ai", "doctor", "chat"] = "ai"
     flags: List[str] = []
-    session_change: str = ""
-    session_note: str = ""
 
 
 class PlanContent(_M):
@@ -206,44 +165,21 @@ class PlanContent(_M):
     doctor_notes: str = ""
 
 
-class SessionContent(_M):
-    objectives: List[str] = []
-    total_minutes: int = 0
-    blocks: List[Block] = []
-    exercises: List[StoredExercise] = Field(default=[], description="This session's own prescription")
-    education: List[str] = []
-    home_programme_notes: str = ""
-    expected_outcome: str = ""
-    recommendation: Decision = "start"
-    recommendation_reason: str = ""
-    progress_summary: str = ""
-    clinical_notes: str = ""
-
-
-class Progress(_M):
-    attended: bool = True
-    completed_exercise_ids: List[str] = []
-    modified: str = Field(default="", max_length=2000)
-    discontinued: str = Field(default="", max_length=2000)
-    pain_before: Optional[int] = Field(default=None, ge=0, le=10)
-    pain_after: Optional[int] = Field(default=None, ge=0, le=10)
-    patient_feedback: str = Field(default="", max_length=3000)
-    findings: str = Field(default="", max_length=4000)
-    improvements: str = Field(default="", max_length=2000)
-    objectives_met: Literal["", "yes", "partly", "no"] = ""
-    adverse_events: str = Field(default="", max_length=2000)
-
-
 # ---------- request bodies ----------
 
 class CreatePlanIn(_M):
     assessment_session: int = Field(ge=1, le=999)
+    another: bool = Field(default=False, description="Start a new plan although this assessment has an approved one")
 
 
 class GenerateIn(_M):
     acknowledge_flags: bool = False
-    doctor_instructions: str = Field(default="", max_length=2000)
-    force: bool = False
+    force: bool = Field(default=False, description="Make it again even if nothing changed")
+
+
+class InstructionsIn(_M):
+    instructions: str = Field(default="", max_length=6000)
+    ask: bool = True        # false: only save them, the doctor is already talking with the assistant
 
 
 class SavePlanIn(_M):
@@ -253,27 +189,32 @@ class SavePlanIn(_M):
     note: str = Field(default="", max_length=500)
 
 
+class RestoreIn(_M):
+    version: int
+
+
 class ApproveIn(_M):
     version: int
+    fee_paise: int = Field(default=0, ge=0, le=100_000_000, description="Fee for one session; an estimate, not a bill")
+    doctor_id: str = Field(default="", max_length=64, description="Assigned doctor; empty = who approves")
     note: str = Field(default="", max_length=500)
 
 
-class SaveSessionIn(_M):
-    version: int
-    content: SessionContent
-    snapshot: bool = False
-    note: str = Field(default="", max_length=500)
+class StaffIn(_M):
+    staff_id: str = Field(min_length=1, max_length=64)
+    move_appointments: bool = Field(default=True, description="Give the coming appointments to this person too")
 
 
-class ProgressIn(_M):
-    version: int
-    progress: Progress
-    completed: bool = True
+class BookingIn(_M):
+    session_number: int = Field(ge=1, le=999)
+    date: Date
+    time: str = Field(pattern=TIME_PATTERN, description="24h time, HH:MM")
+    status: Literal["Pending", "Confirmed"] = "Confirmed"
+    staff_id: str = Field(default="", max_length=64, description="Empty = the plan's staff member")
 
 
-class NewSessionIn(_M):
-    appointment_id: str = Field(default="", max_length=64)
-    date: str = Field(default="", max_length=10)
+class BookAllIn(_M):
+    items: List[BookingIn] = Field(min_length=1, max_length=45)
 
 
 class ChatIn(_M):
