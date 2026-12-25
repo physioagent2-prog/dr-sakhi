@@ -216,6 +216,11 @@ fun ClinicScreen(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 WebView(ctx).apply {
+                    // Without this the page is measured as "wrap content", and its 100vh is 0: windows sized with vh disappear.
+                    layoutParams = android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    )
                     setBackgroundColor(android.graphics.Color.parseColor("#F4F8F7"))
                     settings.apply {
                         javaScriptEnabled = true

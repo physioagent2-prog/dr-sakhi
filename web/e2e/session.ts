@@ -17,6 +17,7 @@ export function demoSession(api: string, { closeWelcome = true } = {}) {
   });
   return async (page: Page): Promise<{ Authorization: string }> => {
     if (closeWelcome) await page.addLocatorHandler(page.locator(".bw-hello:not(.bye)"), (hello) => hello.getByRole("button").click());
+    if (test.info().project.name === "mobile") await likeTheApp(page);
     let answer;
     if (existsSync(file)) {
       await page.context().addCookies(JSON.parse(readFileSync(file, "utf8")));
@@ -34,5 +35,14 @@ export async function localCdn(page: Page) {
   if (dir) await page.context().route("https://cdn.jsdelivr.net/npm/**", (r) => {
     const f = join(dir, new URL(r.request().url()).pathname.replace("/npm/", "").replace(/^(@?[^@]+)@[^/]+\//, "$1/"));
     return existsSync(f) ? r.fulfill({ body: readFileSync(f), headers: { "access-control-allow-origin": "*", "content-type": f.endsWith(".wasm") ? "application/wasm" : "text/javascript" } }) : r.abort();
+  });
+}
+
+/** The installed Android apps up to 2.3.0 measure 100vh as 0, so whatever takes its height from vh is not on the screen there.
+ *  All phone tests run with the styles as those apps see them. */
+async function likeTheApp(page: Page) {
+  await page.route(/\/app\/css\/[^?]+\.css/, async (r) => {
+    const answer = await r.fetch();
+    await r.fulfill({ response: answer, body: (await answer.text()).replace(/\b\d*\.?\d+[dsl]?vh\b/g, "0px") });
   });
 }

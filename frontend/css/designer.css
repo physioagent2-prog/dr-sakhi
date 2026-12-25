@@ -92,7 +92,7 @@ body.dd-open { overflow: hidden; } body.dd-open #trash-fab { display: none !impo
 .dd-mid::before { content: ''; position: absolute; z-index: 3; top: 0; left: 0; height: 3px; width: 34%; border-radius: 3px; background: var(--ds-p-500); opacity: 0; transition: opacity .2s; }
 .dd-mid.busy::before { opacity: 1; animation: ddRun 1.1s ease-in-out infinite; }
 @keyframes ddRun { from { left: -34%; } to { left: 100%; } }
-.dd-wait { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 320px; margin: 12vh auto 0; text-align: center; color: var(--ds-ink-2); }
+.dd-wait { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 320px; margin: calc(var(--app-h, 100vh) * 0.12) auto 0; text-align: center; color: var(--ds-ink-2); }
 .dd-chip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: none; align-items: center; gap: 8px; max-width: 88%; min-height: 44px; padding: 8px 18px; border: 0; border-radius: 99px; background: var(--ds-p-800); color: #fff !important; font-weight: 600 !important; box-shadow: var(--ds-sh-3); }
 .dd-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dd-root .dd-which { width: auto; min-height: 36px; padding: 4px 10px; border: 1px solid var(--ds-line); border-radius: 10px; background: #fff; font: inherit; font-weight: 600; }

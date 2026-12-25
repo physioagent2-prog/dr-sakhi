@@ -185,7 +185,8 @@ details.txp-flag summary{cursor:pointer;font-weight:600}
 .txa-total{background:#E9F7EE;border-radius:14px;padding:12px 16px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px}
 .txa-total b{font-size:22px;color:#13803D}.txa-total small{grid-column:1/-1;color:#3d5a48;font-size:12px}
 .txo{display:flex!important;align-items:center;justify-content:center}
-.txo .sched-modal{max-height:92vh!important}
+/* % of the overlay, which is pinned to the screen: inside the Android app 100vh can be 0 (css/webview-fix.css) */
+.txo .sched-modal{max-height:100%!important}
 .txo .sched-modal.wide{max-width:860px!important}
 .txo .sched-body{flex:1 1 auto;min-height:0;overflow-y:auto!important}
 .txo .txp-input{width:100%;box-sizing:border-box;border:1px solid #D0DDE8;border-radius:12px;padding:10px 12px;font:inherit;font-size:15px;background:#fff}
@@ -233,8 +234,8 @@ details.txp-flag summary{cursor:pointer;font-weight:600}
 
 @media (max-width:760px){
   .ps-cols{grid-template-columns:minmax(0,1fr)}
-  .txo{align-items:flex-end;padding:0!important}
-  .txo .sched-modal{max-height:96vh!important;border-radius:20px 20px 0 0!important}
+  .txo{align-items:flex-end!important;padding:0!important}
+  .txo .sched-modal{max-height:96%!important;border-radius:20px 20px 0 0!important}
 }
 @media (max-width:600px){
   .txp-chat-in{flex-direction:row;align-items:center}

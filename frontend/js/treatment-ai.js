@@ -755,6 +755,7 @@
     box.innerHTML = `<div class="sched-modal" role="dialog" aria-modal="true" aria-labelledby="${id}-t"><div class="sched-header"><h2 id="${id}-t">${title}</h2><p>${sub}</p></div>
       <div class="sched-body">${html}</div><div class="sched-footer">${foot}</div></div>`;
     box.dataset.txo = '1';
+    box.addEventListener('click', e => { if (e.target === box) closeOverlay(); });      // a tap beside the window closes it
     document.body.appendChild(box);
     document.body.style.overflow = 'hidden';
     return box;
