@@ -114,14 +114,16 @@ test("change an invoice, save it as an own design, and go back to the standard o
   expect(paper.width).toBeGreaterThan(paper.height);
   await shot(page, "marathi-landscape");
 
+  const title = `Golden invoice ${Date.now()}`;      // the history keeps what earlier runs left
+
   // Leaving asks first; saving a ready-made design makes an own one that is used from now on
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Leave without saving?" })).toContainText("Invoice");
   await page.getByRole("button", { name: "Stay here" }).click();
   await page.getByRole("button", { name: "Save Changes" }).click();
-  await page.getByRole("textbox", { name: "Name" }).fill("Golden invoice");
+  await page.getByRole("textbox", { name: "Name" }).fill(title);
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".dd-tpl b")).toHaveText("Golden invoice");
+  await expect(page.locator(".dd-tpl b")).toHaveText(title);
   await expect(page.locator(".dd-bar .ds-pill")).toHaveText("In use");
   let o = await call("/documents");
   const saved = o.templates.invoice.find((t: any) => t.own);
@@ -134,15 +136,16 @@ test("change an invoice, save it as an own design, and go back to the standard o
   await expect(page.locator(".dd-bar .ds-pill")).toHaveText("In use");
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("button", { name: /Earlier versions/ }).click();
-  await expect(page.locator(".dd-hist li")).toHaveCount(1);
-  await page.locator(".dd-hist li").last().getByRole("button", { name: "Compare" }).click();
+  const earlier = page.locator(".dd-hist li", { hasText: title });
+  await expect(earlier).toHaveCount(1);
+  await earlier.getByRole("button", { name: "Compare" }).click();
   await expect(page.locator(".dd-diff")).toHaveText("What is different: Page");
   await expect(page.locator(".dd-over .dd-page")).not.toHaveCount(0);
   await expect(page.locator(".dd-over .dd-side").last().locator("canvas").first()).toBeVisible();
   await expect(page.locator(".dd-over .dd-side").first().locator("canvas").first()).toBeVisible();
   await shot(page, "compare");
   await page.getByRole("button", { name: "Close the preview" }).click();
-  await page.locator(".dd-hist li").last().getByRole("button", { name: "Restore" }).click();
+  await earlier.getByRole("button", { name: "Restore" }).click();
   await page.getByRole("dialog", { name: "Restore this version?" }).getByRole("button", { name: "Restore" }).click();
   await drawn(page);
   expect((await call(`/documents/invoice/templates/${saved.id}`)).design.page.size).toBe("A5");
@@ -163,7 +166,7 @@ test("change an invoice, save it as an own design, and go back to the standard o
   await expect(page.locator(".dd-tpl b")).toHaveText("Standard");
   o = await call("/documents");
   expect(o.active.invoice).toBe("standard");
-  expect(o.templates.invoice.some((t: any) => t.name === "Golden invoice")).toBe(true);
+  expect(o.templates.invoice.some((t: any) => t.name === title)).toBe(true);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.locator("#dd-root")).toHaveCount(0);
   expect(errors).toEqual([]);

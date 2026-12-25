@@ -204,6 +204,17 @@ async function openAuthReturn(params) {
     if (!/dr-sakhi-mark\.svg [1-9]/.test(mark)) throw new Error(mark);
   });
 
+  await check('E2 windows such as Approve Treatment Plan have a height inside the app', async () => {
+    const size = await p.evaluate(() => {
+      const ruler = document.createElement('div'); ruler.style.cssText = 'position:absolute;height:100vh;width:1px'; document.body.appendChild(ruler);
+      const box = document.createElement('div'); box.className = 'sched-overlay open txo';
+      box.innerHTML = '<div class="sched-modal"><div class="sched-header">x</div><div class="sched-body"><div style="height:300px"></div></div></div>'; document.body.appendChild(box);
+      const out = { vh: ruler.offsetHeight, window: window.innerHeight, modal: box.firstChild.offsetHeight }; ruler.remove(); box.remove(); return out;
+    });
+    console.log('   sizes ' + JSON.stringify(size));
+    if (size.modal < 300 || size.vh < 300) throw new Error(JSON.stringify(size));
+  });
+
   await global.stopRecording();
   await device.close();
   const summary = `${pass} passed, ${fail} failed`;
