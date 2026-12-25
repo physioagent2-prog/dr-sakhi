@@ -11,15 +11,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from .. import repository
 from ..config import get_settings
-from ..repository import CLINICAL_ROLES
 from ..schemas import OrganisedText, SpokenText, VoiceNote
-from ..security import Context, require_roles
+from ..security import Context, require, require_any
 from ..services import voice
 from ..treatment.context import anonymous
 from .patients import require_patient
 
 router = APIRouter()
-clinician = require_roles(*CLINICAL_ROLES)
 
 
 @router.post(
@@ -39,7 +37,7 @@ async def create_voice_note(
     session_number: int = Query(1, ge=1, le=999),
     file_name: str = Query("", max_length=200),
     sort: bool = Query(True, description="false = only write the words down; sort them later with /voice-notes/organise"),
-    ctx: Context = Depends(clinician),
+    ctx: Context = Depends(require_any("assessments.voice", "assistant.chat", "plans.generate", "recovery.submit")),
 ):
     """Send the raw audio as the request body (Content-Type audio/webm, audio/mp4, audio/mpeg, audio/wav...)."""
     s = get_settings()
@@ -97,7 +95,7 @@ async def create_voice_note(
 
 
 @router.post("/{patient_id}/voice-notes/organise", response_model=OrganisedText)
-def organise_voice_notes(patient_id: str, body: SpokenText, ctx: Context = Depends(clinician)):
+def organise_voice_notes(patient_id: str, body: SpokenText, ctx: Context = Depends(require_any("assessments.voice", "assessments.scan"))):
     """All that was recorded for an assessment, or read from its paper, sorted under the form's headings. Nothing is
     saved here. The text of a paper goes to the model without the patient's name, address, phone number and email."""
     patient = require_patient(ctx, patient_id)
@@ -116,6 +114,6 @@ def organise_voice_notes(patient_id: str, body: SpokenText, ctx: Context = Depen
 
 @router.get("/{patient_id}/voice-notes", response_model=List[VoiceNote])
 def list_voice_notes(patient_id: str, session_number: Optional[int] = Query(None, ge=1, le=999),
-                     ctx: Context = Depends(clinician)):
+                     ctx: Context = Depends(require("assessments.view"))):
     require_patient(ctx, patient_id)
     return ctx.repo.list_voice_notes(patient_id, session_number)

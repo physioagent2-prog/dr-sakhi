@@ -121,25 +121,27 @@
     return /^\S+@/.test(n) ? '' : n;
   }
 
-  /** The animated welcome, once for every new look of the clinic. Resolves with what to remember, or null. */
-  async function welcome(seen) {
+  /** The animated welcome, once for every new look of the clinic, and once for staff who just joined it (`joined`: see
+   *  staff-profile.js). Resolves with what to remember. */
+  async function welcome(seen, joined) {
     if (!cur || !cur.version) await load().catch(function () {});
-    if (!cur || !cur.version || !cur.name) return null;
-    var key = 'welcome-' + cur.version, rays = '', petals = '';
-    if (seen.indexOf(key) > -1) return null;
+    var key = cur && cur.version ? 'welcome-' + cur.version : '', rays = '', petals = '', name = cur && cur.name || joined && joined.clinic;
+    if (!name || !joined && (!key || seen.indexOf(key) > -1)) return [];
     for (var i = 0; i < 12; i++) rays += '<i style="--r:' + i * 30 + 'deg;--d:' + (i % 3) * 90 + 'ms"></i>';
     for (i = 0; i < 18; i++) petals += '<i style="--x:' + ((i * 37) % 100) + '%;--d:' + ((i * 53) % 40) / 10 + 's;--s:' + (8 + (i * 7) % 10) + 'px;--t:' + (6 + (i * 5) % 5) + 's"></i>';
     return new Promise(function (ok) {
       var el = layer('bw-hello', '<div class="bw-petals" aria-hidden="true">' + petals + '</div><div class="bw-box">' +
         '<div class="bw-stage" aria-hidden="true"><div class="bw-rays">' + rays + '</div><span class="bw-ring"></span><span class="bw-ring two"></span>' +
           '<span class="bw-logo ds-brand-tile"><i class="ds-brand-mark"></i></span></div>' +
-        '<p class="bw-hi">Welcome' + (doctorName() ? ', ' + esc(doctorName()) : '') + '</p><h2 id="bw-title">' + esc(cur.name) + '</h2><span class="bw-line" aria-hidden="true"></span>' +
-        '<p class="bw-ready">Everything here now carries your clinic\'s own name, logo and colours.</p>' +
+        '<p class="bw-hi">Welcome' + (doctorName() ? ', ' + esc(doctorName()) : '') + '</p><h2 id="bw-title">' + esc(name) + '</h2><span class="bw-line" aria-hidden="true"></span>' +
+        (joined ? '<p class="bw-joined">You have successfully joined <b>' + esc(joined.clinic || name) + '</b> as <b>' + esc(joined.designation) + '</b>.</p>'
+          : '<p class="bw-ready">Everything here now carries your clinic\'s own name, logo and colours.</p>') +
         '<p class="bw-thanks">Thank you, from the bottom of our heart. Every day you help someone stand, walk and live with less pain. It is an honour to stand beside you in that work.</p>' +
-        '<button type="button" class="ds-btn bw-go">Open my clinic</button></div>');
+        (joined && !joined.complete ? '<p class="bw-ready">Please complete your staff profile to continue.</p>' : '') +
+        '<button type="button" class="ds-btn bw-go">' + (joined && !joined.complete ? 'Complete my profile' : 'Open my clinic') + '</button></div>');
       el.querySelector('button').addEventListener('click', function () {
         el.classList.add('bye'); document.body.classList.remove('bw-open');
-        setTimeout(function () { el.remove(); ok(key); }, 320);
+        setTimeout(function () { el.remove(); ok([key, joined && joined.key].filter(Boolean)); }, 320);
       });
     });
   }

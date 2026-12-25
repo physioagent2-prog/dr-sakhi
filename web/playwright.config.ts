@@ -36,7 +36,7 @@ export default defineConfig({
       command: `${python} -m uvicorn app.main:app --port 8001`,
       cwd: "../backend",
       url: "http://127.0.0.1:8001/api/health",
-      env: { APP_ENV: "local", USE_IN_MEMORY_DB: "true", SEED_DEMO_DATA: "true", SERVE_WEB: "false", SES_FROM_EMAIL: "billing@sender.example", AI_MOCK: "true" },
+      env: { APP_ENV: "local", USE_IN_MEMORY_DB: "true", SEED_DEMO_DATA: "true", SERVE_WEB: "false", SES_FROM_EMAIL: "billing@sender.example", AI_MOCK: "true", EMAIL_DNS_CHECK: "false" },
       reuseExistingServer: !process.env.CI,
     },
     {

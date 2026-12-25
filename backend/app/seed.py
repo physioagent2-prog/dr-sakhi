@@ -1,9 +1,10 @@
 """Demo data for local development: a login and a few patients and appointments."""
 
 import logging
-from datetime import date, timedelta
+from datetime import timedelta
 
 from . import repository
+from .billing.calc import today_ist
 from .security import hash_password
 
 logger = logging.getLogger(__name__)
@@ -18,7 +19,7 @@ def seed_demo_data() -> None:
     user = repository.create_user(DEMO_EMAIL, hash_password(DEMO_PASSWORD), "Demo Therapist", "", "Admin")
     member = repository.resolve_clinic(user)
     repo = repository.ClinicRepo(member["clinic_id"], user["id"])
-    today = date.today()
+    today = today_ist()
     patients = [
         {"full_name": "Asha Mehta", "gender": "Female", "phone": "+91 98250 11111", "date_of_birth": "1988-04-12",
          "occupation": "Teacher", "medical_history": "Lower back pain for 3 months"},

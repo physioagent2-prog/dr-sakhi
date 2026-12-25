@@ -1,22 +1,12 @@
 /**
- * account.js — "Team" and "Devices & security" screens.
+ * account.js — the "Devices & security" screen.
  *
  * Devices & security: every device signed in to this account, sign out one of them, sign out all
  * other devices or everywhere, and change the password (which signs out the other devices).
- * Team (everyone sees it; owner/admin can change it): members and roles, add a colleague by email,
- * change a role, remove someone (their devices are signed out at once). Invites for you to join
- * another clinic show at the top.
  * Sensitive changes ask for the password again when the server answers reauth_required.
  */
 (function () {
   'use strict';
-
-  var ROLE_LABEL = { owner: 'Owner', admin: 'Admin', doctor: 'Doctor', staff: 'Front desk' };
-  var ROLE_HELP = {
-    admin: 'Everything, including the team and clinic profile',
-    doctor: 'Patients, appointments and clinical notes',
-    staff: 'Patients and appointments, no clinical notes'
-  };
 
   function api() { return typeof API !== 'undefined' ? API : window.API; }
   function esc(s) {
@@ -24,8 +14,6 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  function me() { return window.currentUser || {}; }
-  function canManage() { var r = me().clinic_role; return r === 'owner' || r === 'admin'; }
   function when(iso) {
     if (!iso) return '';
     var d = new Date(iso), mins = Math.round((Date.now() - d.getTime()) / 60000);
@@ -74,18 +62,21 @@
   async function withReauth(action) {
     try { return await action(); } catch (err) {
       if (!err || err.code !== 'reauth_required') throw err;
-      var ok = await askPassword();
+      var ok = await askPassword(err.detail && err.detail.google);
       if (!ok) { var e = new Error('Cancelled'); e.code = 'cancelled'; throw e; }
       return action();
     }
   }
 
-  function askPassword() {
+  /** `google`: this sign-in was with Google, so there may be no password. Signing in again is then the way to confirm. */
+  function askPassword(google) {
     return new Promise(function (resolve) {
       var holder = document.createElement('div');
       holder.className = 'ac-bg'; holder.style.zIndex = 9999;
       holder.innerHTML = '<div class="ac-box"><h2>Confirm it’s you</h2><p class="ac-sub">For your security, enter your password to continue.</p>' +
         '<input class="ac-in" type="password" autocomplete="current-password" placeholder="Password">' +
+        (google ? '<p class="ac-sub">You signed in with Google. If you have no password here, sign in with Google again and then make this change within 10 minutes. ' +
+          'What you have not saved yet has to be made again.</p><button class="ac-btn" data-again="1">Sign in with Google again</button>' : '') +
         '<div class="ac-actions"><button class="ac-btn" data-no="1">Cancel</button><button class="ac-btn primary" data-yes="1">Continue</button></div></div>';
       document.body.appendChild(holder);
       var input = holder.querySelector('input'), inner = holder.querySelector('.ac-box');
@@ -97,6 +88,8 @@
           message(inner, 'err', err.code === 'password_wrong' ? 'That password is wrong. Try again.' : (err.message || 'Please try again.'));
         }
       }
+      var again = holder.querySelector('[data-again]');
+      if (again) again.onclick = function () { done(false); window.AuthModule.doLogout('confirm_again'); };
       holder.querySelector('[data-no]').onclick = function () { done(false); };
       holder.querySelector('[data-yes]').onclick = submit;
       input.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
@@ -159,81 +152,6 @@
     return false;
   }
 
-  /* ---------- Team ---------- */
-  async function openTeam() {
-    var manage = canManage();
-    var el = open('<h2>Team</h2><p class="ac-sub">Everyone here works in the same clinic and sees the same patients. ' +
-      'Each person signs in with their own email.</p><div data-mine></div><div data-list>Loading…</div>' +
-      (manage ? '<h3>Add a colleague</h3><p class="ac-sub">They join your clinic the next time they sign in or sign up with this email.</p>' +
-        '<div class="ac-inline"><input class="ac-in" type="email" data-email placeholder="colleague@example.com">' +
-        '<select class="ac-in" data-role style="max-width:150px">' + ['doctor', 'staff', 'admin'].map(function (r) {
-          return '<option value="' + r + '">' + ROLE_LABEL[r] + '</option>'; }).join('') + '</select>' +
-        '<button class="ac-btn primary" data-invite="1">Add</button></div><small class="ac-sub" data-rolehelp>' + ROLE_HELP.doctor + '</small>' : ''));
-    var roleSel = el.querySelector('[data-role]');
-    if (roleSel) roleSel.onchange = function () { el.querySelector('[data-rolehelp]').textContent = ROLE_HELP[roleSel.value]; };
-
-    async function load() {
-      var list = el.querySelector('[data-list]');
-      try {
-        var res = await api().getStaff();
-        var meRes = await api().me();
-        var mine = (meRes.pending_invites || []).map(function (i) {
-          return '<div class="ac-msg ok">You’re invited to join <b>' + esc(i.clinic_name || 'another clinic') + '</b> as ' +
-            esc(ROLE_LABEL[i.role] || i.role) + '. <button class="ac-btn primary" data-join="' + esc(i.clinic_id) + '">Join</button></div>';
-        }).join('');
-        el.querySelector('[data-mine]').innerHTML = mine;
-        list.innerHTML = res.members.map(function (m) {
-          var editable = manage && !m.you && m.role !== 'owner' && (m.role !== 'admin' || me().clinic_role === 'owner');
-          return '<div class="ac-row"><div class="grow"><b>' + esc(m.full_name || m.email) + (m.you ? '<span class="ac-tag">You</span>' : '') +
-            '</b><small>' + esc(m.email) + '</small></div>' +
-            (editable ? '<select class="ac-in" style="max-width:130px;margin:0" data-setrole="' + esc(m.user_id) + '">' +
-              ['admin', 'doctor', 'staff'].map(function (r) { return '<option value="' + r + '"' + (r === m.role ? ' selected' : '') + '>' + ROLE_LABEL[r] + '</option>'; }).join('') +
-              '</select><button class="ac-btn danger" data-remove="' + esc(m.user_id) + '">Remove</button>'
-              : '<small>' + esc(ROLE_LABEL[m.role] || m.role) + '</small>') + '</div>';
-        }).join('') + (res.invites || []).map(function (i) {
-          return '<div class="ac-row"><div class="grow"><b>' + esc(i.email) + '<span class="ac-tag">Invited</span></b><small>' +
-            esc(ROLE_LABEL[i.role] || i.role) + ' · waiting for them to sign in</small></div>' +
-            (manage ? '<button class="ac-btn" data-cancel="' + esc(i.email) + '">Cancel</button>' : '') + '</div>';
-        }).join('');
-      } catch (err) { list.textContent = err.message || 'Could not load the team.'; }
-    }
-
-    el.addEventListener('change', async function (e) {
-      var s = e.target.closest('[data-setrole]'); if (!s) return;
-      try { await withReauth(function () { return api().changeStaffRole(s.dataset.setrole, s.value); }); message(el, 'ok', 'Role updated. It applies on their next action.'); }
-      catch (err) { if (err.code !== 'cancelled') message(el, 'err', err.message); load(); }
-    });
-    el.addEventListener('click', async function (e) {
-      var b = e.target.closest('button'); if (!b) return;
-      try {
-        if (b.dataset.invite) {
-          var email = el.querySelector('[data-email]').value.trim();
-          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return message(el, 'err', 'Enter a valid email.');
-          await withReauth(function () { return api().inviteStaff(email, roleSel.value); });
-          el.querySelector('[data-email]').value = '';
-          message(el, 'ok', email + ' can now sign in or sign up to join your clinic.');
-          load();
-        }
-        if (b.dataset.cancel) { await api().cancelInvite(b.dataset.cancel); load(); }
-        if (b.dataset.remove) {
-          if (!confirmInline(b, 'Remove?')) return;
-          await withReauth(function () { return api().removeStaff(b.dataset.remove); });
-          message(el, 'ok', 'Removed. Their devices were signed out.');
-          load();
-        }
-        if (b.dataset.join) {
-          var res = await api().acceptInvite(b.dataset.join);
-          close();
-          // A different clinic: start clean so nothing from the old one stays on screen
-          if (window.wipeLocalData) window.wipeLocalData();
-          if (window.DrSakhiSession) window.DrSakhiSession.set(res);
-          window.location.reload();
-        }
-      } catch (err) { if (err.code !== 'cancelled') message(el, 'err', err.message || 'Something went wrong.'); }
-    });
-    load();
-  }
-
   /* ---------- entry points: header links (desktop) ---------- */
   function addHeaderLinks() {
     var box = document.getElementById('user-profile');
@@ -242,7 +160,7 @@
     links.id = 'ac-links'; links.className = 'ac-links';
     links.innerHTML = '<span data-team="1">Team</span><span data-sec="1">Devices &amp; security</span>';
     links.addEventListener('click', function (e) {
-      if (e.target.dataset.team) openTeam();
+      if (e.target.dataset.team) window.Team.open();
       if (e.target.dataset.sec) openSecurity();
     });
     box.appendChild(links);
@@ -250,5 +168,5 @@
   document.addEventListener('DOMContentLoaded', addHeaderLinks);
   if (document.readyState !== 'loading') addHeaderLinks();
 
-  window.AccountScreens = { openTeam: openTeam, openSecurity: openSecurity, withReauth: withReauth };
+  window.AccountScreens = { openTeam: function () { window.Team.open(); }, openSecurity: openSecurity, withReauth: withReauth };
 })();

@@ -15,13 +15,13 @@
   // Bottom bar (phone) / sidebar (desktop). Home, Register, Assess, Plan, Billing, More.
   var PRIMARY = [
     { id: 'dashboard',      label: 'Home',     ic: 'house' },
-    { id: 'register',       label: 'Register', ic: 'user-plus' },
-    { id: 'assessment',     label: 'Assess',   ic: 'clipboard-list' },
-    { id: 'treatment-plan', label: 'Plan',     ic: 'notebook-pen' },
-    { id: 'billing',        label: 'Billing',  ic: 'receipt-indian-rupee' }
+    { id: 'register',       label: 'Register', ic: 'user-plus', can: 'patients.register' },
+    { id: 'assessment',     label: 'Assess',   ic: 'clipboard-list', can: 'assessments.view' },
+    { id: 'treatment-plan', label: 'Plan',     ic: 'notebook-pen', can: 'plans.view' },
+    { id: 'billing',        label: 'Billing',  ic: 'receipt-indian-rupee', can: 'billing.view' }
   ];
   var MORE = [
-    { id: 'admin',          label: 'Admin',          ic: 'shield-check', sub: 'Staff and access' }
+    { id: 'admin',          label: 'Admin',          ic: 'shield-check', sub: 'Team, clinic and security' }
   ];
   function I(name, size) { return window.DS ? window.DS.icon(name, size || 22) : ''; }
   var LOGO = '<i class="ds-brand-mark"></i>';   // the clinic's logo, see js/brand.js
@@ -52,7 +52,7 @@
     nav.setAttribute('aria-label', 'Main');
     nav.innerHTML = '<div class="ds-nav-brand"><span class="logo">' + LOGO + '</span><span><b></b><small id="ds-nav-clinic"></small></span></div>' +
       PRIMARY.map(function (n) {
-        return '<button data-go="' + n.id + '" data-tour="nav-' + n.id + '"><span class="ic">' + I(n.ic) + '</span>' + n.label + '</button>';
+        return '<button data-go="' + n.id + '"' + (n.can ? ' data-can="' + n.can + '"' : '') + ' data-tour="nav-' + n.id + '"><span class="ic">' + I(n.ic) + '</span>' + n.label + '</button>';
       }).join('') +
       '<button data-more="1" data-tour="nav-more" aria-haspopup="dialog"><span class="ic">' + I('ellipsis') + '</span>More</button>' +
       '<div class="ds-nav-foot"><button type="button" class="ds-nav-help" data-help="1">' + I('lightbulb', 20) +
@@ -66,7 +66,9 @@
     function clinicLabel() { return (window.ClinicProfile && window.ClinicProfile.clinicName()) || 'Your clinic'; }
     function userName() { var e = $('#current-user-name'); return (e && e.textContent.trim()) || 'Clinic user'; }
     function initials() { return window.ClinicProfile ? window.ClinicProfile.clinicInitials(clinicLabel()) : ''; }
-    function adminVisible() { var a = $('#admin-nav-tab'); return !!a && getComputedStyle(a).display !== 'none'; }
+    function can(k) { return !window.Access || window.Access.can(k); }
+    function owner() { return !window.Access || window.Access.isOwner(); }
+    function adminVisible() { var a = $('#admin-nav-tab'); return !!a && getComputedStyle(a).display !== 'none' && (can('staff.view') || can('clinic.view')); }
     function activeId() { var s = $('#app-section .section.active'); return s ? s.id : 'dashboard'; }
 
     function buildSheet() {
@@ -80,9 +82,13 @@
         MORE.filter(function (m) { return m.id !== 'admin' || adminVisible(); }).map(function (m) {
           return item('data-go="' + m.id + '"', m.ic, m.label, m.sub, cur === m.id ? 'on' : '');
         }).join('') +
-        item('data-clinic-profile="1" data-tour="menu-clinic"', 'building-2', 'Clinic Profile', 'Hours, services, equipment') +
-        item('data-designer="1"', 'layout-template', 'PDF and Invoice Design', 'Look of plans, invoices and receipts') +
-        item('data-team="1"', 'users', 'Team', 'Invite staff and set roles') +
+        (can('monitoring.view') ? item('data-page="Monitoring"', 'chart-no-axes-combined', 'Staff &amp; Patient Monitoring', 'Sessions, recovery, feedback and staff') : '') +
+        (can('access.manage') || can('access.history') ? item('data-page="Access"', 'shield-check', 'Staff Access &amp; Permissions', 'What each person can open and do') : '') +
+        (owner() ? '' : item('data-page="StaffProfile"', 'user', 'Staff Profile', 'Your photo, phone and details')) +
+        (owner() || can('clinic.edit') ? item('data-clinic-profile="1" data-tour="menu-clinic"', 'building-2', 'Clinic Profile', 'Hours, services, equipment') : '') +
+        (can('documents.design') ? item('data-designer="1"', 'layout-template', 'PDF and Invoice Design', 'Look of plans, invoices and receipts')
+          : can('plans.approve') ? item('data-designer="1"', 'signature', 'My signature', 'For the plans you approve') : '') +
+        (can('staff.view') ? item('data-page="Team"', 'users', 'Team', can('staff.manage') ? 'Add staff and set designations' : 'Who works in this clinic') : '') +
         item('data-security="1"', 'monitor-smartphone', 'Devices &amp; security', 'Signed-in devices, password') +
         item('data-help="1"', 'circle-help', 'Help &amp; guides', 'Quick guides, FAQ, restart tour') +
         '<div class="ds-sheet-sep"></div>' +
@@ -129,9 +135,10 @@
         closeSheet();
         var lo = $$('#user-profile div').filter(function (d) { return /logout/i.test(d.textContent) && d.getAttribute('onclick'); })[0];
         if (lo) lo.click(); else if (typeof API !== 'undefined' && API.logout) API.logout();
-      } else if (b.dataset.team || b.dataset.security) {
-        closeSheet();
-        if (window.AccountScreens) b.dataset.team ? window.AccountScreens.openTeam() : window.AccountScreens.openSecurity();
+      } else if (b.dataset.page) {
+        closeSheet(); window[b.dataset.page].open();
+      } else if (b.dataset.security) {
+        closeSheet(); window.AccountScreens.openSecurity();
       } else if (b.dataset.designer) {
         closeSheet(); if (window.DocDesigner) window.DocDesigner.open();
       } else if (b.dataset.clinicProfile) {
@@ -160,6 +167,7 @@
     if (A && A.addListener) {
       A.addListener('backButton', function () {
         if (sheetOpen()) return closeSheet();
+        if (window.Page && window.Page.back()) return;
         var dialog = $('dialog[open]');
         if (dialog) return dialog.close();
         var panel = $$('.pt-panel.open,.pt-panel.active,.view-overlay.open,.view-overlay.active,.view-overlay.show,#sched-overlay.open,#sched-overlay.active,#sched-overlay.show')[0];

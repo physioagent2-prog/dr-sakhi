@@ -14,26 +14,44 @@ from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
 
-from .. import repository, sessions
+from .. import permissions, repository, sessions, team
 from ..clinic_models import ClinicDraftIn, ClinicProfile, ClinicProfileIn, missing_required
 from ..error_messages import api_error
-from ..repository import STAFF_ADMIN_ROLES
 from ..schemas import TokenResponse
-from ..security import Context, get_context, get_current_user, require_recent_auth, require_roles
+from ..security import Context, get_context, get_current_user, no_access, require, require_recent_auth
+from . import access
 from .patients import stale
 
 router = APIRouter()
-staff_admin = require_roles(*STAFF_ADMIN_ROLES)
+staff_admin = require("staff.manage")
 InviteRole = Literal["admin", "doctor", "staff"]
 
 
-class InviteIn(BaseModel):
+Designation = Literal[tuple(permissions.DESIGNATIONS)]      # type: ignore[valid-type]
+
+
+class Position(BaseModel):
+    """What someone does in the clinic. `role` is the older, shorter form of it and is still understood."""
+
+    designation: Optional[Designation] = None
+    designation_title: str = Field(default="", max_length=60, description='The clinic\'s own word, for the designation "other"')
+    role: Optional[InviteRole] = None
+
+    @property
+    def key(self) -> str:
+        return self.designation or permissions.OF_ROLE[self.role or "doctor"]
+
+
+class InviteIn(Position):
     email: EmailStr
-    role: InviteRole = "doctor"
+    full_name: str = Field(default="", max_length=120)
+    phone: str = Field(default="", max_length=20)
 
 
-class RoleChange(BaseModel):
-    role: InviteRole
+class PositionChange(Position):
+    full_name: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    keep_access: bool = Field(default=False, description="true = what they may do stays exactly as it is now; "
+                              "false = the usual access of the new designation")
 
 
 class AcceptInvite(BaseModel):
@@ -48,11 +66,18 @@ class StaffMemberOut(BaseModel):
     status: str = "active"
     created_at: str = ""
     you: bool = False
+    photo: str = ""
+    profile_complete: bool = False
+    designation: str = ""
+    designation_label: str = ""
 
 
 class InviteOut(BaseModel):
     email: str
     role: str
+    full_name: str = ""
+    designation: str = ""
+    designation_label: str = ""
     created_at: str = ""
 
 
@@ -75,10 +100,10 @@ class AuditEntry(BaseModel):
 # ---------- profile ----------
 
 def _check_can_edit(ctx: Context) -> None:
-    if not repository.can_edit_clinic(ctx.role):
+    if not ctx.can("clinic.edit"):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            {"code": "clinic_forbidden", "message": "Only the clinic owner or an admin can change the clinic profile."},
+            {"code": "clinic_forbidden", "message": "Only the clinic owner, or someone they allow, can change the clinic profile."},
         )
 
 
@@ -89,7 +114,12 @@ def _profile_data(body: ClinicProfileIn) -> dict:
 
 @router.get("/profile", response_model=Optional[ClinicProfile])
 def get_profile(ctx: Context = Depends(get_context)):
-    return ctx.repo.get_clinic_profile(ctx.role)
+    """Everyone's app needs the clinic's name, hours and address. The rest is for those who may open the clinic profile."""
+    profile = ctx.repo.get_clinic_profile(ctx.role)
+    if profile and not ctx.can("clinic.view"):
+        return {k: profile[k] for k in ("id", "owner_id", "status", "onboarding_step", "my_role", "created_at", "updated_at",
+                                        "completed_at", "version", "clinic", "capacity", "trash_days") if k in profile}
+    return profile
 
 
 @router.put("/profile/draft", response_model=ClinicProfile)
@@ -131,12 +161,37 @@ def save_profile(body: ClinicProfileIn, ctx: Context = Depends(get_context), use
 
 @router.get("/staff", response_model=StaffList, description="Everyone in the clinic, and invites not accepted yet.")
 def list_staff(ctx: Context = Depends(get_context)):
-    members = [{**m, "you": m["user_id"] == ctx.user_id} for m in ctx.repo.list_staff()
-               if m.get("status", "active") == "active"]
+    profiles = team.profiles(ctx.repo)
+    members = [_out(ctx, m, profiles.get(m["user_id"])) for m in ctx.repo.list_staff() if m.get("status", "active") == "active"
+               and (m["user_id"] == ctx.user_id or ctx.can("staff.view"))]
     order = {r: i for i, r in enumerate(repository.ROLES)}
     members.sort(key=lambda m: (order.get(m["role"], 9), m.get("full_name", "").lower()))
-    invites = ctx.repo.list_invites() if ctx.role in STAFF_ADMIN_ROLES else []
+    invites = [_named(i) for i in ctx.repo.list_invites()] if ctx.can("staff.manage") else []
     return {"members": members, "invites": invites}
+
+
+def _named(m: dict) -> dict:
+    d = permissions.designation_of(m)
+    return {**m, "designation": d.key if d else "owner", "designation_label": permissions.title_of(m)}
+
+
+def _out(ctx: Context, m: dict, profile: Optional[dict] = None) -> dict:
+    p = profile or {}
+    return {**_named(m), "you": m["user_id"] == ctx.user_id, "photo": p.get("photo", ""), "profile_complete": bool(p.get("complete"))}
+
+
+def _may_give(ctx: Context, designation: str) -> None:
+    """Nobody can make a colleague more powerful than they are themselves: that would be a way around their own access."""
+    if ctx.is_owner:
+        return
+    if designation == "clinic_admin":
+        raise api_error("forbidden_role")
+    more = permissions.DESIGNATIONS[designation].defaults - ctx.allowed
+    if more:
+        err = no_access(sorted(more)[0])
+        err.detail["message"] = (f"{permissions.DESIGNATIONS[designation].label} has more access than you have. "
+                                 "Ask the clinic owner to choose this designation.")
+        raise err
 
 
 @router.post("/staff/invites", response_model=InviteOut, status_code=status.HTTP_201_CREATED,
@@ -144,14 +199,16 @@ def list_staff(ctx: Context = Depends(get_context)):
              "(or sign up) with that email. Needs the password entered in the last few minutes.")
 def invite(body: InviteIn, ctx: Context = Depends(staff_admin), _recent: Context = Depends(require_recent_auth)):
     email = body.email.lower()
-    if body.role == "admin" and ctx.role != "owner":
-        raise api_error("forbidden_role")
+    _may_give(ctx, body.key)
     if any(m["email"] == email and m.get("status", "active") == "active" for m in ctx.repo.list_staff()):
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": "already_member",
                                                       "message": f"{email} is already in your clinic."})
-    inv = repository.create_invite(ctx.clinic_id, ctx.repo.clinic_name(), email, body.role, ctx.user_id)
-    ctx.audit("staff.invited", "invite", email, role=body.role)
-    return inv
+    d = permissions.DESIGNATIONS[body.key]
+    inv = repository.create_invite(ctx.clinic_id, ctx.repo.clinic_name(), email, d.role, ctx.user_id, designation=d.key,
+                                   designation_title=body.designation_title.strip() if d.key == "other" else "",
+                                   full_name=body.full_name.strip(), phone=body.phone.strip())
+    ctx.audit("staff.invited", "invite", email, role=d.role, designation=d.key)
+    return _named(inv)
 
 
 @router.delete("/staff/invites/{email}", status_code=status.HTTP_204_NO_CONTENT)
@@ -170,26 +227,34 @@ def _target_member(ctx: Context, user_id: str) -> dict:
     if member["role"] == "owner" or user_id == ctx.user_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": "cannot_change_owner",
                                                          "message": "The owner's own access can't be changed here."})
-    if member["role"] == "admin" and ctx.role != "owner":
+    if not ctx.is_owner and (member["role"] == "admin" or permissions.granted(member) - ctx.allowed):
         raise api_error("forbidden_role")
     return member
 
 
 @router.patch("/staff/{user_id}", response_model=StaffMemberOut)
-def change_role(user_id: str, body: RoleChange, ctx: Context = Depends(staff_admin),
-                _recent: Context = Depends(require_recent_auth)):
+def change_position(user_id: str, body: PositionChange, ctx: Context = Depends(staff_admin),
+                    _recent: Context = Depends(require_recent_auth)):
+    """A new designation, or a corrected name. The app asks first whether to use the designation's usual access or to keep
+    what this person has; nothing is replaced silently. It works on their very next action."""
     member = _target_member(ctx, user_id)
-    if body.role == "admin" and ctx.role != "owner":
-        raise api_error("forbidden_role")
-    repository.set_membership_status(user_id, ctx.clinic_id, "active", role=body.role)
-    # Their open sessions take the new role on their very next request.
-    for s in sessions.list_for_user(user_id):
-        if s.get("clinic_id") == ctx.clinic_id:
-            repository.get_table().update_item(Key={"PK": f"SESSION#{s['id']}", "SK": "SESSION"},
-                                               UpdateExpression="SET #r = :r", ExpressionAttributeNames={"#r": "role"},
-                                               ExpressionAttributeValues={":r": body.role})
-    ctx.audit("staff.role_changed", "user", user_id, old_role=member["role"], new_role=body.role)
-    return {**member, "role": body.role}
+    changes: dict = {}
+    if body.full_name:
+        changes["full_name"] = body.full_name.strip()
+    if body.designation or body.role:
+        d = permissions.DESIGNATIONS[body.key]
+        before = permissions.switched_on(member)
+        if not body.keep_access:
+            _may_give(ctx, d.key)
+        changes.update(role=d.role, designation=d.key, designation_title=body.designation_title.strip() if d.key == "other" else "",
+                       overrides=permissions.overrides_for(d.key, before) if body.keep_access else {})
+        saved = access.save(ctx, member, changes, note=f"Designation: {permissions.title_of(member)} to "
+                                                       f"{permissions.title_of({**member, **changes})}")
+        ctx.audit("staff.role_changed", "user", user_id, old_role=member["role"], new_role=d.role,
+                  old_designation=permissions.title_of(member), new_designation=permissions.title_of(saved))
+    else:
+        saved = repository.change_member(user_id, ctx.clinic_id, changes) if changes else member
+    return _out(ctx, saved)
 
 
 @router.delete("/staff/{user_id}", status_code=status.HTTP_204_NO_CONTENT,
@@ -218,8 +283,9 @@ def accept_invite(body: AcceptInvite, request: Request, response: Response, ctx:
             "code": "clinic_in_use",
             "message": "Your current clinic already has patients or team members, so it can't be left from here. "
                        "Contact support to move clinics."})
+    if repository.accept_invite(user, inv) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Invite not found")
     repository.set_membership_status(ctx.user_id, ctx.clinic_id, "left")
-    repository.accept_invite(user, inv)
     ctx.audit("staff.left_for_invite", "clinic", inv["clinic_id"])
     sessions.revoke_all(ctx.user_id, "clinic_switched")
     return _start_session(user, request, response)
@@ -230,6 +296,6 @@ def accept_invite(body: AcceptInvite, request: Request, response: Response, ctx:
 @router.get("/audit", response_model=List[AuditEntry],
             description="Who viewed or changed what, newest first, for one month (YYYY-MM). Owner and admins only.")
 def audit_log(month: str = Query(default="", pattern=r"^(\d{4}-\d{2})?$"), limit: int = Query(200, ge=1, le=1000),
-              ctx: Context = Depends(staff_admin)):
+              ctx: Context = Depends(require("audit.view"))):
     month = month or datetime.now(timezone.utc).strftime("%Y-%m")
     return ctx.repo.list_audit(month, limit)

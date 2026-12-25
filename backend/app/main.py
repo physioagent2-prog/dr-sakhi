@@ -15,9 +15,25 @@ from fastapi.staticfiles import StaticFiles
 
 from . import db
 from .config import ROOT_DIR, get_settings
+from .routes import (
+    access,
+    appointments,
+    auth,
+    billing,
+    clinic,
+    clinical,
+    dashboard,
+    documents,
+    feedback,
+    monitoring,
+    notices,
+    patients,
+    public_feedback,
+    staff,
+)
 from .routes import ai as ai_routes
-from .routes import appointments, auth, billing, clinic, clinical, dashboard, documents, patients
 from .routes import brand as brand_routes
+from .routes import recovery as recovery_routes
 from .routes import scans as scan_routes
 from .routes import treatment as treatment_routes
 from .routes import voice as voice_routes
@@ -71,6 +87,9 @@ def create_app() -> FastAPI:
         response = await call_next(request)
         h = response.headers
         h.setdefault("X-Content-Type-Options", "nosniff")
+        version = getattr(request.state, "access_version", None)
+        if version is not None:
+            h["X-Access-Version"] = str(version)
         h.setdefault("X-Frame-Options", "DENY")
         # Reset and verify links carry one-time codes in the address: never send them on to other sites.
         h.setdefault("Referrer-Policy", "no-referrer")
@@ -94,9 +113,16 @@ def create_app() -> FastAPI:
     app.include_router(appointments.router, prefix="/api/appointments", tags=["Appointments"])
     app.include_router(dashboard.router, prefix="/api/dashboard", tags=["Dashboard"])
     app.include_router(clinic.router, prefix="/api/clinic", tags=["Clinic profile"])
+    app.include_router(staff.router, prefix="/api/staff", tags=["Staff profile"])
+    app.include_router(access.router, prefix="/api/access", tags=["Staff access"])
     app.include_router(brand_routes.router, prefix="/api/clinic/brand", tags=["Clinic look"])
     app.include_router(ai_routes.router, prefix="/api/ai", tags=["AI assistant"])
     app.include_router(treatment_routes.router, prefix="/api/treatment", tags=["AI treatment planning"])
+    app.include_router(recovery_routes.router, prefix="/api/recovery", tags=["Recovery and notes"])
+    app.include_router(feedback.router, prefix="/api/feedback", tags=["Patient feedback"])
+    app.include_router(monitoring.router, prefix="/api/monitoring", tags=["Staff and patient monitoring"])
+    app.include_router(public_feedback.router)
+    app.include_router(notices.router, prefix="/api/notifications", tags=["Notifications"])
     app.include_router(billing.router, prefix="/api/billing", tags=["Billing"])
     app.include_router(documents.router, prefix="/api/documents", tags=["PDF and Invoice Design"])
 

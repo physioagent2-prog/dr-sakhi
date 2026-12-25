@@ -102,10 +102,13 @@ def _clear_refresh_cookie(response: Response) -> None:
 
 
 def _session_tokens(session: dict, refresh_token: str, user: dict, request: Request, response: Response) -> dict:
+    member = repository.get_membership(session["user_id"], session["clinic_id"])
+    if member:
+        session = {**session, "role": member["role"]}
     body = {
         "access_token": create_access_token(session),
         "expires_in": get_settings().ACCESS_TOKEN_MINUTES * 60,
-        "user": public_user(user, session),
+        "user": public_user(user, session, member),
         "session_id": session["id"],
     }
     if _client_kind(request) == "android":
@@ -532,7 +535,7 @@ def refresh(request: Request, response: Response, body: Optional[RefreshRequest]
     body_out = {
         "access_token": create_access_token(session),
         "expires_in": get_settings().ACCESS_TOKEN_MINUTES * 60,
-        "user": public_user(user, session),
+        "user": public_user(user, session, member),
         "session_id": session["id"],
     }
     if from_cookie:
@@ -631,7 +634,7 @@ def reauth(body: PasswordCheck, request: Request, ctx: Context = Depends(get_con
 def me(ctx: Context = Depends(get_context), user: dict = Depends(get_current_user)):
     invites = [{"clinic_id": i["clinic_id"], "clinic_name": i.get("clinic_name", ""), "role": i["role"]}
                for i in repository.pending_invites(user["email"]) if i["clinic_id"] != ctx.clinic_id]
-    return {**public_user(user, {"clinic_id": ctx.clinic_id, "role": ctx.role}), "pending_invites": invites}
+    return {**public_user(user, {"clinic_id": ctx.clinic_id, "role": ctx.role}, ctx.member), "pending_invites": invites}
 
 
 @router.patch("/me", response_model=User)
@@ -639,7 +642,7 @@ def update_me(body: UpdateProfileRequest, ctx: Context = Depends(get_context), u
     changes = body.model_dump(exclude_none=True)
     if not changes:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nothing to update")
-    return public_user(repository.update_user(user["email"], changes), {"clinic_id": ctx.clinic_id, "role": ctx.role})
+    return public_user(repository.update_user(user["email"], changes), {"clinic_id": ctx.clinic_id, "role": ctx.role}, ctx.member)
 
 
 @router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT,

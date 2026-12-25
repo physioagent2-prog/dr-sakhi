@@ -1,8 +1,8 @@
 """The Treatment Plan page: instructions, Treatment Assistant, plan with its history, approval with the fee, staff member,
 booking of all sessions, and the PDFs.
 
-Every route: signed-in clinician of the caller's own clinic (owner, admin, doctor), patient looked up through
-the clinic's repository (another clinic's patient is simply "not found"), and an audit entry for each change.
+Every route: its own permission (app/permissions.py), patient looked up through the clinic's repository (another clinic's
+patient, or one who is not assigned to the caller, is simply "not found"), and an audit entry for each change.
 """
 
 import hashlib
@@ -12,10 +12,10 @@ from typing import Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
 
-from .. import letterhead, repository, scheduling
+from .. import letterhead, notices, people, repository, scheduling
 from ..billing.calc import today_ist
-from ..repository import CLINICAL_ROLES, Conflict, SlotTaken, StaleVersion
-from ..security import Context, require_roles
+from ..repository import Conflict, SlotTaken, StaleVersion
+from ..security import Context, require
 from ..treatment import context as cx
 from ..treatment import llm, service
 from ..treatment.models import (
@@ -35,10 +35,9 @@ from ..treatment.models import (
 from ..treatment.pdf import appointment_plan_pdf, build_pdf, exercise_names
 from ..treatment.store import TreatmentStore, plan_id_for
 from .appointments import staff_fields
-from .patients import require_patient, stale
+from .patients import require_patient, shown, stale
 
 router = APIRouter()
-clinician = require_roles(*CLINICAL_ROLES)
 
 
 def _err(code: int, message: str, **extra) -> HTTPException:
@@ -71,7 +70,8 @@ def _appointments(ctx: Context, plan: dict) -> list:
     """The plan's appointments in the order of the sessions, with the cancelled ones that are still in the trash."""
     mine = [a for a in ctx.repo.list_patient_appointments(plan["patient_id"], include_cancelled=True)
             if a.get("plan_id") == plan["id"]]
-    return sorted(mine, key=lambda a: (a["session_number"], a["status"] == "Cancelled", a["date"], a["time"]))
+    rank = {"Cancelled": 2, "Missed": 1}        # of a session that was booked again, the new appointment comes first
+    return sorted(mine, key=lambda a: (a["session_number"], rank.get(a["status"], 0), a["date"], a["time"]))
 
 
 def _save(ctx: Context, plan: dict, version: int) -> dict:
@@ -125,15 +125,17 @@ def _save_version(ctx: Context, plan: dict, version: int, content: dict, source:
 # ============================================================================ overview and context
 
 @router.get("/overview")
-def overview(ctx: Context = Depends(clinician)):
+def overview(ctx: Context = Depends(require("plans.view"))):
     """Every patient for the search field, those with a plan first (two queries for the whole clinic)."""
     plans = {}
     for p in _store(ctx).list_clinic_plans():     # newest first
         plans.setdefault(p["patient_id"], p)
     out = []
     for pt in ctx.repo.list_patients():
+        if not ctx.sees(pt):
+            continue
         p = plans.get(pt["id"]) or {}
-        out.append({"patient_id": pt["id"], "full_name": pt["full_name"], "phone": pt.get("phone", ""),
+        out.append({"patient_id": pt["id"], "full_name": pt["full_name"], "phone": shown(ctx, pt).get("phone", ""),
                     "age": cx.patient_age(pt), "gender": pt.get("gender", ""),
                     "status": "approved" if p.get("status") == "approved" else "draft" if p.get("content") else "",
                     "updated_at": p.get("updated_at", "")})
@@ -144,7 +146,7 @@ def overview(ctx: Context = Depends(clinician)):
 
 @router.get("/patients/{patient_id}/context")
 def patient_context(patient_id: str, assessment_session: Optional[int] = Query(None, ge=1, le=999),
-                    ctx: Context = Depends(clinician)):
+                    ctx: Context = Depends(require("plans.view"))):
     require_patient(ctx, patient_id)
     pctx, res, fl = _clinical(ctx, patient_id, assessment_session)
     plans = sorted(_store(ctx).list_patient_plans(patient_id), key=lambda p: p["created_at"], reverse=True)
@@ -155,14 +157,14 @@ def patient_context(patient_id: str, assessment_session: Optional[int] = Query(N
 
 
 @router.get("/usage")
-def usage(ctx: Context = Depends(clinician)):
+def usage(ctx: Context = Depends(require("plans.view"))):
     return llm.usage_summary(ctx.clinic_id)
 
 
 # ============================================================================ plans
 
 @router.post("/patients/{patient_id}/plans", status_code=status.HTTP_201_CREATED)
-def open_plan(patient_id: str, body: CreatePlanIn, ctx: Context = Depends(clinician)):
+def open_plan(patient_id: str, body: CreatePlanIn, ctx: Context = Depends(require("plans.view"))):
     """Open (or create) the plan for one assessment. Calling it twice returns the same plan. `another` starts a new one
     once the last one is approved; the old plan and its appointments stay."""
     require_patient(ctx, patient_id)
@@ -176,16 +178,18 @@ def open_plan(patient_id: str, body: CreatePlanIn, ctx: Context = Depends(clinic
         if later is None and not (body.another and existing.get("care")):
             return existing
         number, existing = number + 1, later
+    ctx.need("plans.generate")
     plan = st.create_plan(patient_id, body.assessment_session, ctx.user_id, number)
     ctx.audit("treatment.plan.create", "patient", patient_id, plan_id=plan["id"])
     return plan
 
 
 @router.get("/patients/{patient_id}/plans/{plan_id}")
-def get_plan(patient_id: str, plan_id: str, ctx: Context = Depends(clinician)):
+def get_plan(patient_id: str, plan_id: str, ctx: Context = Depends(require("plans.view"))):
     plan = _plan(ctx, patient_id, plan_id)
     ctx.audit("treatment.plan.view", "patient", patient_id, plan_id=plan_id)
-    return {"plan": plan, "chat": _store(ctx).list_chat(patient_id, plan_id), "appointments": _appointments(ctx, plan)}
+    chat_ = _store(ctx).list_chat(patient_id, plan_id) if ctx.can("assistant.chat") else []
+    return {"plan": plan, "chat": chat_, "appointments": _appointments(ctx, plan)}
 
 
 READY = "We can start making the treatment plan."
@@ -202,7 +206,7 @@ def _flags_ok(plan: dict, fl: dict) -> bool:
 
 
 @router.put("/patients/{patient_id}/plans/{plan_id}/instructions")
-def save_instructions(patient_id: str, plan_id: str, body: InstructionsIn, ctx: Context = Depends(clinician)):
+def save_instructions(patient_id: str, plan_id: str, body: InstructionsIn, ctx: Context = Depends(require("plans.generate"))):
     """Saves the doctor's instructions. The Treatment Assistant then says what is missing, or that the plan can be made."""
     st = _store(ctx)
     text = body.instructions.strip()
@@ -235,7 +239,7 @@ def save_instructions(patient_id: str, plan_id: str, body: InstructionsIn, ctx: 
 
 
 @router.post("/patients/{patient_id}/plans/{plan_id}/generate")
-def generate(patient_id: str, plan_id: str, body: GenerateIn, ctx: Context = Depends(clinician)):
+def generate(patient_id: str, plan_id: str, body: GenerateIn, ctx: Context = Depends(require("plans.generate"))):
     """Makes the plan. A first plan is `proposed`: the chat shows its weeks and sessions, and the plan itself is shown once the
     doctor says yes (`show`). A plan that is made again after that is shown at once."""
     plan = _plan(ctx, patient_id, plan_id)
@@ -286,13 +290,13 @@ def _show(ctx: Context, plan: dict) -> Tuple[dict, list]:
 
 
 @router.post("/patients/{patient_id}/plans/{plan_id}/show")
-def show_plan(patient_id: str, plan_id: str, ctx: Context = Depends(clinician)):
+def show_plan(patient_id: str, plan_id: str, ctx: Context = Depends(require("plans.generate"))):
     plan, messages = _show(ctx, _plan(ctx, patient_id, plan_id))
     return {"plan": plan, "messages": messages}
 
 
 @router.put("/patients/{patient_id}/plans/{plan_id}")
-def save_plan(patient_id: str, plan_id: str, body: SavePlanIn, ctx: Context = Depends(clinician)):
+def save_plan(patient_id: str, plan_id: str, body: SavePlanIn, ctx: Context = Depends(require("plans.edit"))):
     """Doctor edits. Autosave sends snapshot=false; "Save to history" sends snapshot=true."""
     plan = _loaded(ctx, patient_id, plan_id, body.version)
     pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
@@ -312,7 +316,7 @@ def save_plan(patient_id: str, plan_id: str, body: SavePlanIn, ctx: Context = De
 
 
 @router.post("/patients/{patient_id}/plans/{plan_id}/approve")
-def approve_plan(patient_id: str, plan_id: str, body: ApproveIn, ctx: Context = Depends(clinician)):
+def approve_plan(patient_id: str, plan_id: str, body: ApproveIn, ctx: Context = Depends(require("plans.approve"))):
     """The doctor's approval: locks this version of the plan and keeps its duration, sessions, fee and doctor in `care`,
     which the appointments, the dashboard and the PDF use. A staff member chosen earlier stays."""
     plan = _loaded(ctx, patient_id, plan_id, body.version)
@@ -375,7 +379,7 @@ def _why_not(repo, wanted: list, exclude_ids=frozenset()) -> list:
 
 
 @router.put("/patients/{patient_id}/plans/{plan_id}/staff")
-def assign_staff(patient_id: str, plan_id: str, body: StaffIn, ctx: Context = Depends(clinician)):
+def assign_staff(patient_id: str, plan_id: str, body: StaffIn, ctx: Context = Depends(require("plans.schedule"))):
     """Who treats the patient. Coming appointments go to the new person too, all or none."""
     plan = _approved(ctx, patient_id, plan_id)
     who = staff_fields(ctx, body.staff_id)
@@ -393,7 +397,12 @@ def assign_staff(patient_id: str, plan_id: str, body: StaffIn, ctx: Context = De
     plan["care"].update({**changes, "staff_designation": designation})
     plan, ops = _store(ctx).next_plan(plan, plan["version"], ctx.user_id)
     _save_booking(ctx, moved, ops)
-    ctx.audit("treatment.staff", "patient", patient_id, plan_id=plan_id, staff=who["staff_name"], moved=len(moved))
+    ctx.audit("treatment.staff", "patient", patient_id, plan_id=plan_id, staff=who["staff_name"], staff_id=who["staff_id"],
+              moved=len(moved))
+    if before != who["staff_id"]:
+        to = people.user_of(ctx, who["staff_id"])
+        notices.send(ctx, [to], "assigned", f"New patient for you: {require_patient(ctx, patient_id)['full_name']}",
+                     f"{plan['care'].get('total_sessions') or 0} sessions. Plan by {plan['care'].get('doctor_name')}", patient_id)
     return {"plan": plan, "appointments": _appointments(ctx, plan)}
 
 
@@ -413,13 +422,14 @@ def _save_booking(ctx: Context, pairs: list, ops: list) -> None:
 
 
 @router.post("/patients/{patient_id}/plans/{plan_id}/appointments", status_code=status.HTTP_201_CREATED)
-def book_all(patient_id: str, plan_id: str, body: BookAllIn, ctx: Context = Depends(clinician)):
+def book_all(patient_id: str, plan_id: str, body: BookAllIn, ctx: Context = Depends(require("plans.schedule"))):
     """Books the sessions of an approved plan in one step: every one of them, or none."""
     plan = _approved(ctx, patient_id, plan_id)
     if not plan["care"].get("staff_id"):
         raise _err(422, "Choose the staff member first.", err_code="staff_missing")
     patient = require_patient(ctx, patient_id)
-    has = {a["session_number"] for a in _appointments(ctx, plan) if a["status"] != "Cancelled"}
+    # A missed session can be booked again; the missed one stays in the history
+    has = {a["session_number"] for a in _appointments(ctx, plan) if a["status"] not in ("Cancelled", "Missed")}
     numbers = [i.session_number for i in body.items]
     again = sorted(has & set(numbers))
     if again or len(set(numbers)) < len(numbers):
@@ -443,13 +453,13 @@ def book_all(patient_id: str, plan_id: str, body: BookAllIn, ctx: Context = Depe
 # ============================================================================ plan history
 
 @router.get("/patients/{patient_id}/plans/{plan_id}/versions")
-def plan_versions(patient_id: str, plan_id: str, ctx: Context = Depends(clinician)):
+def plan_versions(patient_id: str, plan_id: str, ctx: Context = Depends(require("plans.history"))):
     _plan(ctx, patient_id, plan_id)
     return [{k: v for k, v in x.items() if k not in ("content", "usage")} for x in _store(ctx).list_plan_versions(patient_id, plan_id)]
 
 
 @router.get("/patients/{patient_id}/plans/{plan_id}/versions/{no}")
-def plan_version(patient_id: str, plan_id: str, no: int, ctx: Context = Depends(clinician)):
+def plan_version(patient_id: str, plan_id: str, no: int, ctx: Context = Depends(require("plans.history"))):
     _plan(ctx, patient_id, plan_id)
     v = _store(ctx).get_plan_version(patient_id, plan_id, no)
     if not v:
@@ -458,7 +468,8 @@ def plan_version(patient_id: str, plan_id: str, no: int, ctx: Context = Depends(
 
 
 @router.post("/patients/{patient_id}/plans/{plan_id}/versions/{no}/restore")
-def restore_version(patient_id: str, plan_id: str, no: int, body: RestoreIn, ctx: Context = Depends(clinician)):
+def restore_version(patient_id: str, plan_id: str, no: int, body: RestoreIn,
+                    ctx: Context = Depends(require("plans.history", "plans.edit"))):
     """Bring an earlier version back as the editable draft (a new version; nothing is overwritten)."""
     plan = _loaded(ctx, patient_id, plan_id, body.version)
     st = _store(ctx)
@@ -473,7 +484,7 @@ def restore_version(patient_id: str, plan_id: str, no: int, body: RestoreIn, ctx
 # ============================================================================ Treatment Assistant
 
 @router.post("/patients/{patient_id}/plans/{plan_id}/chat")
-def chat(patient_id: str, plan_id: str, body: ChatIn, ctx: Context = Depends(clinician)):
+def chat(patient_id: str, plan_id: str, body: ChatIn, ctx: Context = Depends(require("assistant.chat"))):
     plan = _plan(ctx, patient_id, plan_id)
     st = _store(ctx)
     pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
@@ -527,7 +538,8 @@ def chat(patient_id: str, plan_id: str, body: ChatIn, ctx: Context = Depends(cli
 
 
 @router.post("/patients/{patient_id}/plans/{plan_id}/chat/{message_id}/decision")
-def chat_decision(patient_id: str, plan_id: str, message_id: str, body: ProposalDecisionIn, ctx: Context = Depends(clinician)):
+def chat_decision(patient_id: str, plan_id: str, message_id: str, body: ProposalDecisionIn,
+                  ctx: Context = Depends(require("assistant.chat"))):
     """The doctor approves or rejects a change the assistant suggested. An approved change goes into the draft; an approved
     plan stays as it is in the history until the doctor approves the plan again."""
     plan = _plan(ctx, patient_id, plan_id)
@@ -536,6 +548,8 @@ def chat_decision(patient_id: str, plan_id: str, message_id: str, body: Proposal
     if not msg or msg.get("proposal_status") != "pending" or not plan.get("content"):
         raise _err(404, "This suggestion was already answered.", err_code="proposal_not_found")
     accepted = body.decision == "approve"
+    if accepted:
+        ctx.need("assistant.apply")
     try:
         st.update_chat(patient_id, plan_id, msg, {"proposal_status": "approved" if accepted else "rejected", "decided_by": ctx.user_id})
     except Conflict:
@@ -581,7 +595,7 @@ def _saved_document(saved: Optional[dict], plan: dict) -> Optional[dict]:
 
 
 @router.get("/patients/{patient_id}/plans/{plan_id}/document")
-def get_document(patient_id: str, plan_id: str, ctx: Context = Depends(clinician)):
+def get_document(patient_id: str, plan_id: str, ctx: Context = Depends(require("documents.plans"))):
     plan = _plan(ctx, patient_id, plan_id)
     if not plan.get("approved_version_no"):
         raise _err(422, "Approve the treatment plan before preparing the PDF.", err_code="plan_not_approved")
@@ -593,7 +607,7 @@ def get_document(patient_id: str, plan_id: str, ctx: Context = Depends(clinician
 
 
 @router.put("/patients/{patient_id}/plans/{plan_id}/document")
-def save_document(patient_id: str, plan_id: str, body: DocumentIn, ctx: Context = Depends(clinician)):
+def save_document(patient_id: str, plan_id: str, body: DocumentIn, ctx: Context = Depends(require("documents.plans", "plans.edit"))):
     plan = _plan(ctx, patient_id, plan_id)
     if not plan.get("approved_version_no"):
         raise _err(422, "Approve the treatment plan first.", err_code="plan_not_approved")
@@ -613,7 +627,7 @@ def save_document(patient_id: str, plan_id: str, body: DocumentIn, ctx: Context 
 
 
 @router.post("/patients/{patient_id}/plans/{plan_id}/pdf")
-def make_pdf(patient_id: str, plan_id: str, ctx: Context = Depends(clinician)):
+def make_pdf(patient_id: str, plan_id: str, ctx: Context = Depends(require("documents.plans"))):
     """The final PDF, always from the latest approved plan (and the doctor's saved edits to that version)."""
     plan = _plan(ctx, patient_id, plan_id)
     if not plan.get("approved_version_no"):
@@ -641,7 +655,7 @@ def _pdf(data: bytes, title: str, name: str) -> Response:
 
 
 @router.post("/patients/{patient_id}/plans/{plan_id}/appointments/pdf")
-def make_appointment_pdf(patient_id: str, plan_id: str, ctx: Context = Depends(clinician)):
+def make_appointment_pdf(patient_id: str, plan_id: str, ctx: Context = Depends(require("documents.plans"))):
     """All dates and times of the plan as they are saved now, for the patient or the staff member."""
     plan = _approved(ctx, patient_id, plan_id)
     appointments = [a for a in _appointments(ctx, plan) if a["status"] != "Cancelled"]

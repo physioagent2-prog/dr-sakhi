@@ -280,7 +280,7 @@ function toSessionUser(u) {
         sub: u.id, id: u.id, uid: u.id, email: u.email || '', full_name: u.full_name || 'Doctor',
         clinic_name: u.clinic_name || clinicNameFor(u.email || ''), phone_number: u.phone || '',
         role: u.role || 'Admin', email_verified: true,
-        clinic_id: u.clinic_id || '', clinic_role: u.clinic_role || ''
+        clinic_id: u.clinic_id || '', clinic_role: u.clinic_role || '', access: u.access || null
     };
 }
 
@@ -303,8 +303,11 @@ function showApp(user) {
     if (headerSub && user.clinic_name) headerSub.textContent = user.full_name + ' · ' + user.clinic_name;
     var authPage = $('auth-page');
     if (authPage) authPage.style.display = 'none';
+    if (window.Access) window.Access.onSignedIn(user);
     if (typeof setupAuthenticatedUI === 'function') setupAuthenticatedUI();
     if (window.Brand) window.Brand.onSignedIn(user);
+    if (window.StaffProfile) window.StaffProfile.onSignedIn();
+    if (window.Notices) window.Notices.onSignedIn();
     // First sign-in: opens clinic onboarding when the doctor has no completed clinic profile yet
     if (window.ClinicProfile) window.ClinicProfile.onSignedIn(user);
 }
