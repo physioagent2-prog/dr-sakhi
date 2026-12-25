@@ -241,7 +241,7 @@
       return '<button type="button" class="cp-day' + (c.working_days.indexOf(d) > -1 ? ' on' : '') + '" data-day="' + d + '" aria-pressed="' + (c.working_days.indexOf(d) > -1) + '">' + d + '</button>';
     }).join('') + '</div>';
     return card('Clinic details', 'req', '<div class="cp-grid">' +
-        input('clinic.name', 'Clinic name', 'text', { req: 1, full: 1, ph: 'e.g. Sakhi Physiotherapy & Rehab', max: 150 }) +
+        input('clinic.name', 'Clinic name', 'text', { req: 1, full: 1, ph: 'e.g. Move Better Physiotherapy', max: 150 }) +
         select('clinic.type', 'Clinic type', CLINIC_TYPES, { req: 1, empty: 'Select type' }) +
         input('clinic.phone', 'Contact number', 'tel', { req: 1, ph: '+91 98765 43210', max: 20, auto: 'tel' }) +
         input('clinic.address', 'Address', 'textarea', { req: 1, full: 1, ph: 'Building, street, area', max: 300 }) +
