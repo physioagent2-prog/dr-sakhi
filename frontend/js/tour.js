@@ -301,7 +301,7 @@
       'Or choose Voice notes, tap the microphone and speak. Your words appear in the box; record again to add more. Tap Proceed to see a few details you may want to add, then Continue, or Add more.',
       'Medical history is saved in the patient\'s record, so it is already filled next time. The treatment plan is made on the Plan page.',
       'Save as draft to finish later, or Save assessment to complete it.',
-      'Once completed, Generate Treatment Plan takes you straight to AI planning for that assessment.'] },
+      'Once completed, Start treatment plan takes you straight to AI planning for that assessment.'] },
     { id: 'treatment-plan', icon: 'sparkles', t: 'AI treatment planning', s: 'Generate, edit and approve', clinical: true, steps: [
       'Open Plan and choose a patient. Each completed assessment can have its own plan.',
       'Generate AI Treatment Plan. You can add instructions first, e.g. "patient cannot kneel".',
@@ -333,7 +333,7 @@
   ];
   var FAQ = [
     ['Is the AI plan used automatically?', 'No. Everything the AI writes is a draft. You edit it and only an approved version is used for sessions and the PDF.'],
-    ['Why is Generate Treatment Plan greyed out?', 'The assessment must be completed (not a draft), and AI must be switched on for your clinic. Finish the assessment and try again.'],
+    ['Why is Start treatment plan greyed out?', 'The assessment must be completed (not a draft), and AI must be switched on for your clinic. Finish the assessment and try again.'],
     ['How do I restore a cancelled appointment?', 'Open the trash button on the Dashboard. Cancelled items stay there for {trash}. Tap Restore: the old time comes back if it is still free, otherwise pick a new time or restore without a time.'],
     ['Can I change how long cancelled appointments are kept?', 'Yes. The owner or an admin opens More → Clinic Profile → Edit and picks a time under "Delete cancelled appointments after". It applies to appointments cancelled from then on.'],
     ['Who can see my patients?', 'Only people in your clinic\'s team. Each clinic\'s data is kept separate, and you can sign out any device from Devices & security.'],

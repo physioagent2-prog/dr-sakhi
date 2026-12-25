@@ -427,7 +427,7 @@ function renderAssessmentBanner(sessionNumber) {
     const planBtn = document.getElementById('as-generate-plan');
     if (planBtn) planBtn.style.display = (a && assessmentStatus(a) !== 'draft') ? '' : 'none';
     if (a && assessmentStatus(a) !== 'draft') {
-        banner.innerHTML += ` <button type="button" class="as-chip done" onclick="openTreatmentPlanFromAssessment()">✨ Generate Treatment Plan</button>`;
+        banner.innerHTML += ` <button type="button" class="as-chip done" onclick="openTreatmentPlanFromAssessment()">✨ Start treatment plan</button>`;
     }
 
     // Only for older records with several assessments: jump between them
@@ -2032,7 +2032,7 @@ function vpAssessmentCard(a, open = false) {
                     ${a.note ? '' : `<button class="a-btn" onclick="editVpAssessment(${a.session_number})">✏️ Edit here</button>`}
                     <button class="a-btn" onclick="addAssessmentFor('${a.patient_id}', ${a.session_number})">${a.note ? '✏️ Open the text' : 'Open full form'}</button>
                     ${a.entry_mode === 'scan' ? `<button class="a-btn" onclick="AssessmentScan.viewSaved('${a.patient_id}', ${a.session_number})">📄 Scanned pages</button>` : ''}
-                    ${draft ? '' : `<button class="a-btn txp-gen-btn" onclick="openTreatmentPlanFromAssessment('${a.patient_id}', ${a.session_number})">✨ Generate Treatment Plan</button>`}
+                    ${draft ? '' : `<button class="a-btn txp-gen-btn" onclick="openTreatmentPlanFromAssessment('${a.patient_id}', ${a.session_number})">✨ Start treatment plan</button>`}
                 </div>
             </div>
         </div>`;

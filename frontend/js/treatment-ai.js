@@ -39,9 +39,9 @@
   function errMsg(e) { return (e && e.message) || 'Something went wrong. Please try again.'; }
   const ic = (n, sz) => (window.DS ? window.DS.icon(n, sz || 18) : '');
   const EMPTY_MAIN = () => (window.DS
-    ? `<div class="txp-card txp-welcome">${window.DS.empty({ art: 'plan', title: 'Pick a patient to plan their care', text: 'Choose a patient from the list, or open a completed assessment and tap Generate Treatment Plan. AI drafts stay drafts until you approve them.' })}
+    ? `<div class="txp-card txp-welcome">${window.DS.empty({ art: 'plan', title: 'Pick a patient to plan their care', text: 'Choose a patient from the list, or open a completed assessment and tap Start treatment plan. AI drafts stay drafts until you approve them.' })}
         <ol class="txp-howto"><li>${ic('clipboard-check', 16)}<span><b>Assessment</b>Complete it first</span></li><li>${ic('sparkles', 16)}<span><b>AI draft</b>Generate and edit</span></li><li>${ic('circle-check', 16)}<span><b>Approve</b>Lock a version</span></li><li>${ic('file-down', 16)}<span><b>Sessions &amp; PDF</b>Plan visits, export</span></li></ol></div>`
-    : '<div class="txp-empty">Choose a patient on the left, or open a completed assessment and tap <b>Generate Treatment Plan</b>.</div>');
+    : '<div class="txp-empty">Choose a patient on the left, or open a completed assessment and tap <b>Start treatment plan</b>.</div>');
   function srcBadge(src) {
     const m = { ai: ['AI draft', 'ai'], doctor: ['Doctor edited', 'dr'], chat: ['Chat change', 'chat'] }[src] || ['', ''];
     return m[0] ? `<span class="txp-badge ${m[1]}">${m[0]}</span>` : '';
