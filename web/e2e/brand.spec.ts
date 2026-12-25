@@ -77,7 +77,7 @@ test("a clinic's logo, name and letterpad become the look of the app", async ({ 
   await expect(page).toHaveTitle(/^Dr\. Sakhi/);
   await expect(page.locator("#auth-page")).not.toContainText("Sunrise");
   expect(await page.evaluate(() => localStorage.getItem("mb_brand"))).toBeNull();
-  expect(await page.evaluate(() => getComputedStyle(document.querySelector("#auth-page")!).getPropertyValue("--ds-p-700").trim())).toBe("#333D4B");
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector("#auth-page")!).getPropertyValue("--ds-p-700").trim())).toBe("#0F628A");
   await page.fill("#login-email", "demo@example.com"); await page.fill("#login-password", "Demo1234");
   await page.click("#login-btn");
 

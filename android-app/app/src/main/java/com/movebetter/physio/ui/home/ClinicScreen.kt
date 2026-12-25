@@ -56,11 +56,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.movebetter.physio.R
 import com.movebetter.physio.ui.theme.Ink
-import com.movebetter.physio.ui.theme.Green
+import com.movebetter.physio.ui.theme.BrightBlue
 import com.movebetter.physio.ui.theme.Muted
-import com.movebetter.physio.ui.theme.DeepGreen
+import com.movebetter.physio.ui.theme.DeepBlue
 import com.movebetter.physio.ui.theme.Page
-import com.movebetter.physio.ui.theme.Teal
+import com.movebetter.physio.ui.theme.BrandBlue
 import com.movebetter.physio.ui.theme.White
 import kotlinx.coroutines.delay
 
@@ -131,11 +131,11 @@ private fun mediaResource(request: PermissionRequest): String? =
         it == PermissionRequest.RESOURCE_AUDIO_CAPTURE || it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
     }
 
-/** The Dr. Sakhi mark (same artwork as the launcher icon) on its green tile. */
+/** The Dr. Sakhi mark (same artwork as the launcher icon) on its blue tile. */
 @Composable
 private fun LogoMark() {
     Box(
-        Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(DeepGreen, Green))),
+        Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(DeepBlue, BrightBlue))),
         contentAlignment = Alignment.Center
     ) {
         Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = "Dr. Sakhi",
@@ -332,7 +332,7 @@ fun ClinicScreen(
                 Spacer(Modifier.height(14.dp))
                 Text("Dr. Sakhi", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(22.dp))
-                CircularProgressIndicator(color = Teal, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
+                CircularProgressIndicator(color = BrandBlue, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
             }
         }
 
@@ -359,7 +359,7 @@ fun ClinicScreen(
                     },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Teal)
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandBlue)
                 ) { Text("Try again", color = White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
             }
         }

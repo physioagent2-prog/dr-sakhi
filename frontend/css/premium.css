@@ -1134,20 +1134,20 @@ html body.in-app #dashboard-welcome.ds-hero-msg, .ds-hero .ds-hero-msg { color: 
 .ds-kpi[data-tone=coral] { --acc: #F58A73; --acc-2: #CF4A3B; }
 html body.in-app .ds-kpi .ds-kpi-ic { background: linear-gradient(140deg, var(--acc), var(--acc-2)) !important; color: #fff !important; }
 
-/* Sign in, sign up and sign out carry the app's own name, symbol and look: Dr. Sakhi in charcoal, the same for every clinic. It
-   has no colour of its own, so it goes with every clinic's colours. The pattern is the curve of the symbol. */
+/* Sign in, sign up and sign out carry the app's own name, symbol and colour: Dr. Sakhi, always in this blue, whatever the
+   clinic's colours are. The pattern is the curve of the symbol. */
 .auth-page {
-  --ds-p-50: #F5F6F8; --ds-p-75: #EEF0F3; --ds-p-100: #E6E9ED; --ds-p-150: #DADEE4; --ds-p-200: #CBD1D9; --ds-p-300: #A3ACB9; --ds-p-400: #7C8797;
-  --ds-p-500: #5B6676; --ds-p-600: #465161; --ds-p-700: #333D4B; --ds-p-800: #232B37; --ds-p-900: #161C25;
-  --ds-c400: 124, 135, 151; --ds-c700: 51, 61, 75; --ds-c800: 35, 43, 55; --ds-bg: #F6F7F8; --ds-line: #E3E6EA; --ds-ring: 0 0 0 3px rgba(91, 102, 118, .25);
+  --ds-p-50: #EEF8FD; --ds-p-75: #E6F5FC; --ds-p-100: #D6EFF9; --ds-p-150: #BFE4F3; --ds-p-200: #A9DEF1; --ds-p-300: #6FCBE8; --ds-p-400: #30B6DA;
+  --ds-p-500: #1A9AC3; --ds-p-600: #147EA6; --ds-p-700: #0F628A; --ds-p-800: #103F63; --ds-p-900: #0A2A44;
+  --ds-c400: 48, 182, 218; --ds-c700: 15, 98, 138; --ds-c800: 16, 63, 99; --ds-bg: #F3F8FC; --ds-line: #DCE7F0; --ds-ring: 0 0 0 3px rgba(48, 182, 218, .28);
   --mb-navy: var(--ds-p-800); --mb-cyan: var(--ds-p-500); --mb-light: var(--ds-p-50); --mb-mid: var(--ds-p-700);
   --color-primary: var(--ds-p-700); --color-primary-dark: var(--ds-p-800);
-  --curve: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='%23232B37' stroke-opacity='.055' stroke-width='9' stroke-linecap='round'%3E%3Cpath d='M20 96A58 58 0 0 0 118 134M150 20A58 58 0 0 0 206 92M126 214A58 58 0 0 1 206 168'/%3E%3C/svg%3E");
-  background: var(--curve) 0 0 / 220px, radial-gradient(900px 620px at 50% 0, #fff, transparent 75%), #ECEEF1 !important;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='%230F628A' stroke-opacity='.08' stroke-width='9' stroke-linecap='round'%3E%3Cpath d='M20 96A58 58 0 0 0 118 134M150 20A58 58 0 0 0 206 92M126 214A58 58 0 0 1 206 168'/%3E%3C/svg%3E") 0 0 / 220px, radial-gradient(900px 620px at 50% 0, #fff, transparent 75%), #E9F4FA !important;
 }
-.auth-page .ds-auth-logo.ds-brand-tile { background: linear-gradient(145deg, var(--ds-p-600), var(--ds-p-900)) !important; }
-.auth-brand-panel .ds-auth-logo.ds-brand-tile { background: rgba(255, 255, 255, .14) !important; }
-.auth-brand-panel { background: linear-gradient(150deg, var(--ds-p-700) 0%, var(--ds-p-800) 50%, var(--ds-p-900) 100%) !important; }
+.auth-page .ds-auth-logo.ds-brand-tile { background: linear-gradient(145deg, var(--ds-p-500), var(--ds-p-800)) !important; }
+.auth-brand-panel .ds-auth-logo.ds-brand-tile { background: rgba(255, 255, 255, .18) !important; }
+.auth-brand-panel { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='%23ffffff' stroke-opacity='.08' stroke-width='9' stroke-linecap='round'%3E%3Cpath d='M20 96A58 58 0 0 0 118 134M150 20A58 58 0 0 0 206 92M126 214A58 58 0 0 1 206 168'/%3E%3C/svg%3E") 0 0 / 220px, linear-gradient(150deg, var(--ds-p-600), var(--ds-p-800) 80%) !important; }
+.auth-brand-panel .auth-brand-sub, .auth-brand-panel .auth-brand-feat, .auth-brand-panel .auth-logo-name span { color: rgba(255, 255, 255, .92) !important; }
 .auth-brand-panel:before, .auth-brand-panel:after { display: none; }
 .auth-brand-panel .auth-logo-box { width: 72px; height: 72px; border-radius: 18px !important; }
 .auth-brand-panel .auth-logo-name { font-family: var(--ds-display); font-size: 22px; font-weight: 800; }
