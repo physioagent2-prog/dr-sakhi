@@ -1,5 +1,5 @@
 /* Clinic onboarding & Profile (js/clinic-profile.js). Same colours as the app shell in android.js. */
-.cp-root{--cp-navy:#1B3A5C;--cp-mid:#2A7FA8;--cp-cyan:#3AAECC;--cp-chip:#E8F6FA;--cp-bg:#F3F7FA;--cp-ln:#dbe4eb;
+.cp-root{--cp-navy:#103F63;--cp-mid:#147EA6;--cp-cyan:#30B6DA;--cp-chip:#E6F5FC;--cp-bg:#F3F7FA;--cp-ln:#dbe4eb;
   --cp-out:#cfd8de;--cp-tx:#14212e;--cp-tx2:#5b6b78;--cp-err:#B3261E;--cp-ok:#1E8449;
   position:fixed;inset:0;z-index:400;background:var(--cp-bg);color:var(--cp-tx);display:flex;flex-direction:column;
   font-family:inherit;-webkit-text-size-adjust:100%;animation:cpIn .22s ease}
@@ -7,7 +7,7 @@
 @keyframes cpIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 
 /* top bar */
-.cp-top{background:linear-gradient(135deg,#1B3A5C 0%,#2A7FA8 100%);color:#fff;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 14px;
+.cp-top{background:linear-gradient(135deg,#103F63 0%,#147EA6 100%);color:#fff;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 14px;
   box-shadow:0 2px 6px rgba(0,0,0,.2);flex-shrink:0}
 .cp-top-row{display:flex;align-items:center;gap:12px;max-width:1040px;margin:0 auto}
 .cp-logo{width:38px;height:38px;border-radius:10px;background:#fff;color:var(--cp-navy);font-weight:700;font-size:12px;
@@ -88,7 +88,7 @@
 .cp-add input{flex:1}
 .cp-btn{border-radius:99px;min-height:46px;padding:0 20px;font:inherit;font-size:14px;font-weight:500;cursor:pointer;border:1px solid var(--cp-out);
   background:#fff;color:var(--cp-mid);display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
-.cp-btn.primary{background:linear-gradient(135deg,#1B3A5C,#2A7FA8);color:#fff;border:0;box-shadow:0 2px 6px rgba(27,58,92,.3)}
+.cp-btn.primary{background:linear-gradient(135deg,#103F63,#147EA6);color:#fff;border:0;box-shadow:0 2px 6px rgba(16, 63, 99,.3)}
 .cp-btn.primary:disabled{background:#c5d0d8;box-shadow:none;cursor:default}
 .cp-btn.ghost{border-color:transparent;background:transparent;color:var(--cp-tx2)}
 .cp-btn.small{min-height:38px;padding:0 14px;font-size:13px}
@@ -159,7 +159,7 @@
 
 /* profile page */
 .cp-hero{background:#fff;border-radius:20px;box-shadow:0 1px 3px rgba(0,0,0,.08);padding:18px;margin-bottom:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.cp-hero .av{width:56px;height:56px;border-radius:16px;background:linear-gradient(135deg,#1B3A5C,#2A7FA8);color:#fff;font-size:20px;font-weight:600;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.cp-hero .av{width:56px;height:56px;border-radius:16px;background:linear-gradient(135deg,#103F63,#147EA6);color:#fff;font-size:20px;font-weight:600;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .cp-hero .info{flex:1;min-width:180px}
 .cp-hero h2{margin:0;font-size:20px;color:var(--cp-navy);font-weight:600}
 .cp-hero p{margin:4px 0 0;font-size:13px;color:var(--cp-tx2)}

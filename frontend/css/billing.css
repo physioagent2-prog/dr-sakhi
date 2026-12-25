@@ -110,7 +110,7 @@ html body.in-app #billing input:disabled, html body.in-app #billing select:disab
 .bil-kv span { display: block; font-size: 12px; color: var(--ds-ink-2); }
 .bil-kv b { font-weight: 600; overflow-wrap: anywhere; }
 
-.bil-modal { position: fixed; inset: 0; z-index: 2900; display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 24px 12px; background: rgba(10, 30, 36, .5); }
+.bil-modal { position: fixed; inset: 0; z-index: 2900; display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 24px 12px; background: rgba(8, 24, 40, .5); }
 .bil-box { width: 100%; max-width: 520px; padding: 20px; border-radius: 22px; background: #fff; box-shadow: var(--ds-sh-3); }
 .bil-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 

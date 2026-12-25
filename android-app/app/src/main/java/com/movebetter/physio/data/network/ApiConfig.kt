@@ -3,7 +3,7 @@ package com.movebetter.physio.data.network
 import com.movebetter.physio.BuildConfig
 
 object ApiConfig {
-    // Dr. Sakhi backend, set at build time (DRSAKHI_API_URL). Release builds point at the live server.
+    // Move Better backend, set at build time (DRSAKHI_API_URL). Release builds point at the live server.
     val SERVER_URL: String = BuildConfig.SERVER_URL.trimEnd('/')
     val BASE_URL: String = "$SERVER_URL/api"
     // The app's screens, the same pages the website shows: one sign-in for the app and the web.

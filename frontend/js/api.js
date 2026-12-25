@@ -1,7 +1,7 @@
 /**
- * API Service for the Dr. Sakhi clinic app (old Move Better frontend).
+ * API Service for the Move Better clinic app (old Move Better frontend).
  *
- * Talks to the Dr. Sakhi v1 backend (FastAPI, /api/docs) and converts between the
+ * Talks to the Move Better v1 backend (FastAPI, /api/docs) and converts between the
  * shapes this frontend was written for and the v1 API, so app.js keeps working unchanged.
  * Anything v1 has no field for is kept in the record's `extra` object and handed back as-is.
  */

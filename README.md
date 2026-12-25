@@ -1,4 +1,4 @@
-# Dr. Sakhi – physio clinic app
+# Move Better – physio clinic app
 
 Version 1.0.0 · see [CHANGELOG.md](CHANGELOG.md)
 

@@ -1,4 +1,4 @@
-/* Dr. Sakhi screen enhancements: greeting, animated stats, the week chart and other
+/* Move Better screen enhancements: greeting, animated stats, the week chart and other
    presentation-only touches. Reads data the screens already loaded; makes no API calls
    and changes no feature. */
 (function () {

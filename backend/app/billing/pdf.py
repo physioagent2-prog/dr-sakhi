@@ -15,7 +15,7 @@ from .calc import amount_in_words, percent, rupees
 from .service import PAYMENT_METHODS, REVERSAL_REASONS
 
 FONTS = Path(__file__).parent / "fonts"
-BRAND, INK, GREY, LINE, TINT = (11, 122, 112), (14, 42, 51), (92, 113, 122), (217, 228, 229), (239, 250, 248)
+BRAND, INK, GREY, LINE, TINT = (16, 63, 99), (14, 35, 56), (91, 111, 130), (214, 225, 235), (238, 248, 253)
 OK, WARN, BAD = (19, 128, 61), (166, 90, 0), (190, 50, 40)
 STATUS = {"paid": ("PAID", OK), "partially_paid": ("PARTIALLY PAID", WARN), "unpaid": ("UNPAID", BAD),
           "cancelled": ("CANCELLED", BAD)}
@@ -36,7 +36,7 @@ class _Page(FPDF):
         super().__init__(format="A4", unit="mm")
         self._footer, self._stamp = footer, stamp
         self.set_title(title)
-        self.set_creator("Dr. Sakhi")
+        self.set_creator("Move Better")
         self.set_margins(MARGIN, 14, MARGIN)
         self.set_auto_page_break(True, 17)
         self.add_font("Inter", "", FONTS / "Inter-Regular.ttf")
@@ -130,7 +130,7 @@ class _Page(FPDF):
                 heading()
             top = self.get_y()
             if n % 2:
-                self.set_fill_color(248, 251, 251)
+                self.set_fill_color(247, 250, 253)
                 self.rect(MARGIN, top, sum(widths), height, "F")
             x = MARGIN
             for i, (big, small) in enumerate(cells):

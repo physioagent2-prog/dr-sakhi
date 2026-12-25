@@ -418,11 +418,11 @@ def _android_return_page(url: str, ok: bool) -> HTMLResponse:
     title = "Signed in with Google" if ok else "Google sign-in did not finish"
     body = f"""<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
-<title>Dr. Sakhi</title><style>body{{font-family:system-ui,sans-serif;background:#f5f7fb;color:#0f2742;
+<title>Move Better</title><style>body{{font-family:system-ui,sans-serif;background:#f5f7fb;color:#103F63;
 display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;text-align:center}}
-a{{display:inline-block;margin-top:18px;padding:14px 26px;border-radius:12px;background:#0f2742;color:#fff;
+a{{display:inline-block;margin-top:18px;padding:14px 26px;border-radius:12px;background:#103F63;color:#fff;
 text-decoration:none;font-weight:600}}</style></head><body><div><h2>{title}</h2>
-<p>Return to the Dr. Sakhi app to continue.</p><a id="go" href="{href}">Open Dr. Sakhi</a></div>
+<p>Return to the Move Better app to continue.</p><a id="go" href="{href}">Open Move Better</a></div>
 <script>setTimeout(function(){{location.replace(document.getElementById("go").href)}},50)</script>
 </body></html>"""
     return HTMLResponse(body, headers={"Cache-Control": "no-store"})

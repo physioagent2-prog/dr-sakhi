@@ -147,7 +147,7 @@ def test_custom_message_has_links(cclient):
     from app.security import read_purpose_token
 
     assert read_purpose_token(m.group(1), "verify") == "a+b@example.com"
-    assert "Dr. Sakhi" in msg and "DoctorSakhi" not in msg
+    assert "Move Better" in msg and "DoctorSakhi" not in msg
 
     event["triggerSource"] = "CustomMessage_ForgotPassword"
     msg = handler(event, None)["response"]["emailMessage"]
@@ -276,7 +276,7 @@ def test_google_android_return_page(cclient):
     r = cclient.get(f"/api/auth/google/callback?state={_state_token('android')}", follow_redirects=False)
     assert r.status_code == 200
     assert 'href="movebetter://auth?error=' in r.text
-    assert "Open Dr. Sakhi" in r.text
+    assert "Open Move Better" in r.text
 
 
 def _verify_token(email, minutes=60):

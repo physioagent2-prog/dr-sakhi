@@ -1,6 +1,6 @@
 /**
- * auth.js — Dr. Sakhi
- * Sign-in against the Dr. Sakhi v1 backend, which uses Amazon Cognito for email verification links,
+ * auth.js — Move Better
+ * Sign-in against the Move Better v1 backend, which uses Amazon Cognito for email verification links,
  * password reset emails and Google sign-in, and gives this app its own JWT.
  * The screens are unchanged; only the calls behind them moved off Firebase.
  */
@@ -970,7 +970,7 @@ function readAuthRedirect() {
         }
         if (mode === 'verified') {
             if ($('verified-title')) $('verified-title').textContent = "You're all set!";
-            if ($('verified-text')) $('verified-text').textContent = 'Your email is verified. Sign in to continue (in the Dr. Sakhi app too).';
+            if ($('verified-text')) $('verified-text').textContent = 'Your email is verified. Sign in to continue (in the Move Better app too).';
             var b = $('verified-continue-btn');
             if (b) { b.style.display = ''; b.dataset.target = 'login'; }
             verifiedEmail = q.get('email') || '';

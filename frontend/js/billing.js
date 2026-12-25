@@ -1,4 +1,4 @@
-/* Dr. Sakhi billing: invoices, payments, price list and billing settings.
+/* Move Better billing: invoices, payments, price list and billing settings.
  *
  * Flow: pick sessions and charges -> review the draft -> Generate invoice -> email, record payments.
  * Every amount is worked out by the server (POST /api/billing/preview); this file only shows it, in whole paise.

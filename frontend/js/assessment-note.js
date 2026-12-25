@@ -1,4 +1,4 @@
-/* Dr. Sakhi: the box with everything that was recorded, or read from a scanned sheet.
+/* Move Better: the box with everything that was recorded, or read from a scanned sheet.
  *
  * One plain text box. Every recording or scan is added below what is already there, and the doctor can change the words.
  * Proceed sorts the whole text under the headings of the assessment form (js/assessment-fields.js), out of sight, and

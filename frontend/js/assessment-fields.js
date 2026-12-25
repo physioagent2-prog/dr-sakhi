@@ -1,4 +1,4 @@
-/* Dr. Sakhi: the sections and fields of an assessment, in the order of the clinic's paper
+/* Move Better: the sections and fields of an assessment, in the order of the clinic's paper
  * "Physical therapy evaluation form" (sections 2 to 9), plus what doctors write beside the printed boxes.
  *
  * One list for every way of recording: the form (js/assessment-form.js), the notes from a recording or a scan

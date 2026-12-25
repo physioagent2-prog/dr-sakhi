@@ -43,6 +43,10 @@ First structured version.
   audit history. Staff review every invoice first; it is emailed with the PDF through Amazon SES only when they press
   Send, and the app shows whether it was delivered. Patients can have an email address. Email is off until the sender
   is set up: `docs/BILLING.md`. API: `/api/billing/*`. No new Android version needed.
+- The app is now called **Move Better** and has the clinic's own logo (`frontend/img/logo-mark.svg`, redrawn from the
+  supplied picture) in the app, on the sign-in page, as browser and Android icon. New colours from the logo: navy
+  `#103F63` and sky blue `#30B6DA`, with one accent colour for each page. PDFs and emails use the same navy. Colours,
+  name and logo only: pages, sections and functions are the same. Internal names (tables, cookies, package id) stay.
 - New section "Extra details" (it replaces "Doctor's notes"): whatever a recording or a paper says beside the other
   sections is kept there, related or not. Personal details and a treatment plan found on a paper are kept in it as well;
   the AI plan gets only the age, gender and occupation of those, when the registration does not have them.

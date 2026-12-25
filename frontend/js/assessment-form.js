@@ -1,4 +1,4 @@
-/* Dr. Sakhi: draws, reads and fills the assessment form from the list in js/assessment-fields.js.
+/* Move Better: draws, reads and fills the assessment form from the list in js/assessment-fields.js.
  * Used for the Assess page, "Edit here" and the medical history in the patient's record, so they always match.
  *
  *   var form = AssessmentForm.create(element, { prefix, only });   only(field) leaves fields out

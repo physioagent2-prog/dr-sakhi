@@ -1,4 +1,4 @@
-/* Dr. Sakhi: "Scan paper" in Assess. Camera or upload -> pages -> text -> the text box on Assess.
+/* Move Better: "Scan paper" in Assess. Camera or upload -> pages -> text -> the text box on Assess.
  *
  * js/scan-worker.js finds the sheet and reads it, on this device. js/scan-parse.js places the text into fields.
  * Then the text alone, never the picture, is sorted by meaning on the server (AI), for sheets with another layout.
@@ -227,7 +227,7 @@
     var me = S, bridge = window.AndroidBridge;
     $('scan-off').hidden = true;
     if (bridge && typeof bridge.hasCamera !== 'function')
-      return cameraProblem('Update the app to use the camera', 'This version of the Dr. Sakhi app cannot open the camera. Until you update, take a photo with your camera app and upload it here.');
+      return cameraProblem('Update the app to use the camera', 'This version of the Move Better app cannot open the camera. Until you update, take a photo with your camera app and upload it here.');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
       return cameraProblem('The camera is not available here', 'Upload a photo or a PDF of the sheet instead.');
     hint('starting');
@@ -239,7 +239,7 @@
       if (S !== me) return;
       S.starting = false;
       if (e.name === 'NotAllowedError' || e.name === 'SecurityError')
-        cameraProblem('Camera permission is off', bridge ? 'Allow the camera for Dr. Sakhi in your phone\'s Settings, under Apps, then try again.' : 'Allow the camera for this site in your browser, then try again.', true);
+        cameraProblem('Camera permission is off', bridge ? 'Allow the camera for Move Better in your phone\'s Settings, under Apps, then try again.' : 'Allow the camera for this site in your browser, then try again.', true);
       else if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') cameraProblem('No camera was found', 'Upload a photo or a PDF of the sheet instead.', true);
       else cameraProblem('The camera did not start', 'Another app may be using it. Close that app and try again.', true);
       return;

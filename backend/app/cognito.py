@@ -216,11 +216,11 @@ def exchange_google_code(code: str) -> dict:
 def _email_html(title: str, intro: str, link: str, button: str) -> str:
     return (
         '<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#14212e">'
-        f'<h2 style="color:#1B3A5C">{title}</h2><p>{intro}</p>'
-        f'<p><a href="{link}" style="display:inline-block;background:#1B3A5C;color:#fff;padding:12px 22px;'
+        f'<h2 style="color:#103F63">{title}</h2><p>{intro}</p>'
+        f'<p><a href="{link}" style="display:inline-block;background:#103F63;color:#fff;padding:12px 22px;'
         f'border-radius:8px;text-decoration:none">{button}</a></p>'
         '<p style="font-size:12px;color:#5b6b78">If the button does not work, copy this link into your browser:<br>'
-        f"{link}</p><p>Dr. Sakhi · your physiotherapy companion</p></div>"
+        f"{link}</p><p>Move Better · your physiotherapy companion</p></div>"
     )
 
 
@@ -243,10 +243,10 @@ def custom_message(event: dict) -> dict:
         # after Cognito's own 24-hour code expiry. The code stays in the link as a fallback.
         t = create_purpose_token("verify", email, minutes=VERIFY_LINK_DAYS * 24 * 60)
         link = f"{base}api/auth/verify-email?email={q_email}&t={t}&code={code}"
-        resp["emailSubject"] = "Verify your Dr. Sakhi email"
+        resp["emailSubject"] = "Verify your Move Better email"
         resp["emailMessage"] = _email_html(
             "Verify your email",
-            "Click the button to verify your email and finish creating your Dr. Sakhi account. "
+            "Click the button to verify your email and finish creating your Move Better account. "
             f"The link works for {VERIFY_LINK_DAYS} days. If you didn't sign up, ignore this email.",
             link, "Verify email",
         )
@@ -257,7 +257,7 @@ def custom_message(event: dict) -> dict:
         # before asking for a new password. Cognito's own reset code also expires after 1 hour.
         t = create_purpose_token("reset", email, minutes=60)
         link = f"{base}app/?mode=reset&t={t}&code={code}"
-        resp["emailSubject"] = "Reset your Dr. Sakhi password"
+        resp["emailSubject"] = "Reset your Move Better password"
         resp["emailMessage"] = _email_html(
             "Reset your password",
             "Someone asked to reset the password for this email. Click the button to choose a new password. "

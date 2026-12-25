@@ -1,4 +1,4 @@
-/* Dr. Sakhi: turns the lines read from a scanned sheet into assessment fields.
+/* Move Better: turns the lines read from a scanned sheet into assessment fields.
  *
  * Plain rules, no AI. A field gets a value only when its label (or a clear row of the ROM table) is on the
  * paper, and the value is the paper's own words. Nothing is guessed: what does not fit a field goes to

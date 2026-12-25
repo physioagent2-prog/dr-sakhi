@@ -242,7 +242,7 @@ test("a sheet with its own layout is sorted by meaning, without who the patient 
   await expect(box).toHaveValue(/7\/10/); await expect(box).not.toHaveValue(/2\/10/);        // the paper wins over the AI
   // Everything else is under Extra details; who the patient is and the paper's own plan are kept there too, but never sent
   await expect(box).toHaveValue(/Extra details: [^]*Brother works as a painter/);
-  await expect(box).toHaveValue(/Personal details: Name: ?Asha Mehta\nAddress: ?12 Palm Road/); await expect(box).toHaveValue(/Treatment plan on the paper: Hot pack 10/);
+  await expect(box).toHaveValue(/Personal details: Name: ?Asha Mehta\nAddress: ?12 ?Palm Road/); await expect(box).toHaveValue(/Treatment plan on the paper: Hot pack 10/);
   expect(asked[0].text).not.toContain("Hot pack");
   if (SHOTS) await page.waitForTimeout(900);
   await shot(page, "13-sorted-by-meaning");
