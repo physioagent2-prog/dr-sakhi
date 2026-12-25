@@ -3,28 +3,31 @@ GuardedTable already keep clinics apart).
 
     CLINIC#<c>#PATIENT#<p>   TXPLAN#<plan>                     plan (current editable content, pointers)
                              TXV#<plan>#<0001>                 plan version snapshot (immutable)
-                             TXS#<plan>#<001>                  session (own plan, notes, progress)
-                             TXSV#<plan>#<001>#<0001>          session version snapshot (immutable)
-                             TXC#<plan>#<001>#<time>#<id>      session chat message
+                             TXC#<plan>#000#<time>#<id>        Treatment Assistant message
                              TXD#<plan>                        PDF document draft (doctor-edited)
                              TXF#<plan>#<time>                 record of each generated PDF
+                             TXCARE#<plan>                     what the dashboard shows of an approved plan
     GSI1  CLINIC#<c>#TXPLAN / <updated_at>#<patient>#<plan>   list every plan in the clinic in one query
+          CLINIC#<c>#TXCARE / <patient>#<plan>                list every approved plan without its long content
 
-A plan id is the assessment it was made from ("a0001"), so one assessment can never get two plans.
-Sessions are numbered 1.. and created with a conditional put, so a double click cannot make two Session 02s.
-Every write of a plan or session checks the version the client loaded (optimistic locking).
+TXCARE is a copy of the plan's own `care` (weeks, sessions, fee, doctor, staff). Both are written in one transaction.
+A plan id is the assessment it was made from ("a0001"); a later plan for the same assessment adds a number ("a0001-2").
+Both are created with a conditional put, so a double click never makes two plans. The appointments of a plan are normal
+appointments with its `plan_id` (repository.py). TXS#/TXSV# items are session plans of an older version, no longer used
+here; billing still reads which of them were completed.
+Every write of a plan checks the version the client loaded (optimistic locking).
 """
 
 import hashlib
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from boto3.dynamodb.conditions import Key
 
 from ..repository import Conflict, StaleVersion, _clean, _from_dynamo, _to_dynamo, new_id, now_iso
 
 
-def plan_id_for(assessment_session: int) -> str:
-    return f"a{assessment_session:04d}"
+def plan_id_for(assessment_session: int, number: int = 1) -> str:
+    return f"a{assessment_session:04d}" + (f"-{number}" if number > 1 else "")
 
 
 class TreatmentStore:
@@ -74,12 +77,12 @@ class TreatmentStore:
                 "GSI1PK": f"{self.p}#TXPLAN", "GSI1SK": f"{plan['updated_at']}#{plan['patient_id']}#{plan['id']}",
                 **plan}
 
-    def create_plan(self, patient_id: str, assessment_session: int, user_id: str) -> dict:
+    def create_plan(self, patient_id: str, assessment_session: int, user_id: str, number: int = 1) -> dict:
         now = now_iso()
-        plan = {"id": plan_id_for(assessment_session), "patient_id": patient_id, "clinic_id": self.r.clinic_id,
+        plan = {"id": plan_id_for(assessment_session, number), "patient_id": patient_id, "clinic_id": self.r.clinic_id,
                 "assessment_session": assessment_session, "status": "empty", "content": None,
                 "content_source": None, "current_version_no": 0, "approved_version_no": None,
-                "last_generation": None, "session_count": 0, "sessions": [],
+                "last_generation": None, "doctor_instructions": "", "care": None,
                 "created_by": user_id, "created_at": now, "updated_by": user_id, "updated_at": now, "version": 1}
         try:
             self._put_new(self._plan_item(plan))
@@ -87,21 +90,33 @@ class TreatmentStore:
             return self.get_plan(patient_id, plan["id"])
         return _from_dynamo(_to_dynamo(plan))
 
+    def next_plan(self, plan: dict, expected: int, user_id: str) -> Tuple[dict, List[dict]]:
+        """The plan as it will be saved, and the writes for it (with its copy for the dashboard)."""
+        plan = {**plan, "updated_at": now_iso(), "updated_by": user_id, "version": expected + 1}
+        ops = [self.r._put_op(self._plan_item(plan), "version = :v", {":v": expected})]
+        if plan.get("care"):
+            care = {**plan["care"], "patient_id": plan["patient_id"], "plan_id": plan["id"]}
+            ops.append(self.r._put_op({"PK": self.pk(plan["patient_id"]), "SK": f"TXCARE#{plan['id']}", "type": "treatment_care",
+                                       "GSI1PK": f"{self.p}#TXCARE", "GSI1SK": f"{plan['patient_id']}#{plan['id']}", **care}))
+        return _from_dynamo(_to_dynamo(plan)), ops
+
+    def list_care(self) -> List[dict]:
+        return [_clean(i) for i in self.t.query_partition("GSI1PK", f"{self.p}#TXCARE", index="GSI1")]
+
     def save_plan(self, plan: dict, expected: int, user_id: str) -> dict:
         plan = {**plan, "updated_at": now_iso(), "updated_by": user_id, "version": expected + 1}
         self._put_versioned(self._plan_item(plan), expected)
         return _from_dynamo(_to_dynamo(plan))
 
-    def add_plan_version(self, plan: dict, content: dict, source: str, status: str, user_id: str,
-                         note: str = "", usage: Optional[dict] = None) -> dict:
+    def plan_version(self, plan: dict, content: dict, source: str, status: str, user_id: str, note: str = "",
+                     usage: Optional[dict] = None) -> Tuple[dict, dict]:
+        """The next entry of the plan's history (never changed afterwards), and the item to store."""
         no = int(plan.get("current_version_no") or 0) + 1
         v = {"plan_id": plan["id"], "patient_id": plan["patient_id"], "no": no, "content": content,
              "source": source, "status": status, "note": note, "usage": usage,
              "content_hash": hashlib.sha256(repr(content).encode()).hexdigest()[:16],
              "created_by": user_id, "created_at": now_iso()}
-        self._put_new({"PK": self.pk(plan["patient_id"]), "SK": f"TXV#{plan['id']}#{no:04d}",
-                       "type": "treatment_plan_version", **v})
-        return v
+        return v, {"PK": self.pk(plan["patient_id"]), "SK": f"TXV#{plan['id']}#{no:04d}", "type": "treatment_plan_version", **v}
 
     def list_plan_versions(self, patient_id: str, plan_id: str) -> List[dict]:
         return self._query(self.pk(patient_id), f"TXV#{plan_id}#", forward=False)
@@ -114,65 +129,24 @@ class TreatmentStore:
                            UpdateExpression="SET #s = :s", ExpressionAttributeNames={"#s": "status"},
                            ExpressionAttributeValues={":s": status}, ConditionExpression="attribute_exists(PK)")
 
-    # ------------------------------------------------------------------ sessions
-    def _session_item(self, s: dict) -> dict:
-        return {"PK": self.pk(s["patient_id"]), "SK": f"TXS#{s['plan_id']}#{s['number']:03d}",
-                "type": "treatment_session", **s}
-
-    def get_session(self, patient_id: str, plan_id: str, number: int) -> Optional[dict]:
-        return self._get(self.pk(patient_id), f"TXS#{plan_id}#{number:03d}")
-
-    def list_sessions(self, patient_id: str, plan_id: str) -> List[dict]:
-        return self._query(self.pk(patient_id), f"TXS#{plan_id}#")
-
-    def create_session(self, plan: dict, number: int, user_id: str, appointment_id: str = "", date: str = "") -> dict:
-        now = now_iso()
-        s = {"id": f"{plan['id']}-s{number:03d}", "plan_id": plan["id"], "patient_id": plan["patient_id"],
-             "clinic_id": self.r.clinic_id, "number": number, "appointment_id": appointment_id, "date": date,
-             "status": "planned", "content": None, "content_source": None, "current_version_no": 0,
-             "approved_version_no": None, "progress": None, "completed_at": None,
-             "created_by": user_id, "created_at": now, "updated_by": user_id, "updated_at": now, "version": 1}
-        self._put_new(self._session_item(s))  # Conflict if this number already exists
-        return _from_dynamo(_to_dynamo(s))
-
-    def save_session(self, s: dict, expected: int, user_id: str) -> dict:
-        s = {**s, "updated_at": now_iso(), "updated_by": user_id, "version": expected + 1}
-        self._put_versioned(self._session_item(s), expected)
-        return _from_dynamo(_to_dynamo(s))
-
-    def add_session_version(self, s: dict, content: dict, source: str, status: str, user_id: str,
-                            note: str = "", usage: Optional[dict] = None) -> dict:
-        no = int(s.get("current_version_no") or 0) + 1
-        v = {"plan_id": s["plan_id"], "session": s["number"], "no": no, "content": content, "source": source,
-             "status": status, "note": note, "usage": usage, "created_by": user_id, "created_at": now_iso()}
-        self._put_new({"PK": self.pk(s["patient_id"]), "SK": f"TXSV#{s['plan_id']}#{s['number']:03d}#{no:04d}",
-                       "type": "treatment_session_version", **v})
-        return v
-
-    def list_session_versions(self, patient_id: str, plan_id: str, number: int) -> List[dict]:
-        return self._query(self.pk(patient_id), f"TXSV#{plan_id}#{number:03d}#", forward=False)
-
-    def get_session_version(self, patient_id: str, plan_id: str, number: int, no: int) -> Optional[dict]:
-        return self._get(self.pk(patient_id), f"TXSV#{plan_id}#{number:03d}#{no:04d}")
-
     # ------------------------------------------------------------------ chat
-    def add_chat(self, patient_id: str, plan_id: str, number: int, msg: dict) -> dict:
+    def add_chat(self, patient_id: str, plan_id: str, msg: dict) -> dict:
         m = {"id": new_id()[:12], "created_at": now_iso(), **msg}
-        self._put_new({"PK": self.pk(patient_id), "SK": f"TXC#{plan_id}#{number:03d}#{m['created_at']}#{m['id']}",
-                       "type": "treatment_chat", "plan_id": plan_id, "session": number, **m})
+        self._put_new({"PK": self.pk(patient_id), "SK": f"TXC#{plan_id}#000#{m['created_at']}#{m['id']}",
+                       "type": "treatment_chat", "plan_id": plan_id, **m})
         return m
 
-    def list_chat(self, patient_id: str, plan_id: str, number: int) -> List[dict]:
-        return self._query(self.pk(patient_id), f"TXC#{plan_id}#{number:03d}#")
+    def list_chat(self, patient_id: str, plan_id: str) -> List[dict]:
+        return self._query(self.pk(patient_id), f"TXC#{plan_id}#000#")
 
-    def update_chat(self, patient_id: str, plan_id: str, number: int, msg: dict, changes: dict,
+    def update_chat(self, patient_id: str, plan_id: str, msg: dict, changes: dict,
                     expect_status: str = "pending") -> None:
         names = {f"#k{i}": k for i, k in enumerate(changes)}
         values = {f":v{i}": v for i, v in enumerate(changes.values())}
         values[":expect"] = expect_status
         try:
             self.t.update_item(
-                Key={"PK": self.pk(patient_id), "SK": f"TXC#{plan_id}#{number:03d}#{msg['created_at']}#{msg['id']}"},
+                Key={"PK": self.pk(patient_id), "SK": f"TXC#{plan_id}#000#{msg['created_at']}#{msg['id']}"},
                 UpdateExpression="SET " + ", ".join(f"#k{i} = :v{i}" for i in range(len(changes))),
                 ConditionExpression="proposal_status = :expect",
                 ExpressionAttributeNames=names, ExpressionAttributeValues=_to_dynamo(values))

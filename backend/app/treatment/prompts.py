@@ -13,6 +13,8 @@ HOUSE RULES (from the clinic's lead physiotherapist)
 - Prioritise active movement over passive modalities. Use manual therapy or modalities only when the findings justify them.
 - Explain the "why" behind every exercise in plain words the patient can understand.
 - Keep home instructions simple enough for the patient to follow alone.
+- The physiotherapist is busy: be brief. Every point is one short line (about 12 words), every list has the 2-4 points that \
+matter most, no filler and nothing said twice.
 
 CLINICAL RULES
 - Use ONLY the information given. Never invent findings, measurements, diagnoses, history or goals. When something \
@@ -22,6 +24,16 @@ needed is missing, say so in missing_information (or in your reply) and plan con
 - Respect age, functional capacity, comorbidities, medications and precautions.
 - Dosage must be realistic and conservative: sets 1-5, reps up to 20, holds up to 60 s, explicit pain limits.
 - Do not assume progress because time has passed. Progress only on documented findings.
+- The physiotherapist's own instructions come before your preferences and before general guidelines. Treat them as fixed \
+clinical constraints: they decide which exercises you choose, their dosage, their modifications and the precautions. If one is \
+unsafe or conflicts with the record, say so plainly; never ignore it silently.
+
+DURATION AND SESSIONS
+- Work out duration_weeks and sessions_per_week for THIS patient from the diagnosis, how long and how severe it is, irritability, \
+strength and movement deficits, age, other illnesses, the goals and the physiotherapist's instructions. There is no standard \
+length: a mild recent problem can need 2-3 weeks, a long-standing or post-operative one 8-12 or more.
+- estimated_sessions = duration_weeks x sessions_per_week. duration_reason names the findings that decided it.
+- These are recommendations. The clinic books appointments separately: never write a plan for single sessions.
 
 CLINIC RESOURCES (hard rule)
 - Use ONLY equipment from the clinic equipment list, written exactly as listed, or no equipment / household items \
@@ -29,7 +41,7 @@ CLINIC RESOURCES (hard rule)
 treadmill when none is listed); choose a clinically suitable alternative with available resources instead.
 - Use only services the clinic offers for manual therapy and modalities.
 - Home exercises must need no clinic equipment.
-- Session blocks must add up exactly to the clinic session length.
+- The clinic exercises must fit in one appointment of the clinic session length.
 
 SAFETY
 - Pain 8/10 or higher: no advanced progressions; focus on symptom management, education and gentle movement.
@@ -44,76 +56,70 @@ graded exercise"). Never invent authors, titles, years, journals or links. Say w
 Write concise, professional clinical English."""
 
 
-def plan_request(ai_ctx: dict, doctor_instructions: str, ack_flags: bool) -> str:
+def _json(value) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _talk(history: list, limit: int = 12, clip: int = 400) -> str:
+    who = {"user": "Physiotherapist", "assistant": "You"}
+    return "\n".join(f"{who[m['role']]}: {m['text'][:clip]}" for m in history[-limit:])
+
+
+def _instructions(text: str) -> str:
+    return "PHYSIOTHERAPIST'S INSTRUCTIONS (fixed clinical constraints, highest priority):\n" + text.strip() if text.strip() else ""
+
+
+def plan_request(ai_ctx: dict, doctor_instructions: str, ack_flags: bool, history: list) -> str:
     parts = [
-        "TASK: Create the overall individual treatment plan and the detailed plan for Session 01.",
-        "Give exercise ids ex1, ex2, ... Phases list their exercise ids. first_session.prescriptions dose the "
-        "exercises used in Session 01 (change = \"new\"). first_session.recommendation = \"start\".",
-        f"first_session.total_minutes must equal {ai_ctx['clinic']['session_minutes']} and blocks must add up to it.",
+        "TASK: Create this patient's individual treatment plan: strategy, phases, exercises, home programme and safety.",
+        "Give exercise ids ex1, ex2, ... Phases list their exercise ids. Choose 5-9 exercises in total.",
         "PATIENT AND CLINIC (de-identified):",
-        json.dumps(ai_ctx, ensure_ascii=False, separators=(",", ":")),
+        _json(ai_ctx),
+        _instructions(doctor_instructions),
+        ("WHAT YOU AND THE PHYSIOTHERAPIST DISCUSSED (what they said counts as instructions too; if they said something is not "
+         "needed, plan without it and don't ask again):\n" + _talk(history, 16, 300)) if history else "",
     ]
     if ai_ctx["safety_flags"]["red_flags"] and ack_flags:
         parts.append("The physiotherapist has reviewed the red flags above and asked for a plan anyway; keep it "
                      "conservative and repeat the need for medical review in safety.precautions.")
-    if doctor_instructions.strip():
-        parts.append("PHYSIOTHERAPIST'S INSTRUCTIONS FOR THIS PLAN (follow them unless unsafe, and say if unsafe):\n"
-                     + doctor_instructions.strip())
-    return "\n\n".join(parts)
+    if doctor_instructions.strip() or history:
+        parts.append("Before you answer, check every exercise against each instruction, and replace or modify the ones that break it.")
+    return "\n\n".join(p for p in parts if p)
 
 
-def next_session_request(ai_ctx: dict, plan: dict, digest: dict, number: int, chat_notes: str) -> str:
-    library = [{k: e.get(k) for k in ("id", "name", "phase", "setting", "sets", "reps", "hold_or_duration",
-                                       "intensity", "equipment", "progression", "easier", "harder")}
-               for e in plan.get("exercises", []) if e.get("review") != "rejected"]
-    body = {
-        "patient_and_clinic": ai_ctx,
-        "approved_plan": {"strategy": plan.get("strategy"), "phases": plan.get("phases"),
-                          "exercise_library": library, "safety": (plan.get("safety") or {}).get("warning_signs")},
-        "previous_sessions": digest["sessions"],
-        "rule_based_recommendation": {"decision": digest["baseline_decision"], "reasons": digest["baseline_reasons"]},
-    }
-    parts = [
-        f"TASK: Plan Session {number:02d} from what actually happened in the previous sessions.",
-        "Decide continue / progress / regress / reassess from the documented findings only. You may disagree with the "
-        "rule-based recommendation, but explain why. If outcomes were not recorded, choose reassess.",
-        "session.prescriptions dose each exercise for this session (change: unchanged/progressed/regressed/modified/new). "
-        "Use existing exercise ids; put any genuinely new exercise in new_exercises with a new id (exN) and list it in "
-        "prescriptions with change \"new\". List stopped exercise ids in discontinued with reasons.",
-        f"session.total_minutes must equal {ai_ctx['clinic']['session_minutes']} and blocks must add up to it.",
-        json.dumps(body, ensure_ascii=False, separators=(",", ":")),
-    ]
-    if chat_notes:
-        parts.append("POINTS AGREED IN EARLIER SESSION DISCUSSIONS WITH THE PHYSIOTHERAPIST:\n" + chat_notes)
-    return "\n\n".join(parts)
+def _plan_for_chat(plan: dict) -> dict:
+    return {**{k: plan.get(k) for k in ("strategy", "phases", "home_programme", "safety", "doctor_notes")},
+            "exercises": [{k: e.get(k) for k in ("id", "name", "purpose", "phase", "setting", "sets", "reps", "hold_or_duration",
+                                                 "frequency", "intensity", "equipment", "review")}
+                          for e in plan.get("exercises", [])]}
 
 
-def chat_request(ai_ctx: dict, plan: dict, session: dict, prev_digest: dict, history: list, message: str) -> str:
-    content = session.get("content") or {}
-    body = {
-        "patient_and_clinic": ai_ctx,
-        "overall_plan": {"strategy": (plan or {}).get("strategy"), "phases": (plan or {}).get("phases"),
-                         "safety": (plan or {}).get("safety"), "doctor_notes": (plan or {}).get("doctor_notes", "")},
-        "this_session": {"number": session["number"], "status": session.get("status"),
-                         "approved": session.get("approved_version_no") is not None,
-                         "objectives": content.get("objectives"), "total_minutes": content.get("total_minutes"),
-                         "blocks": content.get("blocks"),
-                         "exercises": [{k: e.get(k) for k in ("id", "name", "purpose", "sets", "reps",
-                                                              "hold_or_duration", "intensity", "equipment",
-                                                              "setting", "steps", "review")}
-                                       for e in content.get("exercises", [])],
-                         "clinical_notes": content.get("clinical_notes", ""),
-                         "progress": session.get("progress")},
-        "previous_sessions": prev_digest["sessions"],
-    }
-    convo = "\n".join(f"{'Physiotherapist' if m['role'] == 'user' else 'Co-pilot'}: {m['text']}" for m in history[-8:])
-    return "\n\n".join([
-        "You are answering the treating physiotherapist inside this session's chat. Answer the question directly "
-        "using the patient's record. If you suggest changing THIS session's plan, also fill proposal_summary and "
-        "changes (ops on this session's exercises, objectives or notes) so the physiotherapist can approve them; "
-        "otherwise leave proposal_summary empty and changes []. Never claim a change is already applied. For "
-        "update_exercise use 0 / \"\" / [] for anything that stays the same. Use only the clinic's equipment.",
-        "RECORD: " + json.dumps(body, ensure_ascii=False, separators=(",", ":")),
-        ("CONVERSATION SO FAR:\n" + convo) if convo else "",
-        "PHYSIOTHERAPIST'S NEW MESSAGE: " + message,
-    ])
+def chat_request(ai_ctx: dict, instructions: str, plan: dict, approved: bool, history: list, message: str) -> str:
+    """`message` is empty right after the physiotherapist submitted their instructions."""
+    if not plan:
+        task = ("You talk with the treating physiotherapist before their patient's treatment plan is made. Look for what is missing or "
+                "conflicting in the record and in their instructions AND would really change this plan. Ask about at most 3 such "
+                "points in one message, each on its own line with the reason in a few words. Nothing is mandatory: if they answer, "
+                "say it is not needed, or want to go on, accept that and never ask the same thing again.\n"
+                "Set ready=true when nothing important is open, or when they want to go on. Then reply is one short sentence "
+                "that confirms what you will respect in the plan, with no question. Otherwise ready=false.")
+    else:
+        task = ("You answer the treating physiotherapist's questions about this patient and the treatment plan below, directly and "
+                "briefly, from the record.\n"
+                "- To suggest a change to the plan, fill proposal_summary and changes, so that they can approve it with one tap. "
+                "Use exercise ids of the plan. For update_exercise use 0 / \"\" / [] for anything that stays the same. Use set_text "
+                "with a field for goals, priorities, duration, the home programme, precautions or warning signs; the text replaces "
+                "that whole part, so repeat what stays.\n"
+                "- Set ready=true only if they ask to make the whole plan again, or give new information that changes the plan as a "
+                "whole. Then reply is one short sentence, and there are no changes.\n"
+                "- Otherwise ready=false, proposal_summary=\"\" and changes=[]. Never say that a change is already made.")
+    if approved:
+        task += "\nThis plan is approved. It only changes if the physiotherapist approves a change."
+    return "\n\n".join(p for p in [
+        task + "\nUse only the clinic's equipment. Never invent findings.",
+        "RECORD (de-identified): " + _json(ai_ctx),
+        _instructions(instructions),
+        "TREATMENT PLAN: " + _json(_plan_for_chat(plan)) if plan else "",
+        "CONVERSATION SO FAR:\n" + _talk(history) if history else "",
+        "PHYSIOTHERAPIST'S NEW MESSAGE: " + message if message else "They have just submitted their instructions. Give your first message.",
+    ] if p)

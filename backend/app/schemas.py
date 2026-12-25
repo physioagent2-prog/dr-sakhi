@@ -227,6 +227,7 @@ class AppointmentIn(BaseModel):
     status: Literal["Pending", "Confirmed"] = "Pending"
     notes: str = Field(default="", max_length=2000)
     extra: Optional[dict] = None
+    staff_id: str = Field(default="", max_length=64, description="Who takes it: an id from /appointments/options")
 
     @model_validator(mode="after")
     def _schedule_rules(self):
@@ -245,6 +246,7 @@ class AppointmentUpdate(BaseModel):
     status: Optional[AppointmentStatus] = None
     notes: Optional[str] = Field(default=None, max_length=2000)
     extra: Optional[dict] = None
+    staff_id: Optional[str] = Field(default=None, max_length=64, description='"" = nobody chosen')
     version: Optional[int] = None
 
 
@@ -277,7 +279,36 @@ class Appointment(BaseModel):
     # Unix time when a cancelled appointment is deleted for good (the clinic's trash_days after cancelling)
     expires_at: Optional[int] = None
     extra: Optional[dict] = None
+    staff_id: str = ""
+    staff_name: str = ""
+    duration_minutes: int = Field(default=0, description="0 = made before staff could be chosen")
+    plan_id: str = Field(default="", description="The treatment plan it belongs to")
     version: int = 0
+
+
+class ClinicHours(BaseModel):
+    opening_time: str = ""
+    closing_time: str = ""
+    break_start: str = ""
+    break_end: str = ""
+    working_days: List[str] = []
+    holidays: List[str] = []
+    session_minutes: int
+
+
+class Member(BaseModel):
+    id: str
+    user_id: str = ""
+    name: str
+    role: str = ""
+    designation: str = ""
+    qualification: str = ""
+    booked_this_week: int = Field(default=0, description="Appointments in the next 7 days")
+
+
+class SchedulingOptions(BaseModel):
+    hours: ClinicHours
+    members: List[Member]
 
 
 class CancelPreview(BaseModel):
@@ -356,6 +387,26 @@ class DashboardStats(BaseModel):
     today_schedule: List[Appointment]
     pending: List[Appointment]
     trash_days: int = Field(description="Days a cancelled appointment stays in the trash")
+
+
+class PlanOnDashboard(BaseModel):
+    """An approved treatment plan with its appointments. No clinical notes: the front desk sees the dashboard too."""
+    patient_id: str
+    patient_name: str
+    age: Optional[int] = None
+    plan_id: str
+    approved_at: str = ""
+    doctor_name: str = ""
+    staff_name: str = ""
+    duration_weeks: int = 0
+    sessions_per_week: int = 0
+    total_sessions: int = 0
+    status: Literal["Not scheduled", "Scheduled", "In progress", "Completed"]
+    upcoming: int = 0
+    pending: int = 0
+    completed: int = 0
+    cancelled: int = 0
+    next: Optional[Appointment] = None
 
 
 # ---------- AI ----------

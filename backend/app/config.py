@@ -95,8 +95,7 @@ class Settings(BaseSettings):
     AI_DAILY_CHATS_PER_CLINIC: int = 60
     # Output token ceilings per call
     AI_MAX_TOKENS_PLAN: int = 14000
-    AI_MAX_TOKENS_SESSION: int = 7000
-    AI_MAX_TOKENS_CHAT: int = 2500
+    AI_MAX_TOKENS_CHAT: int = 1800  # short answers; also leaves room for a plan in the same minute on the free plan
     AI_MAX_OUTPUT_TOKENS: int = 0  # 0 = no extra cap; set to the model's output limit (e.g. Nova Lite 10000)
 
     # Voice assessments (record or upload audio -> transcript -> clinical notes).

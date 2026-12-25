@@ -1,35 +1,40 @@
-"""AI treatment planning: plans per assessment, numbered sessions, session chat, versions and the PDF.
+"""The Treatment Plan page: instructions, Treatment Assistant, plan with its history, approval with the fee, staff member,
+booking of all sessions, and the PDFs.
 
 Every route: signed-in clinician of the caller's own clinic (owner, admin, doctor), patient looked up through
 the clinic's repository (another clinic's patient is simply "not found"), and an audit entry for each change.
 """
 
+import hashlib
+import json
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
 
-from .. import repository
-from ..repository import CLINICAL_ROLES, Conflict, StaleVersion
+from .. import letterhead, repository, scheduling
+from ..billing.calc import today_ist
+from ..repository import CLINICAL_ROLES, Conflict, SlotTaken, StaleVersion
 from ..security import Context, require_roles
 from ..treatment import context as cx
 from ..treatment import llm, service
 from ..treatment.models import (
     ApproveIn,
+    BookAllIn,
     ChatIn,
     CreatePlanIn,
     DocumentIn,
     GenerateIn,
-    NewSessionIn,
+    InstructionsIn,
     PlanContent,
-    ProgressIn,
     ProposalDecisionIn,
+    RestoreIn,
     SavePlanIn,
-    SaveSessionIn,
-    SessionContent,
+    StaffIn,
 )
-from ..treatment.pdf import build_pdf, page_count
+from ..treatment.pdf import appointment_plan_pdf, build_pdf
 from ..treatment.store import TreatmentStore, plan_id_for
+from .appointments import staff_fields
 from .patients import require_patient, stale
 
 router = APIRouter()
@@ -56,81 +61,74 @@ def _plan(ctx: Context, patient_id: str, plan_id: str) -> dict:
     return plan
 
 
-def _session(ctx: Context, plan: dict, number: int) -> dict:
-    s = _store(ctx).get_session(plan["patient_id"], plan["id"], number)
-    if s is None:
-        raise _err(404, f"Session {number:02d} not found", err_code="session_not_found")
-    return s
-
-
 def _clinical(ctx: Context, patient_id: str, assessment_session: Optional[int]):
     pctx = cx.patient_context(ctx.repo, patient_id, assessment_session)
     res = cx.clinic_resources(ctx.repo)
     return pctx, res, cx.flags(pctx, res)
 
 
-def _summary(s: dict) -> dict:
-    c = s.get("content") or {}
-    return {"number": s["number"], "status": s.get("status"), "date": s.get("date", ""),
-            "approved": s.get("approved_version_no") is not None, "has_plan": bool(c),
-            "recommendation": c.get("recommendation", "")}
+def _appointments(ctx: Context, plan: dict) -> list:
+    """The plan's appointments in the order of the sessions, with the cancelled ones that are still in the trash."""
+    mine = [a for a in ctx.repo.list_patient_appointments(plan["patient_id"], include_cancelled=True)
+            if a.get("plan_id") == plan["id"]]
+    return sorted(mine, key=lambda a: (a["session_number"], a["status"] == "Cancelled", a["date"], a["time"]))
 
 
-def _refresh_plan_sessions(ctx: Context, plan: dict) -> dict:
-    """Keep the plan's session list (used by the sidebar) in step. Retries once on a concurrent edit."""
+def _save(ctx: Context, plan: dict, version: int) -> dict:
+    try:
+        return _store(ctx).save_plan(plan, version, ctx.user_id)
+    except StaleVersion as exc:
+        raise stale(exc) from None
+
+
+def _loaded(ctx: Context, patient_id: str, plan_id: str, version: int) -> dict:
+    """The plan, if nobody saved it since the app loaded `version`."""
+    plan = _plan(ctx, patient_id, plan_id)
+    if plan["version"] != version:
+        raise stale(StaleVersion(plan))
+    return plan
+
+
+def _approved(ctx: Context, patient_id: str, plan_id: str) -> dict:
+    plan = _plan(ctx, patient_id, plan_id)
+    if not plan.get("care"):
+        raise _err(422, "Approve the treatment plan first.", err_code="plan_not_approved")
+    return plan
+
+
+def _save_version(ctx: Context, plan: dict, version: int, content: dict, source: str, note: str, usage: Optional[dict] = None,
+                  state: str = "draft", **changes) -> dict:
+    """Saves new plan content together with its entry in the plan history: both, or none if someone saved in between."""
     st = _store(ctx)
-    for _ in range(3):
-        cur = st.get_plan(plan["patient_id"], plan["id"])
-        sessions = st.list_sessions(plan["patient_id"], plan["id"])
-        cur["sessions"] = [_summary(s) for s in sessions]
-        cur["session_count"] = len(sessions)
-        try:
-            return st.save_plan(cur, cur["version"], ctx.user_id)
-        except StaleVersion:
-            continue
-    return st.get_plan(plan["patient_id"], plan["id"])
-
-
-def _doctor(ctx: Context) -> dict:
-    user = repository.get_user_by_email(ctx.email) or {}
-    prof = ctx.repo.get_clinic_profile() or {}
-    staff = next((m for m in prof.get("staff") or [] if (m.get("email") or "").lower() == ctx.email.lower()), {})
-    creds = staff.get("qualification") or ((prof.get("credentials") or {}).get("owner_qualification")
-                                           if ctx.role == "owner" else "")
-    reg = (prof.get("credentials") or {}).get("council_registration") if ctx.role == "owner" else ""
-    return {"full_name": user.get("full_name") or staff.get("name") or ctx.email, "credentials": creds or "",
-            "registration": reg or ""}
-
-
-def _chat_notes(st: TreatmentStore, plan: dict, before: int) -> str:
-    """What was discussed in earlier sessions' chats (the doctor's points and approved changes)."""
-    out = []
-    for n in range(1, before):
-        for m in st.list_chat(plan["patient_id"], plan["id"], n)[-12:]:
-            if m["role"] == "user":
-                out.append(f"S{n:02d} physiotherapist: {m['text'][:300]}")
-            elif m.get("proposal_status") == "approved":
-                out.append(f"S{n:02d} approved change: {m.get('proposal_summary', '')[:200]}")
-    return "\n".join(out[-16:])
+    ver, item = st.plan_version(plan, content, source, state, ctx.user_id, note, usage)
+    plan = {**plan, "content": content, "content_source": source, "current_version_no": ver["no"], "status": state, **changes}
+    if state == "approved":
+        plan.update({"approved_version_no": ver["no"], "approved_by": ctx.user_id, "approved_at": ver["created_at"]})
+    plan, ops = st.next_plan(plan, version, ctx.user_id)
+    try:
+        ctx.repo.save_together([*ops, ctx.repo._put_op(item, "attribute_not_exists(PK)")])
+    except StaleVersion as exc:
+        raise stale(exc) from None
+    return plan
 
 
 # ============================================================================ overview and context
 
 @router.get("/overview")
 def overview(ctx: Context = Depends(clinician)):
-    """Every patient with their plans and sessions, for the sidebar (two queries for the whole clinic)."""
-    plans = _store(ctx).list_clinic_plans()
-    by_patient = {}
-    for p in plans:
-        by_patient.setdefault(p["patient_id"], []).append(
-            {"id": p["id"], "assessment_session": p["assessment_session"], "status": p["status"],
-             "approved_version_no": p.get("approved_version_no"), "sessions": p.get("sessions", []),
-             "updated_at": p["updated_at"]})
+    """Every patient for the search field, those with a plan first (two queries for the whole clinic)."""
+    plans = {}
+    for p in _store(ctx).list_clinic_plans():     # newest first
+        plans.setdefault(p["patient_id"], p)
     out = []
     for pt in ctx.repo.list_patients():
+        p = plans.get(pt["id"]) or {}
         out.append({"patient_id": pt["id"], "full_name": pt["full_name"], "phone": pt.get("phone", ""),
-                    "plans": sorted(by_patient.get(pt["id"], []), key=lambda x: x["assessment_session"])})
-    out.sort(key=lambda r: (not r["plans"], r["full_name"].lower()))
+                    "age": cx.patient_age(pt), "gender": pt.get("gender", ""),
+                    "status": "approved" if p.get("status") == "approved" else "draft" if p.get("content") else "",
+                    "updated_at": p.get("updated_at", "")})
+    out.sort(key=lambda r: r["full_name"].lower())
+    out.sort(key=lambda r: r["updated_at"], reverse=True)
     return {"patients": out, "ai_enabled": llm.enabled()}
 
 
@@ -139,11 +137,11 @@ def patient_context(patient_id: str, assessment_session: Optional[int] = Query(N
                     ctx: Context = Depends(clinician)):
     require_patient(ctx, patient_id)
     pctx, res, fl = _clinical(ctx, patient_id, assessment_session)
-    plans = _store(ctx).list_patient_plans(patient_id)
+    plans = sorted(_store(ctx).list_patient_plans(patient_id), key=lambda p: p["created_at"], reverse=True)
     ctx.audit("treatment.context.view", "patient", patient_id)
     return {"context": pctx, "clinic": res, "flags": fl,
             "plans": [{"id": p["id"], "assessment_session": p["assessment_session"], "status": p["status"],
-                       "sessions": p.get("sessions", [])} for p in plans]}
+                       "created_at": p["created_at"], "approved_at": p.get("approved_at") or ""} for p in plans]}
 
 
 @router.get("/usage")
@@ -155,16 +153,20 @@ def usage(ctx: Context = Depends(clinician)):
 
 @router.post("/patients/{patient_id}/plans", status_code=status.HTTP_201_CREATED)
 def open_plan(patient_id: str, body: CreatePlanIn, ctx: Context = Depends(clinician)):
-    """Open (or create) the plan for one assessment. Calling it twice returns the same plan."""
+    """Open (or create) the plan for one assessment. Calling it twice returns the same plan. `another` starts a new one
+    once the last one is approved; the old plan and its appointments stay."""
     require_patient(ctx, patient_id)
     a = ctx.repo.get_clinical("assessment", patient_id, body.assessment_session)
     if a is None:
         raise _err(404, f"No assessment for session {body.assessment_session}", err_code="assessment_not_found")
     st = _store(ctx)
-    existing = st.get_plan(patient_id, plan_id_for(body.assessment_session))
-    if existing:
-        return existing
-    plan = st.create_plan(patient_id, body.assessment_session, ctx.user_id)
+    number, existing = 1, st.get_plan(patient_id, plan_id_for(body.assessment_session))
+    while existing:
+        later = st.get_plan(patient_id, plan_id_for(body.assessment_session, number + 1))
+        if later is None and not (body.another and existing.get("care")):
+            return existing
+        number, existing = number + 1, later
+    plan = st.create_plan(patient_id, body.assessment_session, ctx.user_id, number)
     ctx.audit("treatment.plan.create", "patient", patient_id, plan_id=plan["id"])
     return plan
 
@@ -172,13 +174,44 @@ def open_plan(patient_id: str, body: CreatePlanIn, ctx: Context = Depends(clinic
 @router.get("/patients/{patient_id}/plans/{plan_id}")
 def get_plan(patient_id: str, plan_id: str, ctx: Context = Depends(clinician)):
     plan = _plan(ctx, patient_id, plan_id)
-    st = _store(ctx)
-    sessions = st.list_sessions(patient_id, plan_id)
-    doc = st.get_document(patient_id, plan_id)
     ctx.audit("treatment.plan.view", "patient", patient_id, plan_id=plan_id)
-    return {"plan": plan, "sessions": sessions, "pdfs": st.list_pdf_records(patient_id, plan_id)[:10],
-            "document": {"exists": bool(doc), "based_on_version": (doc or {}).get("based_on_version"),
-                         "version": (doc or {}).get("version")}}
+    return {"plan": plan, "chat": _store(ctx).list_chat(patient_id, plan_id), "appointments": _appointments(ctx, plan)}
+
+
+READY = "We can start making the treatment plan."
+MAKE_AGAIN = "OK, I will make the plan again with the new details. Please proceed."
+PLAN_READY = "The treatment plan is ready below. Let me know if you have any question about it."
+
+
+@router.put("/patients/{patient_id}/plans/{plan_id}/instructions")
+def save_instructions(patient_id: str, plan_id: str, body: InstructionsIn, ctx: Context = Depends(clinician)):
+    """Saves the doctor's instructions. The Treatment Assistant then says what is missing, or that the plan can be made."""
+    st = _store(ctx)
+    text = body.instructions.strip()
+    for _ in range(3):      # an autosave of the plan can come in between; these are not the same fields
+        plan = _plan(ctx, patient_id, plan_id)
+        try:
+            plan = st.save_plan({**plan, "doctor_instructions": text}, plan["version"], ctx.user_id)
+            break
+        except StaleVersion:
+            continue
+    else:
+        raise stale(StaleVersion(plan))
+    ctx.audit("treatment.instructions", "patient", patient_id, plan_id=plan_id)
+    if plan.get("content"):
+        kind, reply, usage = "ready", MAKE_AGAIN, None
+    else:
+        pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
+        try:
+            ans, usage = service.chat(ctx.clinic_id, pctx, res, fl, text, None, False, st.list_chat(patient_id, plan_id), "")
+            kind, reply = "ready" if ans.ready else "question", ans.reply
+        except llm.AIError:
+            reply, usage = service.first_message(fl), None
+            kind = "question" if reply else "ready"
+        if kind == "ready":
+            reply = f"{reply}\n{READY}".strip()
+    msg = st.add_chat(patient_id, plan_id, {"role": "assistant", "kind": kind, "text": reply, "proposal_status": "none", "usage": usage})
+    return {"plan": plan, "messages": [msg]}
 
 
 @router.post("/patients/{patient_id}/plans/{plan_id}/generate")
@@ -192,57 +225,32 @@ def generate(patient_id: str, plan_id: str, body: GenerateIn, ctx: Context = Dep
         raise _err(422, "Red flags need your review before a plan is generated.", err_code="red_flags",
                    red_flags=fl["red_flags"])
     st = _store(ctx)
-    import hashlib
-    import json as _json
-    discussion = _chat_notes(st, plan, 2)  # the Session 01 discussion feeds a regenerated plan
-    key = hashlib.sha256(_json.dumps([cx.for_ai(pctx, res, fl), body.doctor_instructions, discussion],
-                                     sort_keys=True, default=str).encode()).hexdigest()[:20]
+    instructions, history = plan.get("doctor_instructions") or "", st.list_chat(patient_id, plan_id)
+    said = [m["text"] for m in history if m["role"] == "user"]
+    key = hashlib.sha256(json.dumps([cx.for_ai(pctx, res, fl), instructions, said],
+                                    sort_keys=True, default=str).encode()).hexdigest()[:20]
     last = plan.get("last_generation") or {}
     if not body.force and last.get("hash") == key and plan.get("content_source") == "ai":
-        return {"plan": plan, "issues": last.get("issues", []), "reused": True, "usage": None}
-    instructions = body.doctor_instructions
-    if discussion:
-        instructions = (instructions + "\n\nEarlier discussion in this patient's session chat:\n" + discussion).strip()
+        return {"plan": plan, "issues": last.get("issues", []), "reused": True, "messages": []}
     try:
-        content, session_content, issues, usage = service.generate_plan(
-            ctx.clinic_id, pctx, res, fl, instructions, body.acknowledge_flags)
+        content, issues, usage = service.generate_plan(ctx.clinic_id, pctx, res, fl, instructions, body.acknowledge_flags, history)
     except llm.AIError as e:
         ctx.audit("treatment.plan.generate_failed", "patient", patient_id, plan_id=plan_id, code=e.code)
         raise _ai_err(e) from None
-    ver = st.add_plan_version(plan, content, "ai", "draft", ctx.user_id, "AI draft", usage)
-    plan.update({"content": content, "content_source": "ai", "current_version_no": ver["no"], "status": "draft",
-                 "last_generation": {"hash": key, "at": ver["created_at"], "issues": issues, "usage": usage,
-                                     "red_flags_acknowledged": bool(fl["red_flags"] and body.acknowledge_flags)}})
-    try:
-        plan = st.save_plan(plan, plan["version"], ctx.user_id)
-    except StaleVersion as exc:
-        raise stale(exc) from None
-    # Session 01 gets the AI's first-session plan, unless it was already completed
-    s1 = st.get_session(patient_id, plan_id, 1)
-    if s1 is None:
-        try:
-            s1 = st.create_session(plan, 1, ctx.user_id)
-        except Conflict:
-            s1 = st.get_session(patient_id, plan_id, 1)
-    if s1.get("status") != "completed":
-        sv = st.add_session_version(s1, session_content, "ai", "draft", ctx.user_id, "AI draft")
-        s1.update({"content": session_content, "content_source": "ai", "current_version_no": sv["no"]})
-        try:
-            st.save_session(s1, s1["version"], ctx.user_id)
-        except StaleVersion:
-            issues.append("Session 01 was being edited by someone else; its AI draft is in its version history.")
-    plan = _refresh_plan_sessions(ctx, plan)
-    ctx.audit("treatment.plan.generate", "patient", patient_id, plan_id=plan_id, version=ver["no"],
+    fresh = _plan(ctx, patient_id, plan_id)      # making it takes a while: something else may have been saved meanwhile
+    plan = _save_version(ctx, fresh, fresh["version"], content, "ai", "New plan", usage, last_generation={
+        "hash": key, "at": repository.now_iso(), "issues": issues, "usage": usage,
+        "red_flags_acknowledged": bool(fl["red_flags"] and body.acknowledge_flags)})
+    msg = st.add_chat(patient_id, plan_id, {"role": "assistant", "kind": "plan_ready", "text": PLAN_READY, "proposal_status": "none"})
+    ctx.audit("treatment.plan.generate", "patient", patient_id, plan_id=plan_id, version=plan["current_version_no"],
               model=usage.get("model"), usd=str(usage.get("usd")), red_flags=",".join(fl["red_flags"]))
-    return {"plan": plan, "issues": issues, "reused": False, "usage": usage}
+    return {"plan": plan, "issues": issues, "reused": False, "messages": [msg]}
 
 
 @router.put("/patients/{patient_id}/plans/{plan_id}")
 def save_plan(patient_id: str, plan_id: str, body: SavePlanIn, ctx: Context = Depends(clinician)):
-    """Doctor edits. Autosave sends snapshot=false (no new version); 'Save version' sends snapshot=true."""
-    plan = _plan(ctx, patient_id, plan_id)
-    if plan["version"] != body.version:
-        raise stale(StaleVersion(plan))
+    """Doctor edits. Autosave sends snapshot=false; "Save to history" sends snapshot=true."""
+    plan = _loaded(ctx, patient_id, plan_id, body.version)
     pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
     content, issues = service.check_plan(body.content.model_dump(), res, fl)
     for e in content["exercises"]:
@@ -251,25 +259,19 @@ def save_plan(patient_id: str, plan_id: str, body: SavePlanIn, ctx: Context = De
             if old and {k: old.get(k) for k in ("sets", "reps", "steps", "intensity", "hold_or_duration")} != \
                     {k: e.get(k) for k in ("sets", "reps", "steps", "intensity", "hold_or_duration")}:
                 e["source"] = "doctor"
-    plan.update({"content": content, "content_source": "doctor",
-                 "status": "draft" if plan["status"] in ("approved", "draft", "empty") else plan["status"]})
-    if body.snapshot:
-        ver = _store(ctx).add_plan_version(plan, content, "doctor", "draft", ctx.user_id, body.note or "Doctor edit")
-        plan["current_version_no"] = ver["no"]
-    try:
-        plan = _store(ctx).save_plan(plan, body.version, ctx.user_id)
-    except StaleVersion as exc:
-        raise stale(exc) from None
-    if body.snapshot:
+    if not body.snapshot:
+        plan = _save(ctx, {**plan, "content": content, "content_source": "doctor", "status": "draft"}, body.version)
+    else:
+        plan = _save_version(ctx, plan, body.version, content, "doctor", body.note or "Your changes")
         ctx.audit("treatment.plan.edit", "patient", patient_id, plan_id=plan_id, version=plan["current_version_no"])
     return {"plan": plan, "issues": issues}
 
 
 @router.post("/patients/{patient_id}/plans/{plan_id}/approve")
 def approve_plan(patient_id: str, plan_id: str, body: ApproveIn, ctx: Context = Depends(clinician)):
-    plan = _plan(ctx, patient_id, plan_id)
-    if plan["version"] != body.version:
-        raise stale(StaleVersion(plan))
+    """The doctor's approval: locks this version of the plan and keeps its duration, sessions, fee and doctor in `care`,
+    which the appointments, the dashboard and the PDF use. A staff member chosen earlier stays."""
+    plan = _loaded(ctx, patient_id, plan_id, body.version)
     if not plan.get("content"):
         raise _err(422, "There is no plan to approve yet.", err_code="nothing_to_approve")
     pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
@@ -279,30 +281,127 @@ def approve_plan(patient_id: str, plan_id: str, body: ApproveIn, ctx: Context = 
     kept = [e for e in content["exercises"] if e.get("review") != "rejected"]
     if not kept:
         raise _err(422, "Keep at least one exercise in the plan.", err_code="plan_has_issues", issues=[])
+    strategy = content["strategy"]
+    if not (strategy["duration_weeks"] > 0 and strategy["sessions_per_week"] > 0 and 0 < strategy["estimated_sessions"] <= 300):
+        raise _err(422, "Fill the weeks and the sessions under Strategy.", err_code="plan_has_issues", issues=[])
+    team = scheduling.members(ctx.repo)
+    doctor = next((m for m in team if (m["id"] == body.doctor_id if body.doctor_id else m["user_id"] == ctx.user_id)), None)
+    if doctor is None:
+        raise _err(422, "This doctor is not active in your clinic. Choose someone else.", err_code="staff_not_active")
     for e in kept:
         e["review"] = "approved"
-    st = _store(ctx)
-    ver = st.add_plan_version(plan, content, plan.get("content_source") or "doctor", "approved", ctx.user_id,
-                              body.note or "Approved")
-    if plan.get("approved_version_no"):
-        try:
-            st.mark_version(patient_id, plan_id, plan["approved_version_no"], "superseded")
-        except Exception:  # noqa: BLE001
-            pass
-    plan.update({"content": content, "status": "approved", "current_version_no": ver["no"],
-                 "approved_version_no": ver["no"], "approved_by": ctx.user_id, "approved_at": ver["created_at"]})
-    try:
-        plan = st.save_plan(plan, body.version, ctx.user_id)
-    except StaleVersion as exc:
-        raise stale(exc) from None
-    ctx.audit("treatment.plan.approve", "patient", patient_id, plan_id=plan_id, version=ver["no"])
+    replaced = plan.get("approved_version_no")
+    care = {"staff_id": "", "staff_name": "", "staff_designation": "", **(plan.get("care") or {}),
+            "doctor_id": doctor["id"], "doctor_name": doctor["name"],
+            "doctor_designation": doctor["qualification"] or doctor["designation"], "fee_paise": body.fee_paise,
+            "duration_weeks": strategy["duration_weeks"], "sessions_per_week": strategy["sessions_per_week"],
+            "total_sessions": strategy["estimated_sessions"], "approved_at": repository.now_iso()}
+    plan = _save_version(ctx, plan, body.version, content, plan.get("content_source") or "doctor", body.note or "Approved",
+                         state="approved", care=care)
+    if replaced:
+        _store(ctx).mark_version(patient_id, plan_id, replaced, "superseded")
+    ctx.audit("treatment.plan.approve", "patient", patient_id, plan_id=plan_id, version=plan["approved_version_no"],
+              fee_paise=body.fee_paise)
     return {"plan": plan}
 
+
+# ============================================================================ staff member and appointments
+
+def _conflict(problems: list, message: str) -> HTTPException:
+    return _err(409, message, err_code="booking_conflicts", conflicts=problems)
+
+
+def _why_not(repo, wanted: list, exclude_ids=frozenset()) -> list:
+    """What is wrong with each wanted appointment: the clinic is closed, or someone is booked. Checked before anything is
+    saved, so the doctor sees all of it at once. The save itself checks the times again."""
+    hours = scheduling.hours(repo)
+    days = sorted(w["date"] for w in wanted)
+    booked = repo.list_appointments(date_from=days[0], date_to=days[-1])
+    problems, taken = [], []
+    for w in wanted:
+        reason = scheduling.closed_reason(hours, w["date"], w["time"], repository.appointment_minutes(w))
+        clash = None if reason else repository.clash_in(booked, w, exclude_ids) or repository.clash_in(taken, w)
+        if clash:
+            who = w["staff_name"] if clash.get("staff_id") == w["staff_id"] else "This time"
+            reason = f"{who} is already booked at {scheduling.clock(clash['time'])} for {clash['patient_name']}."
+        if reason:
+            problems.append({"session_number": w["session_number"], "date": w["date"], "time": w["time"], "message": reason})
+        taken.append(w)
+    return problems
+
+
+@router.put("/patients/{patient_id}/plans/{plan_id}/staff")
+def assign_staff(patient_id: str, plan_id: str, body: StaffIn, ctx: Context = Depends(clinician)):
+    """Who treats the patient. Coming appointments go to the new person too, all or none."""
+    plan = _approved(ctx, patient_id, plan_id)
+    who = staff_fields(ctx, body.staff_id)
+    designation = scheduling.member(ctx.repo, body.staff_id)["designation"]
+    before = plan["care"].get("staff_id")
+    today = today_ist().isoformat()
+    coming = [a for a in _appointments(ctx, plan) if a["status"] in ("Pending", "Confirmed") and a["date"] >= today
+              and a.get("staff_id") != body.staff_id] if body.move_appointments and before else []
+    changes = {"staff_id": who["staff_id"], "staff_name": who["staff_name"]}
+    moved = [(a, ctx.repo.changed_appointment(a, changes)) for a in coming]
+    if moved:
+        problems = _why_not(ctx.repo, [new for _, new in moved], {a["id"] for a in coming})
+        if problems:
+            raise _conflict(problems, f"{who['staff_name']} is not free for {len(problems)} of the {len(moved)} coming appointments.")
+    plan["care"].update({**changes, "staff_designation": designation})
+    plan, ops = _store(ctx).next_plan(plan, plan["version"], ctx.user_id)
+    _save_booking(ctx, moved, ops)
+    ctx.audit("treatment.staff", "patient", patient_id, plan_id=plan_id, staff=who["staff_name"], moved=len(moved))
+    return {"plan": plan, "appointments": _appointments(ctx, plan)}
+
+
+def _save_booking(ctx: Context, pairs: list, ops: list) -> None:
+    try:
+        if pairs:
+            ctx.repo.save_appointments(pairs, ops)
+        else:
+            ctx.repo.save_together(ops)
+    except SlotTaken as exc:
+        a = exc.appt or {}
+        problem = {"session_number": a.get("session_number"), "date": a.get("date"), "time": a.get("time"),
+                   "message": "This time was just booked by someone else."}
+        raise _conflict([problem], "A time was just booked by someone else. Nothing was saved.") from None
+    except StaleVersion as exc:
+        raise stale(exc) from None
+
+
+@router.post("/patients/{patient_id}/plans/{plan_id}/appointments", status_code=status.HTTP_201_CREATED)
+def book_all(patient_id: str, plan_id: str, body: BookAllIn, ctx: Context = Depends(clinician)):
+    """Books the sessions of an approved plan in one step: every one of them, or none."""
+    plan = _approved(ctx, patient_id, plan_id)
+    if not plan["care"].get("staff_id"):
+        raise _err(422, "Choose the staff member first.", err_code="staff_missing")
+    patient = require_patient(ctx, patient_id)
+    has = {a["session_number"] for a in _appointments(ctx, plan) if a["status"] != "Cancelled"}
+    numbers = [i.session_number for i in body.items]
+    again = sorted(has & set(numbers))
+    if again or len(set(numbers)) < len(numbers):
+        raise _err(409, f"Session {again[0]} already has an appointment. Reload the page." if again
+                   else "Two appointments have the same session number.", err_code="session_booked")
+    staff = {i: staff_fields(ctx, i) for i in {x.staff_id or plan["care"]["staff_id"] for x in body.items}}
+    wanted = [{"patient_id": patient_id, "patient_name": patient["full_name"], "plan_id": plan_id, "date": x.date.isoformat(),
+               "time": x.time, "status": x.status, "session_type": f"Session {x.session_number}",
+               "session_number": x.session_number, "notes": "", "extra": None, **staff[x.staff_id or plan["care"]["staff_id"]]}
+              for x in body.items]
+    problems = _why_not(ctx.repo, wanted)
+    if problems:
+        raise _conflict(problems, "Some times can't be booked. Nothing was saved.")
+    new = [ctx.repo.new_appointment(w, patient["full_name"]) for w in wanted]
+    _save_booking(ctx, [(None, a) for a in new], [])
+    ctx.repo.keep_patient(patient_id)
+    ctx.audit("treatment.appointments", "patient", patient_id, plan_id=plan_id, booked=len(new))
+    return {"appointments": _appointments(ctx, plan)}
+
+
+# ============================================================================ plan history
 
 @router.get("/patients/{patient_id}/plans/{plan_id}/versions")
 def plan_versions(patient_id: str, plan_id: str, ctx: Context = Depends(clinician)):
     _plan(ctx, patient_id, plan_id)
-    return [{k: v for k, v in x.items() if k != "content"} for x in _store(ctx).list_plan_versions(patient_id, plan_id)]
+    return [{k: v for k, v in x.items() if k not in ("content", "usage")} for x in _store(ctx).list_plan_versions(patient_id, plan_id)]
 
 
 @router.get("/patients/{patient_id}/plans/{plan_id}/versions/{no}")
@@ -315,265 +414,98 @@ def plan_version(patient_id: str, plan_id: str, no: int, ctx: Context = Depends(
 
 
 @router.post("/patients/{patient_id}/plans/{plan_id}/versions/{no}/restore")
-def restore_version(patient_id: str, plan_id: str, no: int, body: ApproveIn, ctx: Context = Depends(clinician)):
+def restore_version(patient_id: str, plan_id: str, no: int, body: RestoreIn, ctx: Context = Depends(clinician)):
     """Bring an earlier version back as the editable draft (a new version; nothing is overwritten)."""
-    plan = _plan(ctx, patient_id, plan_id)
-    if plan["version"] != body.version:
-        raise stale(StaleVersion(plan))
+    plan = _loaded(ctx, patient_id, plan_id, body.version)
     st = _store(ctx)
     v = st.get_plan_version(patient_id, plan_id, no)
     if not v:
         raise _err(404, "Version not found", err_code="version_not_found")
-    ver = st.add_plan_version(plan, v["content"], "doctor", "draft", ctx.user_id, f"Restored from version {no}")
-    plan.update({"content": v["content"], "content_source": "doctor", "current_version_no": ver["no"],
-                 "status": "draft"})
-    plan = st.save_plan(plan, body.version, ctx.user_id)
-    ctx.audit("treatment.plan.restore", "patient", patient_id, plan_id=plan_id, from_version=no, version=ver["no"])
+    plan = _save_version(ctx, plan, body.version, v["content"], "doctor", "Brought back an earlier plan")
+    ctx.audit("treatment.plan.restore", "patient", patient_id, plan_id=plan_id, from_version=no, version=plan["current_version_no"])
     return {"plan": plan}
 
 
-# ============================================================================ sessions
+# ============================================================================ Treatment Assistant
 
-@router.post("/patients/{patient_id}/plans/{plan_id}/sessions", status_code=status.HTTP_201_CREATED)
-def new_session(patient_id: str, plan_id: str, body: NewSessionIn, ctx: Context = Depends(clinician)):
+@router.post("/patients/{patient_id}/plans/{plan_id}/chat")
+def chat(patient_id: str, plan_id: str, body: ChatIn, ctx: Context = Depends(clinician)):
     plan = _plan(ctx, patient_id, plan_id)
     st = _store(ctx)
-    sessions = st.list_sessions(patient_id, plan_id)
-    if sessions and not sessions[-1].get("content"):
-        raise _err(422, f"Session {sessions[-1]['number']:02d} has no plan yet. Plan it before adding another.",
-                   err_code="previous_session_empty")
-    number = (sessions[-1]["number"] + 1) if sessions else 1
+    pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
+    content = plan.get("content")
     try:
-        s = st.create_session(plan, number, ctx.user_id, body.appointment_id, body.date)
+        ans, usage = service.chat(ctx.clinic_id, pctx, res, fl, plan.get("doctor_instructions") or "", content,
+                                  plan["status"] == "approved", st.list_chat(patient_id, plan_id), body.message)
+        reply, ready = ans.reply, ans.ready
+    except llm.AIError as e:
+        if not (service.AGAIN if content else service.GO_ON).search(body.message):
+            raise _ai_err(e) from None
+        ans, usage, reply, ready = None, None, "", True         # they only want to go on: no need to wait for the model
+    if ready:
+        reply = MAKE_AGAIN if content else f"{reply}\n{READY}".strip()
+    q = st.add_chat(patient_id, plan_id, {"role": "user", "text": body.message, "by": ctx.user_id})
+    changes = [c.model_dump() for c in ans.changes] if ans and content and ans.proposal_summary else []
+    a = st.add_chat(patient_id, plan_id, {
+        "role": "assistant", "text": reply, "kind": "ready" if ready else "answer" if content else "question",
+        "proposal_summary": ans.proposal_summary if changes else "", "changes": changes,
+        "proposal_status": "pending" if changes else "none", "usage": usage})
+    ctx.audit("treatment.chat", "patient", patient_id, plan_id=plan_id, usd=str((usage or {}).get("usd")), proposal=str(bool(changes)))
+    return {"messages": [q, a]}
+
+
+@router.post("/patients/{patient_id}/plans/{plan_id}/chat/{message_id}/decision")
+def chat_decision(patient_id: str, plan_id: str, message_id: str, body: ProposalDecisionIn, ctx: Context = Depends(clinician)):
+    """The doctor approves or rejects a change the assistant suggested. An approved change goes into the draft; an approved
+    plan stays as it is in the history until the doctor approves the plan again."""
+    plan = _plan(ctx, patient_id, plan_id)
+    st = _store(ctx)
+    msg = next((m for m in st.list_chat(patient_id, plan_id) if m["id"] == message_id), None)
+    if not msg or msg.get("proposal_status") != "pending" or not plan.get("content"):
+        raise _err(404, "This suggestion was already answered.", err_code="proposal_not_found")
+    accepted = body.decision == "approve"
+    try:
+        st.update_chat(patient_id, plan_id, msg, {"proposal_status": "approved" if accepted else "rejected", "decided_by": ctx.user_id})
     except Conflict:
-        raise _err(409, f"Session {number:02d} was just created by someone else. Reload.", err_code="session_exists") from None
-    _refresh_plan_sessions(ctx, plan)
-    ctx.audit("treatment.session.create", "patient", patient_id, plan_id=plan_id, session=number)
-    return s
-
-
-@router.get("/patients/{patient_id}/plans/{plan_id}/sessions/{number}")
-def get_session(patient_id: str, plan_id: str, number: int, ctx: Context = Depends(clinician)):
-    plan = _plan(ctx, patient_id, plan_id)
-    s = _session(ctx, plan, number)
-    st = _store(ctx)
-    digest = cx.progress_digest(st.list_sessions(patient_id, plan_id), number)
-    return {"session": s, "chat": st.list_chat(patient_id, plan_id, number),
-            "versions": [{k: v for k, v in x.items() if k != "content"}
-                         for x in st.list_session_versions(patient_id, plan_id, number)],
-            "previous": digest}
-
-
-@router.post("/patients/{patient_id}/plans/{plan_id}/sessions/{number}/generate")
-def generate_session(patient_id: str, plan_id: str, number: int, body: GenerateIn, ctx: Context = Depends(clinician)):
-    plan = _plan(ctx, patient_id, plan_id)
-    s = _session(ctx, plan, number)
-    if number == 1:
-        raise _err(422, "Session 01 is planned with the overall plan. Use Generate AI Treatment Plan.",
-                   err_code="use_plan_generate")
-    if not plan.get("approved_version_no"):
-        raise _err(422, "Approve the overall treatment plan first.", err_code="plan_not_approved")
-    if s.get("status") == "completed":
-        raise _err(422, "This session is already completed.", err_code="session_completed")
-    st = _store(ctx)
-    approved = st.get_plan_version(patient_id, plan_id, plan["approved_version_no"])
-    pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
-    digest = cx.progress_digest(st.list_sessions(patient_id, plan_id), number)
-    try:
-        content, issues, usage = service.generate_next_session(
-            ctx.clinic_id, pctx, res, fl, approved["content"], digest, number, _chat_notes(st, plan, number))
-    except llm.AIError as e:
-        raise _ai_err(e) from None
-    if body.doctor_instructions:
-        content["clinical_notes"] = (content.get("clinical_notes", "") + "\nDoctor's request: "
-                                     + body.doctor_instructions).strip()
-    sv = st.add_session_version(s, content, "ai", "draft", ctx.user_id, "AI draft", usage)
-    s.update({"content": content, "content_source": "ai", "current_version_no": sv["no"],
-              "baseline": {"decision": digest["baseline_decision"], "reasons": digest["baseline_reasons"]}})
-    try:
-        s = st.save_session(s, s["version"], ctx.user_id)
-    except StaleVersion as exc:
-        raise stale(exc) from None
-    _refresh_plan_sessions(ctx, plan)
-    ctx.audit("treatment.session.generate", "patient", patient_id, plan_id=plan_id, session=number,
-              usd=str(usage.get("usd")), decision=content.get("recommendation"))
-    return {"session": s, "issues": issues, "usage": usage, "previous": digest}
-
-
-@router.put("/patients/{patient_id}/plans/{plan_id}/sessions/{number}")
-def save_session(patient_id: str, plan_id: str, number: int, body: SaveSessionIn, ctx: Context = Depends(clinician)):
-    plan = _plan(ctx, patient_id, plan_id)
-    s = _session(ctx, plan, number)
-    if s["version"] != body.version:
-        raise stale(StaleVersion(s))
-    pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
-    content = body.content.model_dump()
-    issues = service.check_session(content, res, fl)
-    s.update({"content": content, "content_source": "doctor"})
-    st = _store(ctx)
-    if body.snapshot:
-        sv = st.add_session_version(s, content, "doctor", "draft", ctx.user_id, body.note or "Doctor edit")
-        s["current_version_no"] = sv["no"]
-    try:
-        s = st.save_session(s, body.version, ctx.user_id)
-    except StaleVersion as exc:
-        raise stale(exc) from None
-    if body.snapshot:
-        ctx.audit("treatment.session.edit", "patient", patient_id, plan_id=plan_id, session=number)
-        _refresh_plan_sessions(ctx, plan)
-    return {"session": s, "issues": issues}
-
-
-@router.post("/patients/{patient_id}/plans/{plan_id}/sessions/{number}/approve")
-def approve_session(patient_id: str, plan_id: str, number: int, body: ApproveIn, ctx: Context = Depends(clinician)):
-    plan = _plan(ctx, patient_id, plan_id)
-    s = _session(ctx, plan, number)
-    if s["version"] != body.version:
-        raise stale(StaleVersion(s))
-    if not s.get("content"):
-        raise _err(422, "This session has no plan yet.", err_code="nothing_to_approve")
-    pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
-    content = SessionContent.model_validate(s["content"]).model_dump()
-    issues = service.check_session(content, res, fl)
-    if issues:
-        raise _err(422, "Fix these before approving the session.", err_code="session_has_issues", issues=issues)
-    for e in content["exercises"]:
-        if e.get("review") != "rejected":
-            e["review"] = "approved"
-    st = _store(ctx)
-    sv = st.add_session_version(s, content, s.get("content_source") or "doctor", "approved", ctx.user_id,
-                                body.note or "Approved")
-    s.update({"content": content, "current_version_no": sv["no"], "approved_version_no": sv["no"],
-              "approved_by": ctx.user_id, "approved_at": sv["created_at"]})
-    try:
-        s = st.save_session(s, body.version, ctx.user_id)
-    except StaleVersion as exc:
-        raise stale(exc) from None
-    _refresh_plan_sessions(ctx, plan)
-    ctx.audit("treatment.session.approve", "patient", patient_id, plan_id=plan_id, session=number, version=sv["no"])
-    return {"session": s}
-
-
-@router.put("/patients/{patient_id}/plans/{plan_id}/sessions/{number}/progress")
-def record_progress(patient_id: str, plan_id: str, number: int, body: ProgressIn, ctx: Context = Depends(clinician)):
-    """What actually happened: completion, pain, feedback, findings. This is what Session N+1 is planned from."""
-    plan = _plan(ctx, patient_id, plan_id)
-    s = _session(ctx, plan, number)
-    if s["version"] != body.version:
-        raise stale(StaleVersion(s))
-    ids = {e["id"] for e in (s.get("content") or {}).get("exercises", [])}
-    pr = body.progress.model_dump()
-    pr["completed_exercise_ids"] = [i for i in pr["completed_exercise_ids"] if i in ids]
-    s.update({"progress": pr, "status": "completed" if body.completed else "planned",
-              "completed_at": repository.now_iso() if body.completed else None, "progress_by": ctx.user_id})
-    try:
-        s = _store(ctx).save_session(s, body.version, ctx.user_id)
-    except StaleVersion as exc:
-        raise stale(exc) from None
-    _refresh_plan_sessions(ctx, plan)
-    ctx.audit("treatment.session.progress", "patient", patient_id, plan_id=plan_id, session=number,
-              completed=str(body.completed))
-    return {"session": s}
-
-
-@router.get("/patients/{patient_id}/plans/{plan_id}/sessions/{number}/versions/{no}")
-def session_version(patient_id: str, plan_id: str, number: int, no: int, ctx: Context = Depends(clinician)):
-    _plan(ctx, patient_id, plan_id)
-    v = _store(ctx).get_session_version(patient_id, plan_id, number, no)
-    if not v:
-        raise _err(404, "Version not found", err_code="version_not_found")
-    return v
-
-
-@router.post("/patients/{patient_id}/plans/{plan_id}/sessions/{number}/versions/{no}/restore")
-def restore_session_version(patient_id: str, plan_id: str, number: int, no: int, body: ApproveIn,
-                            ctx: Context = Depends(clinician)):
-    plan = _plan(ctx, patient_id, plan_id)
-    s = _session(ctx, plan, number)
-    if s["version"] != body.version:
-        raise stale(StaleVersion(s))
-    st = _store(ctx)
-    v = st.get_session_version(patient_id, plan_id, number, no)
-    if not v:
-        raise _err(404, "Version not found", err_code="version_not_found")
-    sv = st.add_session_version(s, v["content"], "doctor", "draft", ctx.user_id, f"Restored from version {no}")
-    s.update({"content": v["content"], "content_source": "doctor", "current_version_no": sv["no"]})
-    s = st.save_session(s, body.version, ctx.user_id)
-    ctx.audit("treatment.session.restore", "patient", patient_id, plan_id=plan_id, session=number, from_version=no)
-    return {"session": s}
-
-
-# ============================================================================ session chat
-
-@router.post("/patients/{patient_id}/plans/{plan_id}/sessions/{number}/chat")
-def chat(patient_id: str, plan_id: str, number: int, body: ChatIn, ctx: Context = Depends(clinician)):
-    plan = _plan(ctx, patient_id, plan_id)
-    s = _session(ctx, plan, number)
-    st = _store(ctx)
-    pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
-    history = st.list_chat(patient_id, plan_id, number)
-    digest = cx.progress_digest(st.list_sessions(patient_id, plan_id), number)
-    plan_content = plan.get("content")
-    try:
-        ans, usage = service.chat(ctx.clinic_id, pctx, res, fl, plan_content, s, digest, history, body.message)
-    except llm.AIError as e:
-        raise _ai_err(e) from None
-    q = st.add_chat(patient_id, plan_id, number, {"role": "user", "text": body.message, "by": ctx.user_id})
-    changes = [c.model_dump() for c in ans.changes] if ans.proposal_summary and ans.changes else []
-    a = st.add_chat(patient_id, plan_id, number, {
-        "role": "assistant", "text": ans.reply, "proposal_summary": ans.proposal_summary if changes else "",
-        "changes": changes, "proposal_status": "pending" if changes else "none",
-        "based_on_session_version": s["version"], "usage": usage})
-    ctx.audit("treatment.chat", "patient", patient_id, plan_id=plan_id, session=number, usd=str(usage.get("usd")),
-              proposal=str(bool(changes)))
-    return {"messages": [q, a], "usage": usage}
-
-
-@router.post("/patients/{patient_id}/plans/{plan_id}/sessions/{number}/chat/{message_id}/decision")
-def chat_decision(patient_id: str, plan_id: str, number: int, message_id: str, body: ProposalDecisionIn,
-                  ctx: Context = Depends(clinician)):
-    """The doctor approves or rejects a change the chat proposed. Approving makes a new session version
-    (doctor-approved source "chat"); it never silently replaces an approved plan."""
-    plan = _plan(ctx, patient_id, plan_id)
-    s = _session(ctx, plan, number)
-    st = _store(ctx)
-    msg = next((m for m in st.list_chat(patient_id, plan_id, number) if m["id"] == message_id), None)
-    if not msg or msg.get("proposal_status") != "pending":
-        raise _err(404, "No pending proposal with that id.", err_code="proposal_not_found")
-    if body.decision == "reject":
+        raise _err(409, "This suggestion was already answered.", err_code="proposal_decided") from None
+    applied, issues = [], []
+    if accepted:
+        pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
+        content, applied, issues = service.apply_changes(plan["content"], msg.get("changes", []), res, fl)
         try:
-            st.update_chat(patient_id, plan_id, number, msg, {"proposal_status": "rejected", "decided_by": ctx.user_id})
-        except Conflict:
-            raise _err(409, "This proposal was already decided.", err_code="proposal_decided") from None
-        ctx.audit("treatment.chat.reject", "patient", patient_id, plan_id=plan_id, session=number)
-        return {"session": s, "applied": []}
-    pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
-    content, notes = service.apply_changes(s.get("content") or SessionContent().model_dump(), msg.get("changes", []),
-                                           res, fl)
-    sv = st.add_session_version(s, content, "chat", "draft", ctx.user_id, "Chat proposal: " + msg.get("proposal_summary", ""))
-    s.update({"content": content, "content_source": "chat", "current_version_no": sv["no"]})
-    try:
-        s = st.save_session(s, s["version"], ctx.user_id)
-    except StaleVersion as exc:
-        raise stale(exc) from None
-    try:
-        st.update_chat(patient_id, plan_id, number, msg, {"proposal_status": "approved", "decided_by": ctx.user_id})
-    except Conflict:
-        pass
-    ctx.audit("treatment.chat.approve", "patient", patient_id, plan_id=plan_id, session=number, version=sv["no"])
-    return {"session": s, "applied": notes}
+            plan = _save_version(ctx, plan, plan["version"], content, "chat", msg.get("proposal_summary", ""))
+        except HTTPException:
+            st.update_chat(patient_id, plan_id, msg, {"proposal_status": "pending"}, "approved")    # it can be tapped again
+            raise
+    ctx.audit(f"treatment.chat.{body.decision}", "patient", patient_id, plan_id=plan_id)
+    return {"plan": plan, "applied": applied, "issues": issues}
 
 
 # ============================================================================ document and PDF
 
 def _fresh_document(ctx: Context, plan: dict) -> dict:
-    st = _store(ctx)
-    approved = st.get_plan_version(plan["patient_id"], plan["id"], plan["approved_version_no"])
+    approved = _store(ctx).get_plan_version(plan["patient_id"], plan["id"], plan["approved_version_no"])
     patient = require_patient(ctx, plan["patient_id"])
-    res = cx.clinic_resources(ctx.repo)
     a = ctx.repo.get_clinical("assessment", plan["patient_id"], plan["assessment_session"])
-    return service.build_document(patient, res, plan, approved, st.list_sessions(plan["patient_id"], plan["id"]),
-                                  a, _doctor(ctx))
+    return service.build_document(patient, cx.clinic_resources(ctx.repo), approved, a, _doctor(ctx, plan))
+
+
+def _doctor(ctx: Context, plan: dict) -> dict:
+    """The doctor who is responsible for the plan. The council number in the clinic profile is the owner's."""
+    care = plan.get("care") or {}
+    who = scheduling.member(ctx.repo, care["doctor_id"]) if care else next(
+        (m for m in scheduling.members(ctx.repo) if m["user_id"] == plan.get("approved_by")), None)
+    credentials = (ctx.repo.get_clinic_profile() or {}).get("credentials") or {}
+    return {"full_name": care.get("doctor_name") or (who or {}).get("name", ""),
+            "credentials": care.get("doctor_designation") or (who or {}).get("qualification", ""),
+            "registration": credentials.get("council_registration", "") if (who or {}).get("role") == "owner" else ""}
+
+
+def _saved_document(saved: Optional[dict], plan: dict) -> Optional[dict]:
+    """The document as the doctor edited it, if it is still about the approved plan."""
+    if not saved or saved.get("based_on_version") != plan["approved_version_no"]:
+        return None
+    return {**{k: v for k, v in saved["document"].items() if k != "sessions"}, "footer": service.FOOTER}
 
 
 @router.get("/patients/{patient_id}/plans/{plan_id}/document")
@@ -582,8 +514,8 @@ def get_document(patient_id: str, plan_id: str, ctx: Context = Depends(clinician
     if not plan.get("approved_version_no"):
         raise _err(422, "Approve the treatment plan before preparing the PDF.", err_code="plan_not_approved")
     saved = _store(ctx).get_document(patient_id, plan_id)
-    if saved and saved.get("based_on_version") == plan["approved_version_no"]:
-        return {"document": saved.get("document"), "version": saved["version"], "saved": True, "outdated_draft": False}
+    if document := _saved_document(saved, plan):
+        return {"document": document, "version": saved["version"], "saved": True, "outdated_draft": False}
     return {"document": _fresh_document(ctx, plan), "version": (saved or {}).get("version") or 0, "saved": False,
             "outdated_draft": bool(saved)}
 
@@ -596,8 +528,7 @@ def save_document(patient_id: str, plan_id: str, body: DocumentIn, ctx: Context 
     if body.document.get("based_on_version") != plan["approved_version_no"]:
         raise _err(409, "The plan was approved again since this document was made. Reload the document.",
                    err_code="document_outdated")
-    import json as _json
-    if len(_json.dumps(body.document)) > 300_000:
+    if len(json.dumps(body.document)) > 300_000:
         raise _err(413, "The document is too large.", err_code="document_too_large")
     try:
         rec = _store(ctx).save_document(patient_id, plan_id, {"document": body.document,
@@ -617,20 +548,37 @@ def make_pdf(patient_id: str, plan_id: str, ctx: Context = Depends(clinician)):
         raise _err(422, "Approve the treatment plan first.", err_code="plan_not_approved")
     st = _store(ctx)
     saved = st.get_document(patient_id, plan_id)
-    if saved and saved.get("based_on_version") == plan["approved_version_no"]:
-        doc = saved["document"]
-    else:
-        doc = _fresh_document(ctx, plan)
-    approved_at = (plan.get("approved_at") or "")[:10]
-    pdf = build_pdf(doc, f"Version {plan['approved_version_no']}, {approved_at}")
-    import hashlib
+    doc = _saved_document(saved, plan) or _fresh_document(ctx, plan)
+    pdf = build_pdf(doc, (plan.get("approved_at") or "")[:10], letterhead.pad(ctx.repo))
     digest = hashlib.sha256(pdf).hexdigest()
     st.add_pdf_record(patient_id, plan_id, {"based_on_version": plan["approved_version_no"], "sha256": digest,
-                                            "bytes": len(pdf), "pages": page_count(pdf), "by": ctx.user_id,
+                                            "bytes": len(pdf), "by": ctx.user_id,
                                             "document_version": (saved or {}).get("version")})
     ctx.audit("treatment.pdf.generate", "patient", patient_id, plan_id=plan_id, version=plan["approved_version_no"])
-    name = "".join(ch for ch in (doc.get("patient") or {}).get("name", "patient") if ch.isalnum() or ch in " -")[:40]
-    fname = f"Treatment plan - {name.strip() or 'patient'} - v{plan['approved_version_no']}.pdf"
-    return Response(pdf, media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="{fname}"', "Cache-Control": "no-store",
-                             "X-Plan-Version": str(plan["approved_version_no"])})
+    return _pdf(pdf, "Treatment plan", (doc.get("patient") or {}).get("name", ""))
+
+
+def _pdf(data: bytes, title: str, name: str) -> Response:
+    name = "".join(ch for ch in name if ch.isascii() and (ch.isalnum() or ch in " -"))[:40].strip()
+    return Response(data, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="{" - ".join(x for x in (title, name) if x)}.pdf"', "Cache-Control": "no-store"})
+
+
+@router.post("/patients/{patient_id}/plans/{plan_id}/appointments/pdf")
+def make_appointment_pdf(patient_id: str, plan_id: str, ctx: Context = Depends(clinician)):
+    """All dates and times of the plan as they are saved now, for the patient or the staff member."""
+    plan = _approved(ctx, patient_id, plan_id)
+    appointments = [a for a in _appointments(ctx, plan) if a["status"] != "Cancelled"]
+    if not appointments:
+        raise _err(422, "Schedule the appointments first.", err_code="no_appointments")
+    patient = require_patient(ctx, patient_id)
+    content = _store(ctx).get_plan_version(patient_id, plan_id, plan["approved_version_no"])["content"]
+    pdf = appointment_plan_pdf({
+        "patient": {"name": patient["full_name"], "age": cx.patient_age(patient), "gender": patient.get("gender"),
+                    "phone": patient.get("phone")},
+        "care": plan["care"], "goal": ", ".join(content["strategy"].get("primary_goals") or []), "appointments": appointments,
+        "minutes": scheduling.hours(ctx.repo)["session_minutes"],
+        "instructions": ["Please come 10 minutes before your time and wear comfortable clothes.",
+                         *(content["safety"].get("precautions") or [])[:4]]}, letterhead.pad(ctx.repo))
+    ctx.audit("treatment.appointment_pdf", "patient", patient_id, plan_id=plan_id, appointments=len(appointments))
+    return _pdf(pdf, "Appointment plan", patient["full_name"])

@@ -1,19 +1,21 @@
 """Orchestration of the treatment-planning agents, and the deterministic checks every plan must pass.
 
 Agents (see context.py for the deterministic ones):
-  Patient Context, Clinic Resource, Session Progress -> context.py (code, no model)
-  Clinical Reasoning + Treatment Planning              -> one model call (PlanAI / NextSessionAI)
+  Patient Context, Clinic Resource                    -> context.py (code, no model)
+  Clinical Reasoning + Treatment Planning             -> one model call (PlanAI)
   Clinical Safety                                     -> context.flags() before, check_* here after (code)
-  Session chat                                        -> model call (ChatAI); proposals applied only on approval
+  Treatment Assistant (chat)                          -> model call (ChatAI); proposals applied only on approval
   Report Generation                                   -> build_document() here (code, from the approved version)
 """
 
 import copy
+import re
 from typing import List, Optional, Tuple
 
+from ..config import get_settings
 from . import context as cx
 from . import llm, prompts
-from .models import ChatAI, Exercise, NextSessionAI, PlanAI, PlanContent, SessionContent, SessionPlanAI, StoredExercise
+from .models import ChatAI, Exercise, PlanAI, PlanContent, StoredExercise
 
 MAX = {"sets": 6, "reps": 30, "hold": 120}
 
@@ -21,7 +23,6 @@ MAX = {"sets": 6, "reps": 30, "hold": 120}
 # ============================================================================ Clinical Safety Agent (after)
 
 def _int_in(text: str) -> List[int]:
-    import re
     return [int(x) for x in re.findall(r"\d+", text or "")]
 
 
@@ -68,66 +69,17 @@ def check_plan(content: dict, resources: dict, fl: dict) -> Tuple[dict, List[str
     return content, issues
 
 
-def fix_session_time(content: dict, minutes: int) -> List[str]:
-    """Blocks must add up to the appointment length. Fix small gaps on the longest main block, flag the rest."""
-    notes = []
-    blocks = content.get("blocks") or []
-    content["total_minutes"] = minutes
-    total = sum(int(b.get("minutes") or 0) for b in blocks)
-    if blocks and total != minutes:
-        diff = minutes - total
-        main = max(blocks, key=lambda b: (b.get("kind") == "therapeutic_exercise", b.get("minutes") or 0))
-        if abs(diff) <= 10 and (main.get("minutes") or 0) + diff >= 3:
-            main["minutes"] = (main.get("minutes") or 0) + diff
-            notes.append(f"Adjusted '{main.get('title')}' by {diff:+d} min so the session totals {minutes} min")
-        else:
-            notes.append(f"Session blocks add up to {total} min, not the {minutes} min appointment")
-    return notes
-
-
-def check_session(content: dict, resources: dict, fl: dict) -> List[str]:
-    issues = []
-    for e in content.get("exercises", []):
-        e["flags"] = check_exercise(e, resources, fl.get("high_pain", False))
-        if e["flags"] and e.get("review") != "rejected":
-            issues.append(f"{e.get('name')}: " + "; ".join(e["flags"]))
-    for b in content.get("blocks", []):
-        for item in b.get("equipment") or []:
-            if not cx.equipment_available(item, resources, "clinic"):
-                issues.append(f"Block '{b.get('title')}': equipment not available at this clinic: {item}")
-    total = sum(int(b.get("minutes") or 0) for b in content.get("blocks") or [])
-    if content.get("blocks") and total != int(content.get("total_minutes") or 0):
-        issues.append(f"Session blocks add up to {total} min, not {content.get('total_minutes')} min")
-    return issues
+def fit_sessions(strategy: dict) -> dict:
+    """Duration, visits per week and the total always agree: 4 weeks x 2 = 8."""
+    weeks, per_week = min(max(int(strategy["duration_weeks"]), 1), 52), min(max(int(strategy["sessions_per_week"]), 1), 7)
+    strategy.update({"duration_weeks": weeks, "sessions_per_week": per_week, "estimated_sessions": weeks * per_week})
+    return strategy
 
 
 # ============================================================================ shaping model output
 
 def _stored(e: dict, source="ai") -> dict:
     return StoredExercise.model_validate({**e, "review": "pending", "source": source, "flags": []}).model_dump()
-
-
-def materialize_session(s: SessionPlanAI, library: List[dict], extra: Optional[List[dict]] = None,
-                        drop: Optional[List[str]] = None) -> dict:
-    lib = {e["id"]: e for e in library + (extra or [])}
-    exercises = []
-    for p in s.prescriptions:
-        base = lib.get(p.exercise_id)
-        if not base or p.exercise_id in (drop or []):
-            continue
-        e = copy.deepcopy(base)
-        e.update({"sets": p.sets or e.get("sets"), "reps": p.reps or e.get("reps"),
-                  "hold_or_duration": p.hold_or_duration or e.get("hold_or_duration"),
-                  "intensity": p.intensity or e.get("intensity"), "review": "pending", "flags": []})
-        e["session_change"] = p.change
-        e["session_note"] = p.note
-        exercises.append(e)
-    c = SessionContent(objectives=s.objectives, total_minutes=s.total_minutes, blocks=s.blocks,
-                       education=s.education, home_programme_notes=s.home_programme_notes,
-                       expected_outcome=s.expected_outcome, recommendation=s.recommendation,
-                       recommendation_reason=s.recommendation_reason).model_dump()
-    c["exercises"] = exercises
-    return c
 
 
 def plan_content_from_ai(ai: PlanAI) -> dict:
@@ -139,67 +91,72 @@ def plan_content_from_ai(ai: PlanAI) -> dict:
 
 # ============================================================================ model-backed agents
 
-def generate_plan(clinic_id: str, ctx: dict, resources: dict, fl: dict, instructions: str, ack: bool):
+def generate_plan(clinic_id: str, ctx: dict, resources: dict, fl: dict, instructions: str, ack: bool, history: List[dict]):
     ai_ctx = cx.for_ai(ctx, resources, fl)
-    from ..config import get_settings
-    parsed, usage = llm.call("gen", clinic_id, prompts.SYSTEM, prompts.plan_request(ai_ctx, instructions, ack),
-                             PlanAI, get_settings().AI_MAX_TOKENS_PLAN, mock=lambda: mock_plan(ai_ctx))
+    name = ctx["patient"].get("full_name", "")
+    parsed, usage = llm.call("gen", clinic_id, prompts.SYSTEM,
+                             prompts.plan_request(ai_ctx, cx.anonymous(instructions, name), ack, cx.anonymous(_said(history), name)),
+                             PlanAI, get_settings().AI_MAX_TOKENS_PLAN, mock=lambda: mock_plan(ai_ctx, instructions))
     content = plan_content_from_ai(parsed)
-    # Doctor-entered gaps the model may have missed are always listed too
+    fit_sessions(content["strategy"])
+    # Gaps in the record that the model may have missed are always listed too
     for m in fl["missing"]:
         if m not in content["missing_information"]:
             content["missing_information"].append(m)
     content, issues = check_plan(content, resources, fl)
-    session = materialize_session(parsed.first_session, content["exercises"])
-    notes = fix_session_time(session, resources["session_minutes"])
-    issues += check_session(session, resources, fl)
-    return content, session, issues + notes, usage
+    return content, issues, usage
 
 
-def generate_next_session(clinic_id: str, ctx: dict, resources: dict, fl: dict, plan_content: dict,
-                          digest: dict, number: int, chat_notes: str):
+def _said(history: List[dict]) -> List[dict]:
+    return [{"role": m["role"], "text": m["text"]} for m in history if m.get("kind") != "plan_ready"]
+
+
+# What the doctor writes when they want to go on. The model decides too; this only makes sure they are never held up.
+GO_ON = re.compile(r"\b(proceed|go ahead|skip|not (required|needed|necessary)|no need|don'?t (need|consider)|"
+                   r"(generate|make|create|start)( the| a| this)?( treatment)? plan|nothing (else|more)|that'?s all)\b", re.I)
+AGAIN = re.compile(r"\b(re-?generate|re-?create|re-?make|(generate|make|create|build)\b.{0,40}\b(again|fresh|new)|"
+                   r"(new|fresh) (treatment )?plan|start over)\b", re.I)
+
+
+def chat(clinic_id: str, ctx: dict, resources: dict, fl: dict, instructions: str, plan: Optional[dict], approved: bool,
+         history: List[dict], message: str) -> Tuple[ChatAI, dict]:
     ai_ctx = cx.for_ai(ctx, resources, fl)
-    from ..config import get_settings
-    parsed, usage = llm.call(
-        "gen", clinic_id, prompts.SYSTEM,
-        prompts.next_session_request(ai_ctx, plan_content, digest, number, chat_notes),
-        NextSessionAI, get_settings().AI_MAX_TOKENS_SESSION, mock=lambda: mock_next(plan_content, digest, ai_ctx))
-    library = [e for e in plan_content.get("exercises", []) if e.get("review") != "rejected"]
-    known = {e["id"] for e in library}
-    extra = []
-    for e in parsed.new_exercises:
-        d = _stored(e.model_dump())
-        while d["id"] in known:
-            d["id"] += "n"
-        known.add(d["id"])
-        extra.append(d)
-    session = materialize_session(parsed.session, library, extra, parsed.discontinued)
-    session["progress_summary"] = parsed.progress_summary
-    if parsed.discontinued:
-        session["clinical_notes"] = "Discontinued: " + "; ".join(
-            f"{i} ({r})" for i, r in zip(parsed.discontinued, parsed.discontinue_reasons + [""] * 9, strict=False))
-    notes = fix_session_time(session, resources["session_minutes"])
-    issues = check_session(session, resources, fl)
-    return session, issues + notes, usage
+    name = ctx["patient"].get("full_name", "")
+    ans, usage = llm.call("chat", clinic_id, prompts.SYSTEM,
+                          prompts.chat_request(ai_ctx, cx.anonymous(instructions, name), plan or {}, approved,
+                                               cx.anonymous(_said(history), name), cx.anonymous(message, name)),
+                          ChatAI, get_settings().AI_MAX_TOKENS_CHAT, mock=lambda: mock_chat(plan, fl, message))
+    if (AGAIN if plan else GO_ON).search(message):
+        ans.ready = True
+    if ans.ready:
+        ans.proposal_summary, ans.changes = "", []
+    return ans, usage
 
 
-def chat(clinic_id: str, ctx: dict, resources: dict, fl: dict, plan_content: Optional[dict], session: dict,
-         digest: dict, history: List[dict], message: str):
-    ai_ctx = cx.for_ai(ctx, resources, fl)
-    from ..config import get_settings
-    parsed, usage = llm.call("chat", clinic_id, prompts.SYSTEM,
-                             prompts.chat_request(ai_ctx, plan_content, session, digest, history, message),
-                             ChatAI, get_settings().AI_MAX_TOKENS_CHAT, mock=lambda: mock_chat(session, message))
-    return parsed, usage
+def first_message(fl: dict) -> str:
+    """Without the model (switched off, or its free limit is used up): the gaps the record itself shows."""
+    gaps = [*fl["conflicts"], *fl["missing"]][:4]
+    if not gaps:
+        return ""
+    return "These are not in the record. Add what matters, or proceed without:\n" + "\n".join(f"- {g}" for g in gaps)
 
 
-def apply_changes(content: dict, changes: List[dict], resources: dict, fl: dict) -> Tuple[dict, List[str]]:
-    """Apply an approved chat proposal to a copy of the session content (never in place)."""
+TEXT_FIELDS = {"summary": ("strategy", "summary"), "home_instructions": ("home_programme", "instructions"),
+               "home_frequency": ("home_programme", "frequency"), "home_duration": ("home_programme", "duration"),
+               "doctor_notes": ("", "doctor_notes")}
+LIST_FIELDS = {**{k: ("strategy", k) for k in ("primary_goals", "key_priorities", "short_term_goals", "long_term_goals")},
+               "home_precautions": ("home_programme", "precautions"),
+               "precautions": ("safety", "precautions"), "warning_signs": ("safety", "warning_signs")}
+
+
+def apply_changes(content: dict, changes: List[dict], resources: dict, fl: dict) -> Tuple[dict, List[str], List[str]]:
+    """Applies a change of the assistant, after the doctor approved it, to a copy of the plan (never in place).
+    Returns (content, what changed, issues)."""
     c = copy.deepcopy(content)
     ex = {e["id"]: e for e in c.get("exercises", [])}
     applied = []
     for ch in changes:
-        op, eid = ch.get("op"), ch.get("exercise_id")
+        op, eid, name, text = ch.get("op"), ch.get("exercise_id"), ch.get("field"), (ch.get("text") or "").strip()
         if op == "update_exercise" and eid in ex:
             e = ex[eid]
             for k in ("sets", "reps", "hold_or_duration", "intensity"):
@@ -215,24 +172,36 @@ def apply_changes(content: dict, changes: List[dict], resources: dict, fl: dict)
                 e["id"] += "c"
             c["exercises"].append(e)
             ex[e["id"]] = e
+            phase = next((p for p in c.get("phases", []) if p.get("number") == e["phase"]), None)
+            if phase:
+                phase["exercise_ids"] = [*phase.get("exercise_ids", []), e["id"]]
+            if e["setting"] in ("home", "both"):
+                c["home_programme"]["exercise_ids"] = [*c["home_programme"].get("exercise_ids", []), e["id"]]
             applied.append(f"Added {e['name']}")
         elif op == "remove_exercise" and eid in ex:
             c["exercises"] = [e for e in c["exercises"] if e["id"] != eid]
             applied.append(f"Removed {ex.pop(eid)['name']}")
-        elif op == "set_objectives" and ch.get("text"):
-            c["objectives"] = [x.strip("-• ").strip() for x in ch["text"].splitlines() if x.strip()]
-            applied.append("Updated objectives")
-        elif op == "set_note" and ch.get("text"):
-            c["clinical_notes"] = (c.get("clinical_notes", "") + "\n" + ch["text"]).strip()
-            applied.append("Added a clinical note")
-    issues = check_session(c, resources, fl)
-    return c, applied + issues
+        elif op == "set_text" and text and name in ("duration_weeks", "sessions_per_week"):
+            number = _int_in(text)
+            if number:
+                c["strategy"] = fit_sessions({**c["strategy"], name: number[0]})
+                applied.append(f"{c['strategy']['duration_weeks']} weeks, {c['strategy']['estimated_sessions']} sessions")
+        elif op == "set_text" and text and name in (*TEXT_FIELDS, *LIST_FIELDS):
+            part, key = TEXT_FIELDS.get(name) or LIST_FIELDS[name]
+            (c[part] if part else c)[key] = text if name in TEXT_FIELDS else \
+                [x.strip("-• ").strip() for x in text.splitlines() if x.strip("-• ").strip()]
+            applied.append("Updated " + name.replace("_", " "))
+    c, issues = check_plan(c, resources, fl)
+    return c, applied, issues
 
 
 # ============================================================================ Report Generation Agent
 
-def build_document(patient: dict, resources: dict, plan: dict, approved: dict, sessions: List[dict],
-                   assessment: Optional[dict], doctor: dict) -> dict:
+FOOTER = "Prepared and approved by your physiotherapist. Stop and contact the clinic if any warning sign appears."
+
+
+def build_document(patient: dict, resources: dict, approved: dict, assessment: Optional[dict],
+                   doctor: dict) -> dict:
     """Patient-friendly document from the APPROVED plan version only. Editable afterwards."""
     c = approved["content"]
     st = c.get("strategy") or {}
@@ -248,12 +217,11 @@ def build_document(patient: dict, resources: dict, plan: dict, approved: dict, s
                 "precautions": e.get("precautions", ""), "easier": e.get("easier", ""), "harder": e.get("harder", "")}
 
     home_ids = set((c.get("home_programme") or {}).get("exercise_ids", []))
-    approved_sessions = [s for s in sessions if s.get("approved_version_no")]
     a = assessment or {}
     return {
         "based_on_version": approved["no"],
         "clinic": {"name": resources.get("name") or "Physiotherapy clinic", **resources.get("contact", {})},
-        "patient": {"name": patient.get("full_name", ""), "age": cx._age(patient.get("date_of_birth")),
+        "patient": {"name": patient.get("full_name", ""), "age": cx.patient_age(patient),
                     "gender": patient.get("gender", ""), "patient_id": (patient.get("id") or "")[:8].upper(),
                     "phone": patient.get("phone", "")},
         "dates": {"assessment": (a.get("updated_at") or a.get("created_at") or "")[:10],
@@ -276,19 +244,13 @@ def build_document(patient: dict, resources: dict, plan: dict, approved: dict, s
             "duration": (c.get("home_programme") or {}).get("duration", ""),
             "precautions": (c.get("home_programme") or {}).get("precautions", []),
         },
-        "sessions": [{"title": f"Session {s['number']:02d}" + (f" ({s.get('date')})" if s.get("date") else ""),
-                      "objectives": (s.get("content") or {}).get("objectives", []),
-                      "blocks": [{"title": b.get("title", ""), "minutes": b.get("minutes", 0), "details": b.get("details", "")}
-                                 for b in (s.get("content") or {}).get("blocks", [])],
-                      "total_minutes": (s.get("content") or {}).get("total_minutes", 0)} for s in approved_sessions],
         "safety": {"warning_signs": (c.get("safety") or {}).get("warning_signs", []),
                    "precautions": (c.get("safety") or {}).get("precautions", []),
                    "fall_prevention": (c.get("safety") or {}).get("fall_prevention", []),
                    "pain_monitoring": (c.get("safety") or {}).get("pain_monitoring", "")},
         "doctor": {"name": doctor.get("full_name", ""), "credentials": doctor.get("credentials", ""),
                    "registration": doctor.get("registration", "")},
-        "footer": "This plan was prepared with AI assistance and reviewed and approved by your physiotherapist. "
-                  "Stop and contact the clinic if any warning sign appears.",
+        "footer": FOOTER,
     }
 
 
@@ -303,39 +265,33 @@ def _mock_ex(i, name, setting, equipment, phase=1):
             "rationale": "Matches the recorded limitation"}
 
 
-def mock_plan(ai_ctx: dict) -> dict:
+def mock_plan(ai_ctx: dict, instructions: str = "") -> dict:
+    """A small plan that depends on the patient, like the real one: a worse pain score needs longer, and "avoid sit to stand"
+    keeps that exercise out."""
     eq = [e for e in ai_ctx["clinic"]["equipment"] if not e.startswith("NONE")]
-    mins = ai_ctx["clinic"]["session_minutes"]
     exs = [_mock_ex(1, "Sit to stand", "both", ["Chair"]), _mock_ex(2, "Bridging", "home", ["None"])]
     if eq:
         exs.append(_mock_ex(3, f"Exercise using {eq[0]}", "clinic", [eq[0]], 2))
+    exs = [e for e in exs if f"avoid {e['name'].lower()}" not in instructions.lower()]
     ids = [e["id"] for e in exs]
+    pain = ai_ctx["assessment"]["pain_score"]
+    weeks = 7 if isinstance(pain, int) and pain > 6 else 4
     return {
         "clinical_reasoning": {"key_findings": [ai_ctx["assessment"]["chief_complaint"]], "problem_list": ["Pain"],
                                "considerations": [f"Age {ai_ctx['patient']['age']}"]},
-        "strategy": {"summary": "Mock strategy", "primary_goals": ["Reduce pain"], "short_term_goals": ["Pain < 4/10"],
-                     "long_term_goals": ["Return to work"], "duration_weeks": 6, "sessions_per_week": 2,
-                     "estimated_sessions": 12, "outcome_measures": ["NPRS"], "progression_criteria": ["Pain < 3/10"],
+        "strategy": {"summary": "Calm the pain first, then build strength.", "primary_goals": ["Reduce pain", "Climb stairs"],
+                     "key_priorities": ["Load the knee gradually"], "short_term_goals": ["Pain < 4/10"],
+                     "long_term_goals": ["Return to work"], "duration_weeks": weeks, "sessions_per_week": 2,
+                     "estimated_sessions": 99, "duration_reason": f"Pain {pain}/10 with limited movement.",
+                     "outcome_measures": ["NPRS"], "progression_criteria": ["Pain < 3/10"],
                      "modification_criteria": ["Pain rise > 2 points"], "discharge_criteria": ["Goals met"]},
         "phases": [{"number": 1, "name": "Symptom management", "weeks": "Weeks 1-2", "goals": ["Calm pain"],
                     "focus": "Gentle", "progression_criteria": ["Pain < 4/10"], "exercise_ids": ids[:2]},
-                   {"number": 2, "name": "Strength", "weeks": "Weeks 3-6", "goals": ["Strength"], "focus": "Load",
+                   {"number": 2, "name": "Strength", "weeks": f"Weeks 3-{weeks}", "goals": ["Strength"], "focus": "Load",
                     "progression_criteria": ["Full ROM"], "exercise_ids": ids[2:]}],
         "exercises": exs,
-        "first_session": {
-            "objectives": ["Baseline", "Teach home programme"], "total_minutes": mins,
-            "blocks": [{"kind": "warm_up", "title": "Warm-up", "minutes": 10, "details": "Walking", "exercise_ids": [],
-                        "equipment": []},
-                       {"kind": "therapeutic_exercise", "title": "Exercises", "minutes": mins - 20,
-                        "details": "Main", "exercise_ids": ids, "equipment": []},
-                       {"kind": "education", "title": "Education", "minutes": 10, "details": "Home programme",
-                        "exercise_ids": [], "equipment": []}],
-            "prescriptions": [{"exercise_id": i, "sets": 2, "reps": "8", "hold_or_duration": "", "intensity": "Easy",
-                               "change": "new", "note": ""} for i in ids],
-            "education": ["Pacing"], "home_programme_notes": "Daily", "expected_outcome": "Understands programme",
-            "recommendation": "start", "recommendation_reason": "First session"},
-        "home_programme": {"exercise_ids": ids[:2], "instructions": "Do daily", "frequency": "Once daily",
-                           "duration": "15 min", "precautions": ["Stop if pain > 5/10"]},
+        "home_programme": {"exercise_ids": [e["id"] for e in exs if e["setting"] != "clinic"], "instructions": "Do daily",
+                           "frequency": "Once daily", "duration": "15 min", "precautions": ["Stop if pain > 5/10"]},
         "safety": {"precautions": ["Monitor pain"], "warning_signs": ["Numbness"], "fall_prevention": ["Use support"],
                    "pain_monitoring": "0-10 scale before and after", "contraindications": [], "education": ["Posture"]},
         "missing_information": [],
@@ -343,30 +299,19 @@ def mock_plan(ai_ctx: dict) -> dict:
     }
 
 
-def mock_next(plan: dict, digest: dict, ai_ctx: dict) -> dict:
-    lib = [e for e in plan.get("exercises", []) if e.get("review") != "rejected"]
-    mins = ai_ctx["clinic"]["session_minutes"]
-    decision = digest["baseline_decision"] if digest["baseline_decision"] != "start" else "continue"
-    return {
-        "progress_summary": f"Mock summary of {len(digest['sessions'])} previous session(s)",
-        "session": {"objectives": ["Continue"], "total_minutes": mins,
-                    "blocks": [{"kind": "therapeutic_exercise", "title": "Exercises", "minutes": mins,
-                                "details": "Main", "exercise_ids": [e["id"] for e in lib], "equipment": []}],
-                    "prescriptions": [{"exercise_id": e["id"], "sets": 3 if decision == "progress" else 2,
-                                       "reps": "10", "hold_or_duration": "", "intensity": "Moderate",
-                                       "change": "progressed" if decision == "progress" else "unchanged",
-                                       "note": ""} for e in lib],
-                    "education": [], "home_programme_notes": "", "expected_outcome": "Mock",
-                    "recommendation": decision, "recommendation_reason": "; ".join(digest["baseline_reasons"])},
-        "new_exercises": [], "discontinued": [], "discontinue_reasons": [],
-    }
-
-
-def mock_chat(session: dict, message: str) -> dict:
-    ex = (session.get("content") or {}).get("exercises", [])
+def mock_chat(plan: Optional[dict], fl: dict, message: str) -> dict:
+    answer = {"reply": f"Mock answer to: {message}", "ready": False, "proposal_summary": "", "changes": []}
+    if not plan:
+        if not message and fl["missing"]:
+            return {**answer, "reply": f"{fl['missing'][0]} is not recorded. It decides how hard we can start. Can you add it?"}
+        return {**answer, "reply": "I will respect your instructions.", "ready": True}
+    same = {"sets": 0, "reps": "", "hold_or_duration": "", "intensity": "", "instructions": [], "exercise": None, "field": "",
+            "text": "", "reason": "Doctor asked"}
+    ex = plan.get("exercises", [])
     if "reduce" in message.lower() and ex:
-        return {"reply": f"Mock: reduce {ex[0]['name']} to 1 set.", "proposal_summary": f"Reduce {ex[0]['name']}",
-                "changes": [{"op": "update_exercise", "exercise_id": ex[0]["id"], "sets": 1, "reps": "", "hold_or_duration": "",
-                             "intensity": "Very easy", "instructions": [], "exercise": None, "text": "",
-                             "reason": "Doctor asked"}]}
-    return {"reply": f"Mock answer to: {message}", "proposal_summary": "", "changes": []}
+        return {**answer, "reply": f"I suggest 1 set of {ex[0]['name']}.", "proposal_summary": f"Reduce {ex[0]['name']} to 1 set",
+                "changes": [{**same, "op": "update_exercise", "exercise_id": ex[0]["id"], "sets": 1, "intensity": "Very easy"}]}
+    if "home programme" in message.lower():
+        return {**answer, "reply": "A shorter home programme is easier to keep up.", "proposal_summary": "Shorten the home programme",
+                "changes": [{**same, "op": "set_text", "exercise_id": "", "field": "home_duration", "text": "10 min"}]}
+    return answer

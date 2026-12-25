@@ -335,7 +335,7 @@ def _invoke_groq(model: str, region: str, kind: str, system: str, user: str, sch
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:400]
             wait = _groq_wait(exc, detail)
-            if exc.code == 429 and attempt == 0 and wait is not None and wait <= 30:
+            if exc.code == 429 and attempt == 0 and wait is not None and wait <= 60:
                 logger.info("groq per-minute limit, waiting %.1fs then retrying once", wait)
                 time.sleep(wait + 0.5)  # the free plan frees tokens within the minute
                 continue

@@ -16,7 +16,8 @@ Clinic data keys::
     CLINIC#<c>#PATIENT#<p>        SCANPAGE#<scan id>#01          the original picture of one page
     CLINIC#<c>#APPT#<a>           APPT                           appointment   GSI1 CLINIC#<c>#APPT / date#time#id
                                                                                GSI2 CLINIC#<c>#PATIENT#<p> / APPT#...
-    CLINIC#<c>#SLOT#<date>#<time> SLOT                           holds a booked time (no double booking)
+    CLINIC#<c>#SLOT#<date>#<time> SLOT                           holds the time of an appointment without staff
+    CLINIC#<c>#SLOT#<date>#<m>    DAY                            a staff member's day: which minutes are booked, by whom
     CLINIC#<c>#AUDIT#<yyyy-mm>    <time>#<id>                    audit log
 """
 
@@ -25,7 +26,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from boto3.dynamodb.conditions import Attr, Key
 from boto3.dynamodb.types import Binary
@@ -48,12 +49,44 @@ STAFF_ADMIN_ROLES = {"owner", "admin"}
 CLINICAL_ROLES = {"owner", "admin", "doctor"}
 
 
+DEFAULT_SESSION_MINUTES = 45
+
+
+def minute_of(time_: str) -> int:
+    """"09:30" -> 570"""
+    return int(time_[:2]) * 60 + int(time_[3:5])
+
+
+def appointment_minutes(appt: dict) -> int:
+    return int(appt.get("duration_minutes") or DEFAULT_SESSION_MINUTES)
+
+
+def clash_in(appts: List[dict], wanted: dict, exclude_ids=frozenset()) -> Optional[dict]:
+    """The appointment that is in the way of `wanted`, if any. The same staff member can't have two that overlap.
+    An appointment without staff keeps its start time for the whole clinic, because anyone may take it."""
+    start, staff_id = minute_of(wanted["time"]), wanted.get("staff_id") or ""
+    for appt in appts:
+        if appt.get("id") in exclude_ids or appt["status"] == "Cancelled" or appt["date"] != wanted["date"] or not appt["time"]:
+            continue
+        theirs = minute_of(appt["time"])
+        if staff_id and appt.get("staff_id") == staff_id:
+            if start < theirs + appointment_minutes(appt) and theirs < start + appointment_minutes(wanted):
+                return appt
+        elif start == theirs and not (staff_id and appt.get("staff_id")):
+            return appt
+    return None
+
+
 class Conflict(Exception):
     """Raised when a record already exists (e.g. duplicate email)."""
 
 
 class SlotTaken(Conflict):
-    """Raised when another active appointment already holds the date and time."""
+    """Raised when another active appointment already holds the date and time. `appt` is the one that wanted it."""
+
+    def __init__(self, appt: Optional[dict] = None):
+        super().__init__()
+        self.appt = appt
 
 
 class StaleVersion(Conflict):
@@ -472,24 +505,33 @@ class ClinicRepo:
         return item
 
     @staticmethod
-    def _holds_slot(a: dict) -> bool:
+    def _holds_slot(a: Optional[dict]) -> bool:
         """Only scheduled, not cancelled appointments own a time slot. Unscheduled requests have no date/time."""
-        return a["status"] != "Cancelled" and bool(a.get("date")) and bool(a.get("time"))
+        return bool(a) and a["status"] != "Cancelled" and bool(a.get("date")) and bool(a.get("time"))
 
-    def _transact(self, ops: List[dict], slot_ops: int = 0) -> None:
-        """Write several items all-or-nothing. A failed condition on one of the first `slot_ops`
-        operations means the time is taken; on any other it means someone else saved first."""
+    def _transact(self, ops: List[dict], slot_ops: int = 0) -> bool:
+        """Write several items all-or-nothing. False: one of the first `slot_ops` operations (the booked times)
+        met someone else's change, so look at the times again. A failed condition on any other raises StaleVersion."""
         try:
             self.t.transact_write(ops)
+            return True
         except ClientError as exc:
             reasons = exc.response.get("CancellationReasons", [])
             if exc.response["Error"]["Code"] == "TransactionCanceledException":
-                failed = [i for i, r in enumerate(reasons) if r.get("Code") == "ConditionalCheckFailed"]
-                if failed and all(i < slot_ops for i in failed):
-                    raise SlotTaken() from exc
-                if failed:
+                codes = [r.get("Code") for r in reasons]
+                failed = [i for i, c in enumerate(codes) if c == "ConditionalCheckFailed"]
+                if any(i >= slot_ops for i in failed):
                     raise StaleVersion() from exc
+                if failed or "TransactionConflict" in codes:
+                    return False
             raise
+
+    def save_together(self, ops: List[dict]) -> None:
+        """Several writes, all or nothing. StaleVersion when a condition fails."""
+        for _ in range(3):
+            if self._transact(ops):
+                return
+        raise StaleVersion()
 
     def _put_op(self, item: dict, condition: Optional[str] = None, values: Optional[dict] = None) -> dict:
         op = {"TableName": self.t.name, "Item": _to_dynamo(item)}
@@ -499,38 +541,104 @@ class ClinicRepo:
             op["ExpressionAttributeValues"] = _to_dynamo(values)
         return {"Put": op}
 
-    def _claim_slot_op(self, a: dict) -> dict:
-        # Each active appointment owns a SLOT item; the condition makes double booking impossible,
-        # even when two people book the same time at the same moment.
-        return self._put_op(
-            {**self._slot_key(a["date"], a["time"]), "type": "slot", "appt_id": a["id"]},
-            "attribute_not_exists(PK) OR appt_id = :me",
-            {":me": a["id"]},
-        )
+    def _staff_day_key(self, date: str, staff_id: str) -> dict:
+        return {"PK": f"{self.p}#SLOT#{date}#{staff_id}", "SK": "DAY"}
 
-    def _release_slot_op(self, a: dict) -> dict:
-        return {
-            "Delete": {
-                "TableName": self.t.name,
-                "Key": self._slot_key(a["date"], a["time"]),
-                "ConditionExpression": "attribute_not_exists(PK) OR appt_id = :me",
-                "ExpressionAttributeValues": {":me": a["id"]},
-            }
-        }
+    def _slot_ops(self, pairs: List[Tuple[Optional[dict], dict]]) -> List[dict]:
+        """The writes that give back the old times and take the new ones, for (old, new) appointments saved together.
+
+        An appointment without staff owns its start time (one SLOT item). One with staff owns its minutes in that
+        person's day (one DAY item), so two appointments of the same person can't overlap. Every write has a condition,
+        which makes double booking impossible even when two people book at the same moment."""
+        ops: List[dict] = []
+        days: Dict[tuple, tuple] = {}   # (date, staff) -> (ids given back, minutes taken)
+        times: Dict[tuple, Optional[dict]] = {}   # (date, time) without staff -> the appointment taking it, None = given back
+
+        def slot(a):
+            if not self._holds_slot(a):
+                return None
+            return a["date"], a["time"], a.get("staff_id") or "", appointment_minutes(a) if a.get("staff_id") else 0
+
+        moves = [(slot(old), slot(new), new) for old, new in pairs if slot(old) != slot(new)]
+        for before, after, new in moves:
+            if before and before[2]:
+                days.setdefault((before[0], before[2]), (set(), []))[0].add(new["id"])
+            elif before:
+                times.setdefault(before[:2], None)
+            if after and after[2]:
+                start = minute_of(after[1])
+                days.setdefault((after[0], after[2]), (set(), []))[1].append((start, start + after[3], new))
+            elif after:
+                if times.get(after[:2]):
+                    raise SlotTaken(new)
+                times[after[:2]] = new
+        saved_here = {f":m{i}": new["id"] for i, (_, _, new) in enumerate(moves)}
+        ours = f"attribute_not_exists(PK) OR appt_id IN ({', '.join(saved_here)})"
+        for (day, time_), new in times.items():
+            key = self._slot_key(day, time_)
+            if new is None:
+                ops.append({"Delete": {"TableName": self.t.name, "Key": key, "ConditionExpression": ours,
+                                       "ExpressionAttributeValues": saved_here}})
+                continue
+            holder = self._get(key["PK"], key["SK"], consistent=True)
+            if holder and holder["appt_id"] not in saved_here.values():
+                raise SlotTaken(new)
+            ops.append(self._put_op({**key, "type": "slot", "appt_id": new["id"]}, ours, saved_here))
+        for (day, staff_id), (frees, takes) in days.items():
+            key = self._staff_day_key(day, staff_id)
+            stored = _clean(self._get(key["PK"], key["SK"], consistent=True)) or {}
+            booked = {k: v for k, v in (stored.get("booked") or {}).items() if k not in frees}
+            for start, end, a in takes:
+                if any(k != a["id"] and start < e and s < end for k, (s, e) in booked.items()):
+                    raise SlotTaken(a)
+                booked[a["id"]] = [start, end]
+            # Not needed long after the day itself: DynamoDB then deletes it for free
+            gone = int(datetime.fromisoformat(f"{day}T00:00:00+00:00").timestamp()) + 400 * 86400
+            old_version = stored.get("day_version")
+            item = {**key, "type": "staff_day", "booked": booked, "day_version": int(old_version or 0) + 1, "expires_at": gone}
+            ops.append(self._put_op(item, "day_version = :v", {":v": old_version}) if old_version
+                       else self._put_op(item, "attribute_not_exists(PK)"))
+        return ops
+
+    def save_appointments(self, pairs: List[Tuple[Optional[dict], dict]], more_ops: Optional[List[dict]] = None) -> List[dict]:
+        """Saves (old, new) appointments with their times, all or nothing. `old` is None for a new appointment.
+        `more_ops` are other writes that belong to the same step. Raises SlotTaken or StaleVersion."""
+        for _ in range(6):
+            slot_ops = self._slot_ops(pairs)
+            ops = list(slot_ops)
+            for old, new in pairs:
+                item = self._appointment_item(new)
+                if old is None:
+                    ops.append(self._put_op(item, "attribute_not_exists(PK)"))
+                elif old.get("version") is None:
+                    ops.append(self._put_op(item, "attribute_exists(PK) AND attribute_not_exists(version)"))
+                else:
+                    ops.append(self._put_op(item, "version = :v", {":v": old["version"]}))
+            if self._transact(ops + (more_ops or []), len(slot_ops)):
+                return [new for _, new in pairs]
+        raise SlotTaken(pairs[0][1])
+
+    def new_appointment(self, data: dict, patient_name: str) -> dict:
+        now = now_iso()
+        return {**data, "id": new_id(), "clinic_id": self.clinic_id, "patient_name": patient_name,
+                "created_at": now, "updated_at": now, "created_by": self.user_id, "version": 1}
+
+    def changed_appointment(self, old: dict, changes: dict) -> dict:
+        appt = {**old, **changes}
+        if appt["status"] == "Cancelled":
+            appt.setdefault("cancelled_at", now_iso())
+            if not appt.get("expires_at"):  # already in the trash: its delete date never moves
+                appt["expires_at"] = self.trash_expiry()
+        else:
+            appt.pop("expires_at", None)
+            appt.pop("cancelled_at", None)
+        appt.update({"updated_at": now_iso(), "updated_by": self.user_id, "clinic_id": self.clinic_id,
+                     "version": int(old.get("version") or 0) + 1})
+        return appt
 
     def create_appointment(self, data: dict, patient_name: str) -> dict:
-        now = now_iso()
-        appt = {**data, "id": new_id(), "clinic_id": self.clinic_id, "patient_name": patient_name,
-                "created_at": now, "updated_at": now, "created_by": self.user_id, "version": 1}
-        ops = [self._put_op(self._appointment_item(appt), "attribute_not_exists(PK)")]
-        slot_ops = 0
-        if self._holds_slot(appt):
-            ops.insert(0, self._claim_slot_op(appt))
-            slot_ops = 1
-        try:
-            self._transact(ops, slot_ops)
-        except StaleVersion:
-            raise SlotTaken() from None
+        appt = self.new_appointment(data, patient_name)
+        self.save_appointments([(None, appt)])
         self.keep_patient(appt["patient_id"])
         return appt
 
@@ -555,43 +663,19 @@ class ClinicRepo:
         appts = [_clean(i) for i in items]
         return [a for a in appts if not _is_expired(a) and (include_cancelled or a["status"] != "Cancelled")]
 
-    def find_slot_conflict(self, date: str, time_: str, exclude_id: str = "") -> Optional[dict]:
-        items = self.t.query_partition("GSI1PK", f"{self.p}#APPT", Key("GSI1SK").begins_with(f"{date}#{time_}#"),
-                                       index="GSI1")
-        for item in items:
-            appt = _clean(item)
-            if appt["id"] != exclude_id and appt["status"] != "Cancelled" and not _is_expired(appt):
-                return appt
-        return None
+    def find_slot_conflict(self, date: str, time_: str, exclude_id: str = "", staff_id: str = "",
+                           minutes: int = 0) -> Optional[dict]:
+        """The appointment in the way of a booking, if any."""
+        wanted = {"date": date, "time": time_, "staff_id": staff_id, "duration_minutes": minutes}
+        return clash_in(self.list_appointments(date_from=date, date_to=date), wanted, {exclude_id})
 
     def update_appointment(self, appt_id: str, changes: dict, expected_version: Optional[int] = None) -> Optional[dict]:
         old = self.get_appointment(appt_id, consistent=True)
         if old is None:
             return None
         self._check_expected(old, expected_version)
-        appt = {**old, **changes}
-        if appt["status"] == "Cancelled":
-            appt.setdefault("cancelled_at", now_iso())
-            if not appt.get("expires_at"):  # already in the trash: its delete date never moves
-                appt["expires_at"] = self.trash_expiry()
-        else:
-            appt.pop("expires_at", None)
-            appt.pop("cancelled_at", None)
-        appt.update({"updated_at": now_iso(), "updated_by": self.user_id, "clinic_id": self.clinic_id,
-                     "version": int(old.get("version") or 0) + 1})
-
-        moved = (old["date"], old["time"]) != (appt["date"], appt["time"])
-        ops = []
-        if self._holds_slot(old) and (not self._holds_slot(appt) or moved):
-            ops.append(self._release_slot_op(old))
-        if self._holds_slot(appt) and (not self._holds_slot(old) or moved):
-            ops.append(self._claim_slot_op(appt))
-        slot_ops = len(ops)
-        if old.get("version") is None:
-            ops.append(self._put_op(self._appointment_item(appt), "attribute_exists(PK) AND attribute_not_exists(version)"))
-        else:
-            ops.append(self._put_op(self._appointment_item(appt), "version = :v", {":v": old["version"]}))
-        self._transact(ops, slot_ops)
+        appt = self.changed_appointment(old, changes)
+        self.save_appointments([(old, appt)])
 
         # A patient with nothing but this appointment goes to the trash with it, and comes back on restore.
         was_cancelled, is_cancelled = old["status"] == "Cancelled", appt["status"] == "Cancelled"

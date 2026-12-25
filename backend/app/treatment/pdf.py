@@ -1,217 +1,13 @@
-"""Treatment plan PDF, written directly (no library, no cost): A4, built-in Helvetica fonts, headings,
-wrapped paragraphs, bullet lists, bordered tables, automatic page breaks and "Page x of y" footers.
-Text is encoded as Windows-1252; characters outside it are replaced so the file always opens."""
+"""The treatment plan and the appointment plan as PDFs, on the clinic's letterhead (same page as the billing PDFs)."""
 
-from typing import List, Optional, Tuple
+from datetime import date
+from typing import List, Optional, Sequence
 
-W, H = 595.28, 841.89
-M = 46  # margin
-_WIDTHS = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278] + [556] * 10 + \
-    [278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722,
-     778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556,
-     556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500,
-     334, 260, 334, 584]
-BRAND = (0.063, 0.247, 0.388)  # navy of the Move Better logo
-GREY = (0.42, 0.45, 0.5)
-LIGHT = (0.93, 0.97, 0.99)
-_REPL = {"–": "-", "—": "-", "‘": "'", "’": "'", "“": '"', "”": '"', "•": "-",
-         "…": "...", "≤": "<=", "≥": ">=", " ": " ", "→": "->", "°": " deg"}
+from ..billing.calc import rupees
+from ..billing.pdf import BAD, BRAND, GREY, INK, LINE, MARGIN, TINT, WIDTH, Page, _all_text
+from ..scheduling import clock, long_day
 
-
-def _clean(s) -> str:
-    s = "" if s is None else str(s)
-    for a, b in _REPL.items():
-        s = s.replace(a, b)
-    return s.encode("cp1252", "replace").decode("cp1252").replace("\t", " ")
-
-
-def text_width(s: str, size: float, bold=False) -> float:
-    w = 0
-    for ch in s:
-        o = ord(ch)
-        w += _WIDTHS[o - 32] if 32 <= o <= 126 else 556
-    return w * size / 1000 * (1.07 if bold else 1)
-
-
-def wrap(s: str, size: float, width: float, bold=False) -> List[str]:
-    out = []
-    for para in _clean(s).split("\n"):
-        words, line = para.split(" "), ""
-        for word in words:
-            cand = f"{line} {word}" if line else word
-            if text_width(cand, size, bold) <= width:
-                line = cand
-                continue
-            if line:
-                out.append(line)
-            while text_width(word, size, bold) > width and len(word) > 1:  # very long word
-                cut = len(word)
-                while cut > 1 and text_width(word[:cut], size, bold) > width:
-                    cut -= 1
-                out.append(word[:cut])
-                word = word[cut:]
-            line = word
-        out.append(line)
-    return out
-
-
-def _esc(s: str) -> str:
-    return s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-
-
-class Doc:
-    def __init__(self, title: str):
-        self.title = _clean(title)
-        self.pages: List[List[str]] = []
-        self.new_page()
-
-    # -- primitives
-    def new_page(self):
-        self.ops: List[str] = []
-        self.pages.append(self.ops)
-        self.y = H - M
-
-    def ensure(self, h: float):
-        if self.y - h < M + 24:
-            self.new_page()
-
-    def text(self, x, y, s, size=10, bold=False, color=(0, 0, 0)):
-        f = "F2" if bold else "F1"
-        self.ops.append(f"{color[0]:.3f} {color[1]:.3f} {color[2]:.3f} rg BT /{f} {size} Tf {x:.2f} {y:.2f} Td "
-                        f"({_esc(_clean(s))}) Tj ET")
-
-    def rect(self, x, y, w, h, fill=None, stroke=None, lw=0.6):
-        if fill:
-            self.ops.append(f"{fill[0]:.3f} {fill[1]:.3f} {fill[2]:.3f} rg {x:.2f} {y:.2f} {w:.2f} {h:.2f} re f")
-        if stroke:
-            self.ops.append(f"{lw} w {stroke[0]:.3f} {stroke[1]:.3f} {stroke[2]:.3f} RG {x:.2f} {y:.2f} {w:.2f} {h:.2f} re S")
-
-    def line(self, x1, y1, x2, y2, color=(0.8, 0.8, 0.8), lw=0.6):
-        self.ops.append(f"{lw} w {color[0]:.3f} {color[1]:.3f} {color[2]:.3f} RG {x1:.2f} {y1:.2f} m {x2:.2f} {y2:.2f} l S")
-
-    # -- blocks
-    def header(self, clinic: str, sub: str):
-        self.rect(0, H - 78, W, 78, fill=BRAND)
-        self.text(M, H - 40, clinic, 17, True, (1, 1, 1))
-        for i, ln in enumerate(wrap(sub, 8.5, W - 2 * M)[:2]):
-            self.text(M, H - 56 - i * 11, ln, 8.5, False, (0.84, 0.94, 0.98))
-        self.y = H - 104
-        self.text(M, self.y, self.title, 15, True, BRAND)
-        self.y -= 22
-
-    def heading(self, s: str):
-        self.ensure(44)
-        self.y -= 16
-        self.text(M, self.y, s, 12.5, True, BRAND)
-        self.y -= 5
-        self.line(M, self.y, W - M, self.y, BRAND, 0.8)
-        self.y -= 12
-
-    def sub(self, s: str):
-        self.ensure(30)
-        self.y -= 4
-        self.text(M, self.y, s, 10.5, True)
-        self.y -= 14
-
-    def para(self, s: str, size=9.5, indent=0, color=(0.1, 0.1, 0.1), bold=False):
-        if not s:
-            return
-        for ln in wrap(s, size, W - 2 * M - indent, bold):
-            self.ensure(size + 4)
-            self.text(M + indent, self.y, ln, size, bold, color)
-            self.y -= size + 3.5
-        self.y -= 3
-
-    def bullets(self, items: List[str], size=9.5, indent=8):
-        for it in [i for i in items or [] if str(i).strip()]:
-            lines = wrap(str(it), size, W - 2 * M - indent - 10)
-            for j, ln in enumerate(lines):
-                self.ensure(size + 4)
-                if j == 0:
-                    self.text(M + indent, self.y, "-", size, True, BRAND)
-                self.text(M + indent + 10, self.y, ln, size)
-                self.y -= size + 3.5
-        self.y -= 3
-
-    def kv(self, rows: List[Tuple[str, str]], cols=2):
-        colw = (W - 2 * M) / cols
-        rows = [(k, v) for k, v in rows if v not in (None, "")]
-        for i in range(0, len(rows), cols):
-            self.ensure(16)
-            for j, (k, v) in enumerate(rows[i:i + cols]):
-                x = M + j * colw
-                self.text(x, self.y, f"{k}:", 9, True, GREY)
-                self.text(x + text_width(f"{k}: ", 9, True) + 2, self.y, str(v)[:60], 9.5)
-            self.y -= 14
-        self.y -= 2
-
-    def table(self, head: List[str], rows: List[List[str]], widths: List[float], size=8.5):
-        total = W - 2 * M
-        ws = [w * total for w in widths]
-        pad = 4
-
-        def draw_row(cells, bold=False, fill=None):
-            wrapped = [wrap(str(c or ""), size, ws[i] - 2 * pad, bold) for i, c in enumerate(cells)]
-            h = max(len(w) for w in wrapped) * (size + 2.5) + 2 * pad
-            if self.y - h < M + 24:
-                self.new_page()
-                if not bold:
-                    draw_row(head, True, LIGHT)
-            x = M
-            if fill:
-                self.rect(M, self.y - h, total, h, fill=fill)
-            for i, lines in enumerate(wrapped):
-                self.rect(x, self.y - h, ws[i], h, stroke=(0.78, 0.82, 0.84), lw=0.5)
-                for k, ln in enumerate(lines):
-                    self.text(x + pad, self.y - pad - size - k * (size + 2.5) + 1.5, ln, size, bold,
-                              BRAND if bold else (0.1, 0.1, 0.1))
-                x += ws[i]
-            self.y -= h
-
-        self.ensure(40)
-        draw_row(head, True, LIGHT)
-        for r in rows:
-            draw_row(r)
-        self.y -= 8
-
-    # -- output
-    def render(self, footer: str) -> bytes:
-        n = len(self.pages)
-        objs: List[bytes] = []
-
-        def add(b: bytes) -> int:
-            objs.append(b)
-            return len(objs)
-
-        add(b"")  # 1 catalog (filled later)
-        add(b"")  # 2 pages
-        f1 = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
-        f2 = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
-        kids = []
-        for i, ops in enumerate(self.pages):
-            flines = wrap(footer, 7.5, W - 2 * M - 70)[:2]
-            foot = [f"{GREY[0]} {GREY[1]} {GREY[2]} rg BT /F1 7.5 Tf {M} {26 - 9 * k} Td ({_esc(ln)}) Tj ET"
-                    for k, ln in enumerate(flines)]
-            foot += [f"{GREY[0]} {GREY[1]} {GREY[2]} rg BT /F1 7.5 Tf {W - M - 50:.2f} 26 Td (Page {i + 1} of {n}) Tj ET",
-                    f"0.6 w 0.85 0.85 0.85 RG {M} 36 m {W - M} 36 l S"]
-            stream = "\n".join(ops + foot).encode("cp1252", "replace")
-            c = add(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
-            kids.append(add(("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] /Contents %d 0 R "
-                             "/Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >> >>" % (W, H, c, f1, f2)).encode()))
-        objs[0] = b"<< /Type /Catalog /Pages 2 0 R >>"
-        objs[1] = ("<< /Type /Pages /Count %d /Kids [%s] >>" % (n, " ".join(f"{k} 0 R" for k in kids))).encode()
-        info = add(("<< /Title (%s) /Producer (Move Better) >>" % _esc(self.title)).encode("cp1252", "replace"))
-        out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
-        offsets = []
-        for i, b in enumerate(objs, 1):
-            offsets.append(len(out))
-            out += b"%d 0 obj\n" % i + b + b"\nendobj\n"
-        xref = len(out)
-        out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
-        for o in offsets:
-            out += b"%010d 00000 n \n" % o
-        out += b"trailer\n<< /Size %d /Root 1 0 R /Info %d 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, info, xref)
-        return bytes(out)
+STATUS_WORDS = {"Confirmed": "Scheduled"}
 
 
 def _lines(v) -> List[str]:
@@ -220,113 +16,211 @@ def _lines(v) -> List[str]:
     return [x for x in str(v or "").split("\n") if x.strip()]
 
 
-def build_pdf(d: dict, approved_label: str = "") -> bytes:
-    c, p = d.get("clinic") or {}, d.get("patient") or {}
-    contact = ", ".join(x for x in [c.get("address"), c.get("city"), c.get("state"), c.get("pincode")] if x)
-    sub = " | ".join(x for x in [contact, c.get("phone"), c.get("email"), c.get("website")] if x)
-    doc = Doc("Physiotherapy Treatment Plan")
-    doc.header(c.get("name") or "Physiotherapy clinic", sub)
-    doc.kv([("Patient", p.get("name")), ("Patient ID", p.get("patient_id")),
-            ("Age", p.get("age")), ("Gender", p.get("gender")),
-            ("Assessment date", (d.get("dates") or {}).get("assessment")),
-            ("Plan date", (d.get("dates") or {}).get("plan"))])
+class _Doc(Page):
+    def big_title(self, text: str) -> None:
+        self.style(15, True, BRAND)
+        self.cell(WIDTH, 8, text, align="C", new_x="LMARGIN", new_y="NEXT")
+        self.ln(2)
+
+    def heading(self, text: str) -> None:
+        self.room(20)
+        self.ln(3.5)
+        self.style(11, True, BRAND)
+        self.cell(WIDTH, 6, text, new_x="LMARGIN", new_y="NEXT")
+        self.set_draw_color(*LINE)
+        self.line(MARGIN, self.get_y(), MARGIN + WIDTH, self.get_y())
+        self.ln(1.8)
+
+    def sub(self, text: str) -> None:
+        self.room(12)
+        self.style(9, True)
+        self.multi_cell(WIDTH, 5, text, align="L", new_x="LMARGIN", new_y="NEXT")
+
+    def text_block(self, text: str, size: float = 8.8, color: Sequence[int] = INK, indent: float = 0) -> None:
+        if text:
+            self.style(size, False, color)
+            self.set_x(MARGIN + indent)
+            self.multi_cell(WIDTH - indent, size * 0.5, text, align="L", new_x="LMARGIN", new_y="NEXT")
+            self.ln(0.6)
+
+    def bullets(self, items: List[str], size: float = 8.8) -> None:
+        for item in _lines(items):
+            self.room(size * 0.5)
+            y = self.get_y()
+            self.set_fill_color(*BRAND)
+            self.ellipse(MARGIN + 1.5, y + size * 0.19, 1.1, 1.1, "F")
+            self.style(size)
+            self.set_xy(MARGIN + 5, y)
+            self.multi_cell(WIDTH - 5, size * 0.5, item, align="L", new_x="LMARGIN", new_y="NEXT")
+            self.ln(0.5)
+
+    def facts(self, rows: Sequence[tuple], columns: int = 2) -> None:
+        """Label and value pairs in columns; empty ones are left out."""
+        rows = [(k, str(v)) for k, v in rows if v not in (None, "", 0)]
+        width = WIDTH / columns
+        for i in range(0, len(rows), columns):
+            self.room(6)
+            top = bottom = self.get_y()
+            for j, (label, value) in enumerate(rows[i:i + columns]):
+                self.style(8, False, GREY)
+                self.set_xy(MARGIN + j * width, top)
+                self.cell(32, 4.8, label)
+                self.style(8.8, True)
+                self.set_xy(MARGIN + j * width + 32, top)
+                self.multi_cell(width - 34, 4.8, value, align="L", new_x="LMARGIN", new_y="NEXT")
+                bottom = max(bottom, self.get_y())
+            self.set_xy(MARGIN, bottom + 0.4)
+
+
+def build_pdf(d: dict, approved_on: str = "", pad: Optional[dict] = None) -> bytes:
+    p = d.get("patient") or {}
+    pdf = _Doc("Physiotherapy treatment plan", d.get("footer") or "", "", _all_text(d), pad)
+    pdf.big_title("Physiotherapy Treatment Plan")
+    dates = d.get("dates") or {}
+    pdf.facts([("Patient", p.get("name")), ("Age", f"{p['age']} years" if p.get("age") else ""), ("Gender", p.get("gender")),
+               ("Phone", p.get("phone")), ("Assessment date", _day(dates.get("assessment"))), ("Plan date", _day(dates.get("plan")))])
     if d.get("summary") or d.get("findings"):
-        doc.heading("Clinical summary")
-        doc.para(d.get("summary", ""))
-        doc.bullets(_lines(d.get("findings")))
+        pdf.heading("Clinical summary")
+        pdf.text_block(d.get("summary", ""))
+        pdf.bullets(d.get("findings"))
     g = d.get("goals") or {}
     if _lines(g.get("short_term")) or _lines(g.get("long_term")):
-        doc.heading("Rehabilitation goals")
-        if _lines(g.get("short_term")):
-            doc.sub("Short-term")
-            doc.bullets(_lines(g.get("short_term")))
-        if _lines(g.get("long_term")):
-            doc.sub("Long-term")
-            doc.bullets(_lines(g.get("long_term")))
+        pdf.heading("Goals")
+        for name, key in (("Short-term", "short_term"), ("Long-term", "long_term")):
+            if _lines(g.get(key)):
+                pdf.sub(name)
+                pdf.bullets(g[key])
     sc = d.get("schedule") or {}
     if any(sc.values()):
-        doc.heading("Treatment schedule")
-        doc.kv([("Duration", f"{sc.get('duration_weeks')} weeks" if sc.get("duration_weeks") else ""),
-                ("Visits per week", sc.get("sessions_per_week")), ("Estimated sessions", sc.get("estimated_sessions")),
-                ("Session length", f"{sc.get('session_minutes')} min" if sc.get("session_minutes") else "")])
+        pdf.heading("Recommended treatment")
+        pdf.facts([("Duration", f"{sc['duration_weeks']} weeks" if sc.get("duration_weeks") else ""),
+                   ("Sessions per week", sc.get("sessions_per_week")), ("Total sessions", sc.get("estimated_sessions")),
+                   ("Session length", f"{sc['session_minutes']} minutes" if sc.get("session_minutes") else "")])
         if _lines(d.get("outcome_measures")):
-            doc.sub("How we will measure progress")
-            doc.bullets(_lines(d.get("outcome_measures")))
+            pdf.sub("How we measure progress")
+            pdf.bullets(d["outcome_measures"])
     if d.get("phases"):
-        doc.heading("Phase-wise plan")
-        doc.table(["Phase", "When", "Goals", "Move on when"],
-                  [[ph.get("name"), ph.get("weeks"), "\n".join(_lines(ph.get("goals"))),
-                    "\n".join(_lines(ph.get("move_on_when")))] for ph in d["phases"]], [0.24, 0.13, 0.33, 0.30])
+        pdf.heading("Phases")
+        pdf.table(["Phase", "When", "Goals", "Move on when"], [46, 26, 56, 54],
+                  [[ph.get("name") or "", ph.get("weeks") or "", ", ".join(_lines(ph.get("goals"))),
+                    ", ".join(_lines(ph.get("move_on_when")))] for ph in d["phases"]], (0, 1, 2, 3))
 
-    def exercises(title, rows):
-        if not rows:
-            return
-        doc.heading(title)
-        for e in rows:
-            doc.ensure(60)
-            doc.sub(e.get("name", ""))
-            if e.get("purpose"):
-                doc.para("Why: " + e["purpose"], 9)
-            doc.kv([("Dose", e.get("dose")), ("How often", e.get("frequency")), ("Rest", e.get("rest")),
-                    ("Equipment", e.get("equipment"))])
-            steps = _lines(e.get("how"))
-            for i, s in enumerate(steps, 1):
-                doc.para(f"{i}. {s}", 9, indent=8)
+    def exercises(rows) -> None:
+        for n, e in enumerate(rows, 1):
+            pdf.room(24)
+            pdf.sub(f"{n}. {e.get('name', '')}")
+            pdf.facts([("Dose", e.get("dose")), ("How often", e.get("frequency")), ("Rest", e.get("rest")),
+                       ("Equipment", e.get("equipment"))])
+            pdf.text_block(e.get("purpose") or "", 8.4, GREY)
+            for i, step in enumerate(_lines(e.get("how")), 1):
+                pdf.text_block(f"{i}. {step}", 8.6, indent=3)
             if e.get("precautions"):
-                doc.para("Take care: " + e["precautions"], 9, color=(0.55, 0.2, 0.1))
-            if e.get("easier") or e.get("harder"):
-                doc.para(" | ".join(x for x in [f"Easier: {e.get('easier')}" if e.get("easier") else "",
-                                                f"Harder: {e.get('harder')}" if e.get("harder") else ""] if x),
-                         8.5, color=GREY)
+                pdf.text_block("Take care: " + e["precautions"], 8.4, BAD)
+            change = [f"{word}: {e[k]}" for word, k in (("Easier", "easier"), ("Harder", "harder")) if e.get(k)]
+            pdf.text_block("   ".join(change), 8, GREY)
+            pdf.ln(1.5)
 
-    exercises("Exercises in the clinic", d.get("clinic_exercises") or [])
+    if d.get("clinic_exercises"):
+        pdf.heading("Exercises in the clinic")
+        exercises(d["clinic_exercises"])
     hp = d.get("home_programme") or {}
     if hp.get("exercises") or hp.get("instructions"):
-        exercises("Home exercise programme", hp.get("exercises") or [])
-        if not hp.get("exercises"):
-            doc.heading("Home exercise programme")
-        doc.kv([("How often", hp.get("frequency")), ("How long", hp.get("duration"))])
-        doc.para(hp.get("instructions", ""))
-        doc.bullets(_lines(hp.get("precautions")))
-    for s in d.get("sessions") or []:
-        doc.heading(s.get("title", "Session"))
-        doc.bullets(_lines(s.get("objectives")))
-        if s.get("blocks"):
-            doc.table(["Activity", "Minutes", "Details"],
-                      [[b.get("title"), str(b.get("minutes")), b.get("details")] for b in s["blocks"]]
-                      + [["Total", str(s.get("total_minutes")), ""]], [0.28, 0.12, 0.60])
+        pdf.heading("Home programme")
+        pdf.text_block(hp.get("instructions", ""))
+        pdf.facts([("How often", hp.get("frequency")), ("How long", hp.get("duration"))])
+        pdf.bullets(hp.get("precautions"))
+        exercises(hp.get("exercises") or [])
     sf = d.get("safety") or {}
     if any(sf.values()):
-        doc.heading("Safety: stop and contact the clinic if")
-        doc.bullets(_lines(sf.get("warning_signs")))
-        if _lines(sf.get("precautions")):
-            doc.sub("Precautions")
-            doc.bullets(_lines(sf.get("precautions")))
-        if _lines(sf.get("fall_prevention")):
-            doc.sub("Preventing falls")
-            doc.bullets(_lines(sf.get("fall_prevention")))
+        pdf.heading("Safety")
+        for name, key in (("Stop and call the clinic if", "warning_signs"), ("Precautions", "precautions"),
+                          ("Preventing falls", "fall_prevention")):
+            if _lines(sf.get(key)):
+                pdf.sub(name)
+                pdf.bullets(sf[key])
         if sf.get("pain_monitoring"):
-            doc.sub("Pain monitoring")
-            doc.para(sf["pain_monitoring"])
+            pdf.sub("Pain")
+            pdf.text_block(sf["pain_monitoring"])
     if d.get("notes"):
-        doc.heading("Notes from your physiotherapist")
-        doc.para(d["notes"])
-    # approval
+        pdf.heading("Notes from your physiotherapist")
+        pdf.text_block(d["notes"])
     dr = d.get("doctor") or {}
-    doc.ensure(110)
-    doc.heading("Approval")
-    doc.kv([("Physiotherapist", dr.get("name")), ("Credentials", dr.get("credentials")),
-            ("Registration no.", dr.get("registration")), ("Approved", approved_label)])
-    doc.y -= 26
-    doc.line(M, doc.y, M + 200, doc.y, (0.3, 0.3, 0.3))
-    doc.line(W - M - 160, doc.y, W - M, doc.y, (0.3, 0.3, 0.3))
-    doc.text(M, doc.y - 12, "Signature", 8.5, False, GREY)
-    doc.text(W - M - 160, doc.y - 12, "Date", 8.5, False, GREY)
-    doc.y -= 30
-    return doc.render(d.get("footer") or "")
+    _sign(pdf, dr.get("name") or "", dr.get("credentials") or "", dr.get("registration") or "", approved_on)
+    return bytes(pdf.output())
 
 
-def page_count(pdf: bytes) -> Optional[int]:
-    import re
-    m = re.search(rb"/Type /Pages /Count (\d+)", pdf)
-    return int(m.group(1)) if m else None
+def _day(value: Optional[str]) -> str:
+    try:
+        return long_day(value[:10]) if value else ""
+    except ValueError:
+        return str(value)       # changed by hand in the document
+
+
+def _sign(pdf: _Doc, name: str, credentials: str, registration: str, approved_on: str) -> None:
+    pdf.room(30)
+    pdf.ln(16)
+    y = pdf.get_y()
+    pdf.set_draw_color(*GREY)
+    pdf.line(MARGIN + 112, y, MARGIN + WIDTH, y)
+    pdf.set_y(y + 1)
+    pdf.block(MARGIN + 112, 70, [(name, 9, True, INK), (credentials, 8, False, GREY),
+                                 (f"Reg. no.: {registration}" if registration else "", 8, False, GREY)])
+    if approved_on:
+        pdf.set_y(y + 1)
+        pdf.block(MARGIN, 90, [(f"Approved on {_day(approved_on)}", 8.5, False, GREY)])
+
+
+def appointment_plan_pdf(d: dict, pad: Optional[dict] = None) -> bytes:
+    """Every date and time of the treatment, for the patient or the staff member. `d` comes from the saved records."""
+    p, care = d["patient"], d["care"]
+    pdf = _Doc("Appointment plan", f"{(pad or {}).get('clinic') or ''} | Appointment plan of {p['name']}", "", _all_text(d), pad)
+    pdf.big_title("Appointment Plan")
+
+    top = pdf.get_y()
+    boxes = [("Patient", p["name"], [", ".join(x for x in (f"{p['age']} years" if p.get("age") is not None else "", p.get("gender")) if x),
+                                      p.get("phone")]),
+             ("Doctor", care["doctor_name"], [care.get("doctor_designation")]),
+             ("Treating staff", care["staff_name"], [care.get("staff_designation")])]
+    width, bottom = (WIDTH - 8) / 3, top
+    for i, (label, name, more) in enumerate(boxes):
+        pdf.set_y(top + 2.5)
+        y = pdf.block(MARGIN + 3 + i * (width + 4), width - 6, [(label.upper(), 7, True, GREY), (name, 10, True, INK),
+                                                               *[(m, 8, False, GREY) for m in more if m]])
+        bottom = max(bottom, y)
+    for i in range(3):
+        pdf.set_draw_color(*LINE)
+        pdf.rect(MARGIN + i * (width + 4), top, width, bottom - top + 2, round_corners=True, corner_radius=2)
+    pdf.set_y(bottom + 3)
+
+    pdf.heading("Treatment")
+    if d.get("goal"):
+        pdf.text_block(d["goal"], 9.2)
+    pdf.facts([("Duration", f"{care['duration_weeks']} weeks"), ("Sessions per week", care["sessions_per_week"]),
+               ("Total sessions", care["total_sessions"]), ("Session length", f"{d['minutes']} minutes"),
+               *([("Fee per session", rupees(care["fee_paise"])),
+                  ("Estimated total", rupees(care["fee_paise"] * care["total_sessions"]))] if care.get("fee_paise") else [])])
+    if care.get("fee_paise"):
+        pdf.text_block("The total is an estimate for the planned sessions. It is not a bill or a receipt.", 7.6, GREY)
+
+    pdf.heading("Appointments")
+    others = any(a.get("staff_id") != care.get("staff_id") for a in d["appointments"])
+    rows = []
+    for a in d["appointments"]:
+        day = date.fromisoformat(a["date"]) if a["date"] else None
+        row = [str(a["session_number"]), long_day(a["date"]) if day else "To be decided", day.strftime("%A") if day else "-",
+               clock(a["time"]) if a["time"] else "-"]
+        rows.append([*row, *([a.get("staff_name") or "-"] if others else []), STATUS_WORDS.get(a["status"], a["status"])])
+    if others:
+        pdf.table(["Session", "Date", "Day", "Time", "With", "Status"], [18, 42, 28, 24, 44, 26], rows, (0, 1, 2, 3, 4, 5), 9)
+    else:
+        pdf.table(["Session", "Date", "Day", "Time", "Status"], [22, 52, 40, 34, 34], rows, (0, 1, 2, 3, 4), 9)
+
+    pdf.heading("Please remember")
+    pdf.bullets(d["instructions"])
+    pdf.ln(2)
+    if (pad or {}).get("phone"):
+        pdf.set_fill_color(*TINT)
+        pdf.room(10)
+        pdf.style(9, True, BRAND)
+        pdf.cell(WIDTH, 8, f"To change an appointment, call {pad['phone']}", align="C", fill=True, new_x="LMARGIN", new_y="NEXT")
+    return bytes(pdf.output())

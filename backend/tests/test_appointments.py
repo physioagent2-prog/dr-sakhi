@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 
 def book(client, auth, patient, **kw):
@@ -66,7 +66,9 @@ def test_restore_of_a_patient_who_never_had_a_time(client, auth, patient):
 def test_dashboard(client, auth, patient):
     today = date.today().isoformat()
     book(client, auth, patient, date=today, time="09:00", status="Confirmed")
-    book(client, auth, patient, date=today, time="10:00")
+    # A pending appointment that has a coming date and time is on the appointments board; one without waits for a time
+    book(client, auth, patient, date=(date.today() + timedelta(days=1)).isoformat(), time="10:00")
+    book(client, auth, patient, date=(date.today() - timedelta(days=1)).isoformat(), time="10:00")
     stats = client.get("/api/dashboard/stats", headers=auth).json()
     assert stats["today_appointments"] == 1
     assert stats["pending_appointments"] == 1
