@@ -118,7 +118,7 @@
             if (!FIELDS.some(([k]) => now[k])) return say('Please write at least one sentence about the patient.');
             const body = { status: now.status, pain: now.pain === '' || now.pain === undefined ? null : now.pain, ...Object.fromEntries(FIELDS.map(([k]) => [k, now[k] || ''])) };
             if (u) {
-              const why = await window.Page.ask({ title: 'Why do you correct it?', html: '<p>The first text stays in the history with your reason.</p><label class="pg-f"><span>Reason</span><input name="reason" maxlength="300" autofocus></label>', ok: 'Save correction', check: v => v.reason.length < 3 ? 'Please write a short reason.' : '' });
+              const why = await window.Page.ask({ title: 'Why do you correct it?', html: '<p>The first text stays in the history with your reason.</p><label class="pg-f"><span>Reason</span><input type="text" name="reason" maxlength="300" autofocus></label>', ok: 'Save correction', check: v => v.reason.length < 3 ? 'Please write a short reason.' : '' });
               if (!why) return;
               try { await api('/updates/' + u.id, 'PUT', { ...body, version: u.version, reason: why.reason }); }
               catch (e) { return say(e.code === 'stale_version' ? 'Someone changed this update just now. Please close it and open it again.' : e.message); }
