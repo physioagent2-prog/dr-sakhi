@@ -84,7 +84,7 @@
       credentials: { registration_number: '', registration_authority: '', owner_qualification: '', council_registration: '', established_year: 0, gst_number: '' },
       emergency: { first_aid_kit: true, fire_extinguisher: false, oxygen_cylinder: false, aed: false, cpr_trained_staff: false, emergency_contact: '', nearest_hospital: '' },
       home_visit: { available: false, radius_km: 0, fee: 0 },
-      capacity: { patients_per_day: 20, session_duration_mins: 45, concurrent_patients: 2 },
+      capacity: { patients_per_day: 20, session_duration_mins: 60, concurrent_patients: 2 },
       trash_days: 60
     };
   }

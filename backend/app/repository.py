@@ -49,7 +49,7 @@ STAFF_ADMIN_ROLES = {"owner", "admin"}
 CLINICAL_ROLES = {"owner", "admin", "doctor"}
 
 
-DEFAULT_SESSION_MINUTES = 45
+DEFAULT_SESSION_MINUTES = 60
 
 
 def minute_of(time_: str) -> int:
