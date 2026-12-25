@@ -11,9 +11,9 @@ _WIDTHS = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333,
      778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556,
      556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500,
      334, 260, 334, 584]
-BRAND = (0.11, 0.37, 0.42)  # teal
+BRAND = (0.063, 0.247, 0.388)  # navy of the Move Better logo
 GREY = (0.42, 0.45, 0.5)
-LIGHT = (0.93, 0.96, 0.96)
+LIGHT = (0.93, 0.97, 0.99)
 _REPL = {"–": "-", "—": "-", "‘": "'", "’": "'", "“": '"', "”": '"', "•": "-",
          "…": "...", "≤": "<=", "≥": ">=", " ": " ", "→": "->", "°": " deg"}
 
@@ -94,7 +94,7 @@ class Doc:
         self.rect(0, H - 78, W, 78, fill=BRAND)
         self.text(M, H - 40, clinic, 17, True, (1, 1, 1))
         for i, ln in enumerate(wrap(sub, 8.5, W - 2 * M)[:2]):
-            self.text(M, H - 56 - i * 11, ln, 8.5, False, (0.9, 0.96, 0.96))
+            self.text(M, H - 56 - i * 11, ln, 8.5, False, (0.84, 0.94, 0.98))
         self.y = H - 104
         self.text(M, self.y, self.title, 15, True, BRAND)
         self.y -= 22
@@ -200,7 +200,7 @@ class Doc:
                              "/Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >> >>" % (W, H, c, f1, f2)).encode()))
         objs[0] = b"<< /Type /Catalog /Pages 2 0 R >>"
         objs[1] = ("<< /Type /Pages /Count %d /Kids [%s] >>" % (n, " ".join(f"{k} 0 R" for k in kids))).encode()
-        info = add(("<< /Title (%s) /Producer (Dr. Sakhi) >>" % _esc(self.title)).encode("cp1252", "replace"))
+        info = add(("<< /Title (%s) /Producer (Move Better) >>" % _esc(self.title)).encode("cp1252", "replace"))
         out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
         offsets = []
         for i, b in enumerate(objs, 1):

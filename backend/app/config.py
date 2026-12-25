@@ -23,7 +23,7 @@ def _read_version() -> str:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    APP_NAME: str = "Dr. Sakhi Clinic API"
+    APP_NAME: str = "Move Better Clinic API"
     # local = your computer, test = AWS test environment, prod = AWS production
     APP_ENV: Literal["local", "test", "prod"] = "local"
 

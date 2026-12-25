@@ -1,4 +1,4 @@
-# Dr. Sakhi – physio clinic app
+# Move Better – physio clinic app
 
 Version 1.0.0 · see [CHANGELOG.md](CHANGELOG.md)
 
@@ -120,8 +120,8 @@ backend refuses to start without a real `JWT_SECRET` (32+ characters) and refuse
 The AI assistant uses Amazon Bedrock, which is **charged per request**, so it is off
 (`AI_ENABLED=false`) until you turn it on.
 
-**Voice assessments** (Assessment → "Via audio script": record or upload, get a transcript and clinical
-notes, save) use Groq's **free** plan: Whisper for speech-to-text and a Llama model for the notes. No card is
+**Voice assessments** (Assess → Voice notes: record or upload as often as needed, tap Proceed to see what was not
+mentioned, continue) use Groq's **free** plan: Whisper for speech-to-text and a Llama model for the notes. No card is
 needed; the free plan allows about 2,000 recordings and 8 hours of audio a day. Create a key at
 https://console.groq.com/keys and set `GROQ_API_KEY` (locally in `backend/.env`; on AWS put
 `groq_api_key = "gsk_..."` in `infra/envs/<env>/terraform.tfvars` and run `terraform apply`). Without a key the
@@ -132,7 +132,9 @@ stored; each recording's transcript and notes are saved in DynamoDB under the pa
 **Scanned assessments** (Assessment → "Scan paper assessment") need no settings and no paid service. Pages are read in
 the browser by `frontend/js/scan-worker.js`: OpenCV.js finds and straightens the sheet, and PaddleOCR's PP-OCRv6 small
 models (Apache-2.0, `frontend/ocr/`, rebuilt with `scripts/build_ocr_models.py`) read it through ONNX Runtime Web.
-`frontend/js/scan-parse.js` then matches the lines to the form's fields with fixed rules, no AI. The libraries come from
+`frontend/js/scan-parse.js` then matches the lines to the form's fields with fixed rules, no AI. If `GROQ_API_KEY` is set, the text (never the
+picture, and without the patient's name, address, phone number and email) is also sorted by meaning with `SCAN_PROMPT`
+in `backend/app/services/voice.py`, for sheets with another layout; without the key the rules alone do it. The libraries come from
 jsDelivr with pinned versions and integrity hashes; the first scan downloads about 20 MB, then the browser keeps it.
 The original pages are saved in the same DynamoDB table (at most 300 KB a page, 10 pages a scan). The camera needs
 https or `localhost`.

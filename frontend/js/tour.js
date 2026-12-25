@@ -1,4 +1,4 @@
-/* Dr. Sakhi guided tour, first-visit tips and Help centre.
+/* Move Better guided tour, first-visit tips and Help centre.
  *
  * - The tour starts by itself once for a user who has never started it (after clinic setup is done),
  *   resumes where it stopped if the app was closed mid-tour, and never repeats once skipped or finished.
@@ -60,17 +60,17 @@
     var parts = (user().full_name || '').trim().split(/\s+/).filter(Boolean);
     var name = !parts.length ? '' : /^dr\.?$/i.test(parts[0]) ? 'Dr. ' + (parts[parts.length - 1] || '') : parts[0];
     var all = [
-      { id: 'welcome', center: true, art: 'welcome', title: 'Welcome to Dr. Sakhi' + (name ? ', ' + name : ''),
+      { id: 'welcome', center: true, art: 'welcome', title: 'Welcome to Move Better' + (name ? ', ' + name : ''),
         body: 'A two-minute tour of how your clinic runs here: from registering a patient to an approved treatment plan PDF. You can skip it now and restart it any time from Help & guides.',
         list: [['house', 'Dashboard'], ['user-plus', 'Patients'], ['clipboard-list', 'Assessments'], ['sparkles', 'AI treatment plans'], ['calendar-days', 'Sessions'], ['bot', 'AI chat'], ['file-down', 'PDF reports'], ['building-2', 'Clinic profile']] },
       { id: 'dash', screen: 'dashboard', target: '[data-tour=dash-hero]', icon: 'house', title: 'Dashboard: your clinic today',
         body: 'Today\'s summary and the three things you do most: register a patient, start an assessment, open treatment plans.' },
       { id: 'dash-board', screen: 'dashboard', target: '[data-tour=dash-board]', icon: 'calendar-days', title: 'Appointments at a glance',
-        body: 'Switch between Today, Tomorrow, This Week or any date. View opens the patient\'s record; Reschedule changes the time. Patients still waiting for a time are listed under Pending Appointments.' },
+        body: 'Switch between Today, Tomorrow, This Week or any date. View opens the patient\'s record; Reschedule changes the time. Saved patients still waiting are listed under New patients.' },
       { id: 'register', screen: 'register', target: '[data-tour=nav-register]', icon: 'user-plus', title: 'Patient management',
-        body: 'Register adds a new patient with their medical history, then asks for the first session time (or keeps them as pending). Open any patient from the dashboard to see their details, history and recovery journey, and to edit them.' },
+        body: 'Register saves a new patient; you can book the first session right after, or later from the dashboard. Open any patient from the dashboard to see their details and recovery journey, and to edit them or add medical history.' },
       { id: 'assess', screen: 'assessment', target: '[data-tour=as-picker]', icon: 'clipboard-list', title: 'Patient assessments', clinical: true,
-        body: 'Search the patient, pick the session, then scan your paper sheet with the camera. You can also fill the form or dictate voice notes. Save as draft to finish later; a completed assessment unlocks the AI treatment plan.' },
+        body: 'Search the patient, then scan your paper sheet with the camera. You can also fill the form or dictate voice notes. Save as draft to finish later; a completed assessment unlocks the AI treatment plan.' },
       { id: 'plan', screen: 'treatment-plan', target: function () { return wide() ? '[data-tour=plan-side]' : '.txp-side-toggle'; }, icon: 'sparkles', title: 'AI treatment planning', clinical: true,
         body: 'Pick a patient here. The AI drafts a plan from their own assessment and your clinic\'s real equipment. Edit strategy, phases, exercises, home programme and safety, then Approve. Nothing is final until you approve it.' },
       { id: 'sessions', screen: 'treatment-plan', target: '#txp-main', icon: 'calendar-days', title: 'Session management', clinical: true,
@@ -255,8 +255,8 @@
 
   /* ---------------- first-visit tips (contextual help) ---------------- */
   var TIPS = {
-    register: { icon: 'user-plus', t: 'Registering a patient', p: 'Name and phone are enough to start. After you tap Schedule Appointment you pick the first session time, or keep the patient as pending.' },
-    assessment: { icon: 'clipboard-list', t: 'Recording an assessment', p: 'Search the patient, choose the session, then scan your paper sheet, fill the form or use voice notes. Drafts can be finished later; a completed assessment unlocks the AI plan.', clinical: true },
+    register: { icon: 'user-plus', t: 'Registering a patient', p: 'Name, age, gender and phone are required; the age fills in from the date of birth. Tap Save patient, then book the appointment now or later from New patients on the dashboard.' },
+    assessment: { icon: 'clipboard-list', t: 'Recording an assessment', p: 'Search the patient, then scan your paper sheet, fill the form or use voice notes. Drafts can be finished later; a completed assessment unlocks the AI plan.', clinical: true },
     'treatment-plan': { icon: 'sparkles', t: 'AI treatment planning', p: 'Choose a patient with a completed assessment. AI output stays a draft until you approve it, and only approved versions go into the PDF.', clinical: true },
     admin: { icon: 'shield-check', t: 'Administration', p: 'Clinic profile, team and device security live here. Owners and admins can change them; everyone else can view.' }
   };
@@ -284,21 +284,23 @@
   var GUIDES = [
     { id: 'dashboard', icon: 'house', t: 'Dashboard', s: 'Understand today at a glance', steps: [
       'The greeting card shows today\'s appointment count and quick actions.',
-      'The four cards count active patients, pending appointments, today\'s sessions and sessions this week. Tap the (i) for what each counts.',
-      'Appointments: switch Today / Tomorrow / This Week / Pick Date. View opens the patient; Reschedule changes date, time or status.',
-      'Pending Appointments lists registered patients without a time. Tap Schedule to book them.',
-      'The trash button (bottom right) holds cancelled items for 7 days so you can restore them.'] },
+      'The four cards count active patients, new patients, today\'s sessions and sessions this week. Tap the (i) for what each counts.',
+      'Appointments: switch Today / Tomorrow / This Week / Pick Date. View opens the patient; Reschedule changes the date and time or cancels it.',
+      'New patients lists saved patients without a time. Tap Schedule, pick the date, time and session (Assessment, Session 1, Session 2...), or Start assessment if they are here now.',
+      'The trash button (bottom right) holds cancelled items for {trash} so you can restore them. The owner or an admin can change this time in Clinic Profile.'] },
     { id: 'register', icon: 'user-plus', t: 'Registering and managing patients', s: 'Add, find, view and edit patients', steps: [
-      'Open Register, enter the name and phone (required), and any medical history.',
-      'Tap Schedule Appointment, then choose a date and time (Confirmed) or keep them as Pending.',
+      'Open Register, enter the name, age, gender and phone (required), the problem in a few words and any other details.',
+      'Tap Save patient, then Book appointment. If there is no time yet, find them later under New patients on the dashboard.',
       'To open a patient, tap View on any appointment. You\'ll see details, medical history, assessments, past sessions and the recovery journey.',
-      'Tap Edit Profile in the patient panel to change details or medical history, then Save Changes.'] },
+      'Tap Edit profile in the patient panel to change details or medical history, then Save changes.'] },
     { id: 'assessment', icon: 'clipboard-list', t: 'Recording an assessment', s: 'Scan paper, fill the form or use voice notes', clinical: true, steps: [
-      'Open Assess and search the patient by name or phone. Pick the session number.',
+      'Open Assess and search the patient by name or phone. Each patient has one assessment; if it is already saved, it opens and you can update it.',
       'Tap Scan paper assessment and hold the phone over the sheet. Each page is captured by itself when it is clear, or tap the round button. You can also upload a PDF or photo.',
-      'Tap Continue, check what was read against the page, then Fill the form and save as usual. The original pages are kept with the session.',
-      'Or choose Fill the form, or Voice notes to record or upload audio that fills the form for you to review.',
-      'Save as draft to finish later, or Save assessment to complete it. Chips show which sessions already have one.',
+      'Tap Continue. The text from the paper appears in a box, where you can change it. The original pages are kept.',
+      'Or choose Fill the form: it has every section of the paper evaluation form, from diagnosis and medical history to the problem list, plus Reports and Doctor\'s notes. Leave what you did not check empty; tap a chosen answer again to take it back.',
+      'Or choose Voice notes, tap the microphone and speak. Your words appear in the box; record again to add more. Tap Proceed to see a few details you may want to add, then Continue, or Add more.',
+      'Medical history is saved in the patient\'s record, so it is already filled next time. The treatment plan is made on the Plan page.',
+      'Save as draft to finish later, or Save assessment to complete it.',
       'Once completed, Generate Treatment Plan takes you straight to AI planning for that assessment.'] },
     { id: 'treatment-plan', icon: 'sparkles', t: 'AI treatment planning', s: 'Generate, edit and approve', clinical: true, steps: [
       'Open Plan and choose a patient. Each completed assessment can have its own plan.',
@@ -325,17 +327,18 @@
       'Record each payment as you receive it. Part payments are fine; every payment has its own receipt.',
       'A mistake? The owner or an admin cancels the invoice, which makes a credit note, then makes a corrected one.'] },
     { id: 'admin', icon: 'building-2', t: 'Clinic profile and settings', s: 'Clinic details, team, security', steps: [
-      'More → Clinic Profile: hours, services, rooms and equipment. The AI only suggests equipment you have.',
+      'More → Clinic Profile: hours, services, rooms, equipment and how long cancelled appointments are kept. The AI only suggests equipment you have.',
       'More → Team: invite colleagues by email and set their role (Admin, Doctor, Front desk).',
       'More → Devices & security: see signed-in devices, sign them out, change your password.'] }
   ];
   var FAQ = [
     ['Is the AI plan used automatically?', 'No. Everything the AI writes is a draft. You edit it and only an approved version is used for sessions and the PDF.'],
     ['Why is Generate Treatment Plan greyed out?', 'The assessment must be completed (not a draft), and AI must be switched on for your clinic. Finish the assessment and try again.'],
-    ['How do I restore a cancelled appointment?', 'Open the trash button on the Dashboard. Cancelled items stay there for 7 days; tap restore and pick a new time.'],
+    ['How do I restore a cancelled appointment?', 'Open the trash button on the Dashboard. Cancelled items stay there for {trash}. Tap Restore: the old time comes back if it is still free, otherwise pick a new time or restore without a time.'],
+    ['Can I change how long cancelled appointments are kept?', 'Yes. The owner or an admin opens More → Clinic Profile → Edit and picks a time under "Delete cancelled appointments after". It applies to appointments cancelled from then on.'],
     ['Who can see my patients?', 'Only people in your clinic\'s team. Each clinic\'s data is kept separate, and you can sign out any device from Devices & security.'],
     ['What can front-desk staff do?', 'Register patients, manage appointments, make invoices and record payments. Assessments, treatment plans and AI chat are for owners, admins and doctors.'],
-    ['Can I use voice instead of typing?', 'Yes. In Assess choose Voice notes, record or upload audio, and the form is filled for you to review before saving.'],
+    ['Can I use voice instead of typing?', 'Yes. In Assess choose Voice notes, record or upload audio, and your words appear in a box. Proceed shows a few details you may want to add; you can add them or just continue.'],
     ['Can I edit an invoice after generating it?', 'No, so your records stay correct for tax. The owner or an admin can cancel it, which makes a credit note, and then make a corrected invoice.'],
     ['How do I see the tour again?', 'Open Help & guides and tap Restart the tour.']
   ];
@@ -345,7 +348,7 @@
     var flow = [['user-plus', 'Register'], ['calendar-days', 'Schedule'], ['clipboard-list', 'Assess'], ['sparkles', 'AI plan'], ['circle-check', 'Approve'], ['activity', 'Sessions'], ['file-down', 'PDF']]
       .filter(function (x, i) { return clinical() || i < 2; });
     return '<div class="ds-help-panel" role="dialog" aria-modal="true" aria-labelledby="ds-help-t">' +
-      '<div class="ds-help-head"><div><h2 id="ds-help-t">Help &amp; guides</h2><p>Short guides for every part of Dr. Sakhi</p></div>' +
+      '<div class="ds-help-head"><div><h2 id="ds-help-t">Help &amp; guides</h2><p>Short guides for every part of Move Better</p></div>' +
       '<button type="button" class="ds-help-x" data-h="close" aria-label="Close help">' + I('x', 20) + '</button></div>' +
       '<div class="ds-help-body">' +
       '<label class="ds-help-search">' + I('search', 18) + '<input type="search" id="ds-help-q" placeholder="Search guides and questions" aria-label="Search help"></label>' +
@@ -356,10 +359,10 @@
       '<h3 class="ds-help-h">Quick guides</h3><div class="ds-guides">' +
       g.map(function (x) {
         return '<details class="ds-guide" data-k="' + x.id + '"' + (x.id === focus ? ' open' : '') + '><summary><span class="ds-guide-ic">' + I(x.icon, 18) + '</span><span><b>' + E(x.t) + '</b><small>' + E(x.s) + '</small></span>' + I('chevron-right', 18, 'ds-guide-chev') + '</summary>' +
-          '<ol>' + x.steps.map(function (s) { return '<li>' + E(s) + '</li>'; }).join('') + '</ol></details>';
+          '<ol>' + x.steps.map(function (s) { return '<li>' + E(s.replace('{trash}', trashTime())) + '</li>'; }).join('') + '</ol></details>';
       }).join('') + '</div>' +
       '<h3 class="ds-help-h">Frequently asked questions</h3><div class="ds-faq">' +
-      FAQ.map(function (q) { return '<details class="ds-guide ds-q"><summary><span><b>' + E(q[0]) + '</b></span>' + I('chevron-right', 18, 'ds-guide-chev') + '</summary><p>' + E(q[1]) + '</p></details>'; }).join('') +
+      FAQ.map(function (q) { return '<details class="ds-guide ds-q"><summary><span><b>' + E(q[0]) + '</b></span>' + I('chevron-right', 18, 'ds-guide-chev') + '</summary><p>' + E(q[1].replace('{trash}', trashTime())) + '</p></details>'; }).join('') +
       '</div><p class="ds-help-none" hidden>No guides match. Try another word.</p>' +
       '<p class="ds-help-foot">Signed in as ' + E(user().full_name || user().email || '') + (role() ? ' · ' + E({ owner: 'Owner', admin: 'Admin', doctor: 'Doctor', staff: 'Front desk' }[role()] || role()) : '') + '</p>' +
       '</div></div>';

@@ -34,4 +34,5 @@ def stats(ctx: Context = Depends(get_context)):
         ),
         "today_schedule": today_schedule,
         "pending": pending[:20],
+        "trash_days": ctx.repo.trash_days(),
     }

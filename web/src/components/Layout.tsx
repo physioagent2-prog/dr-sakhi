@@ -19,9 +19,9 @@ export default function Layout() {
     <div className="shell">
       <aside className={`sidebar${open ? " open" : ""}`}>
         <div className="brand">
-          <div className="brand-mark">DS</div>
+          <div className="brand-mark">MB</div>
           <div>
-            <div className="brand-name">Dr. Sakhi</div>
+            <div className="brand-name">Move Better</div>
             <div className="brand-sub">Physio clinic</div>
           </div>
         </div>
@@ -54,7 +54,7 @@ export default function Layout() {
           <button className="icon-btn menu-btn" onClick={() => setOpen(true)} aria-label="Open menu">
             ☰
           </button>
-          <span className="topbar-title">Dr. Sakhi</span>
+          <span className="topbar-title">Move Better</span>
         </header>
         <main className="content">
           <Outlet />

@@ -134,19 +134,19 @@ def compose(d: dict, kind: str, payment: Optional[dict]) -> dict:
     hello = f"Dear {d['billing_name']},"
     text = "\n".join([hello, "", intro, "", *[f"{k}: {v}" for k, v in rows], "", *(["How to pay", pay, ""] if pay else []),
                       after, "", contact])
-    cells = "".join(f'<tr><td style="padding:6px 0;color:#46606B">{escape(k)}</td>'
+    cells = "".join(f'<tr><td style="padding:6px 0;color:#445A70">{escape(k)}</td>'
                     f'<td style="padding:6px 0;text-align:right;font-weight:600">{escape(v)}</td></tr>' for k, v in rows)
     how = ('<p style="margin:18px 0 4px;font-weight:600">How to pay</p>'
            f'<p style="margin:0">{escape(pay).replace(chr(10), "<br>")}</p>') if pay else ""
-    html = ('<div style="background:#F4F8F7;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;'
-            'line-height:1.5;color:#0E2A33">'
+    html = ('<div style="background:#F3F8FC;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;'
+            'line-height:1.5;color:#0E2338">'
             f'<div style="max-width:520px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden">'
-            f'<div style="background:#0B7A70;color:#fff;padding:16px 24px;font-size:18px;font-weight:700">{escape(clinic)}</div>'
+            f'<div style="background:#0F628A;color:#fff;padding:16px 24px;font-size:18px;font-weight:700">{escape(clinic)}</div>'
             f'<div style="padding:22px 24px"><p style="margin:0 0 12px">{escape(hello)}</p><p style="margin:0 0 14px">{escape(intro)}</p>'
-            '<table role="presentation" style="width:100%;border-collapse:collapse;border-top:1px solid #E0EAEB;'
-            'border-bottom:1px solid #E0EAEB">'
+            '<table role="presentation" style="width:100%;border-collapse:collapse;border-top:1px solid #DDE7F0;'
+            'border-bottom:1px solid #DDE7F0">'
             f"{cells}</table>{how}<p style=\"margin:18px 0 0\">{escape(after)}</p>"
-            f'<p style="margin:18px 0 0;color:#6F8790;font-size:12px">{escape(contact)}</p></div></div></div>')
+            f'<p style="margin:18px 0 0;color:#5F7489;font-size:12px">{escape(contact)}</p></div></div></div>')
     return {"subject": subject, "text": text, "html": html}
 
 

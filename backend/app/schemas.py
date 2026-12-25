@@ -250,8 +250,9 @@ class AppointmentUpdate(BaseModel):
 
 class AppointmentRestore(BaseModel):
     """Optional body for restoring from the trash. Empty = back to its old date and time.
+    It is scheduled again, or waits for a time if it never had one.
     date + time = restore into a new slot (when the old one is taken or past).
-    unschedule = restore as a pending request with no date/time."""
+    unschedule = restore without a date and time, so the patient waits for one."""
 
     date: Optional[Date] = None
     time: Optional[str] = Field(default=None, pattern=TIME_PATTERN)
@@ -273,10 +274,15 @@ class Appointment(BaseModel):
     created_at: str
     updated_at: str
     cancelled_at: Optional[str] = None
-    # Unix time when a cancelled appointment is deleted for good (7 days after cancelling)
+    # Unix time when a cancelled appointment is deleted for good (the clinic's trash_days after cancelling)
     expires_at: Optional[int] = None
     extra: Optional[dict] = None
     version: int = 0
+
+
+class CancelPreview(BaseModel):
+    patient_goes_too: bool = Field(description="The patient has nothing else, so their details go to the trash as well")
+    expires_at: int = Field(description="Unix time when it would be deleted for good if cancelled now")
 
 
 class PatientProfile(BaseModel):
@@ -290,7 +296,7 @@ class AssessmentIn(BaseModel):
     session_number: int = Field(default=1, ge=1, le=999)
     version: Optional[int] = Field(default=None, description="The version you loaded; 409 stale_version if it changed")
     chief_complaint: str = Field(default="", max_length=2000)
-    pain_score: int = Field(default=0, ge=0, le=10)
+    pain_score: Optional[int] = Field(default=None, ge=0, le=10, description="null = not recorded")
     onset: str = Field(default="", max_length=500)
     pain_types: List[str] = []
     symptoms: str = Field(default="", max_length=2000)
@@ -298,7 +304,7 @@ class AssessmentIn(BaseModel):
     range_of_motion: str = Field(default="", max_length=2000)
     special_tests: str = Field(default="", max_length=2000)
     functional_limitations: str = Field(default="", max_length=2000)
-    transcript: str = Field(default="", max_length=20000)
+    transcript: str = Field(default="", max_length=60000)
     # draft = saved part-way to finish later; completed = done. Old records without it count as completed.
     status: Literal["draft", "completed"] = "completed"
     # How it was filled: manual form, voice (audio script) or a scanned paper sheet
@@ -349,6 +355,7 @@ class DashboardStats(BaseModel):
     sessions_this_week: int
     today_schedule: List[Appointment]
     pending: List[Appointment]
+    trash_days: int = Field(description="Days a cancelled appointment stays in the trash")
 
 
 # ---------- AI ----------
@@ -368,11 +375,21 @@ class VoiceNote(BaseModel):
     session_number: int
     transcript: str
     clinical_notes: str = ""
+    fields: dict = Field(default={}, description="Answers for the assessment form, only right after recording")
     file_name: str = ""
     content_type: str = ""
     size_bytes: int = 0
     created_at: str
     created_by: str = ""
+
+
+class SpokenText(BaseModel):
+    text: str = Field(min_length=1, max_length=60000)
+    source: Literal["voice", "scan"] = "voice"
+
+
+class OrganisedText(BaseModel):
+    fields: dict = Field(description="Everything in the text under the assessment form's keys; empty if it could not be sorted now")
 
 
 # ---------- scanned assessment sheets ----------

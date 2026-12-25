@@ -1,4 +1,4 @@
-# Dr. Sakhi — Android app
+# Move Better — Android app
 
 One screen: the clinic pages (`frontend/`, served at `/app/` by the backend) in a WebView. The app and
 the website share **one** sign-in, sign-up, email verification and Google sign-in, so they always look

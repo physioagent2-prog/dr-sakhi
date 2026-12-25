@@ -1,5 +1,8 @@
 """AI treatment planning, end to end with the mocked model (AI_MOCK=true, no AWS, no cost)."""
 
+from datetime import date
+from types import SimpleNamespace
+
 import pytest
 
 from app.config import get_settings
@@ -292,6 +295,48 @@ def test_ai_context_is_deidentified():
     assert "Asha" not in out and "999" not in out and "1970" not in out
 
 
+def test_the_model_gets_the_whole_assessment_form_but_not_the_referring_doctor():
+    a = {"chief_complaint": "knee", "pain_score": None, "extra": {
+        "diagnosis": "Knee osteoarthritis", "referred_by": "Dr. A Rao", "gait": "Limp", "duration": "3 months",
+        "problem_list": "Incontinence", "mmt": [{"muscle": "Quadriceps", "left": "", "right": "3+", "grade": ""}]}}
+    ctx = {"patient": {"age": 55}, "assessment": a, "goals": None}
+    res = {"configured": True, "equipment": [], "services": [], "facilities": [], "treatment_rooms": 1, "staff_counts": {},
+           "session_minutes": 45, "session_minutes_from_profile": True, "home_visit": False}
+    fl = cx.flags(ctx, res)
+    assert "New bladder or bowel dysfunction" in fl["red_flags"]
+    assert "Pain score" in fl["missing"] and "Onset / duration of symptoms" not in fl["missing"]
+    sent = cx.for_ai(ctx, res, fl)["assessment"]
+    assert sent["diagnosis"] == "Knee osteoarthritis" and sent["gait"] == "Limp" and sent["pain_score"] == "not recorded"
+    assert sent["muscle_strength"] == "Quadriceps: right 3+"
+    assert "Rao" not in str(sent)
+
+
+def test_notes_from_a_recording_reach_the_plan_without_changing_the_form():
+    saved = {"chief_complaint": "Knee pain", "pain_score": None, "pain_types": ["Dull"], "entry_mode": "voice", "extra": {
+        "chief_complaint": "Knee pain", "pain_worst": "", "rom": [], "mmt": [],
+        "note": {"source": "voice", "check": [], "skip": ["tests"], "rows": {
+            "chief_complaint": "Right knee pain on stairs", "pain_intensity": "6/10", "pain_worst": "8 or 9", "pain_types": "Dull, Sharp",
+            "rom": "Knee: active 100", "mmt": "Quadriceps: right 3+", "duration": "3 months", "referred_by": "Dr. A Rao",
+            "problem_list": "Asha cannot squat, call 98765 43210", "note_function": "Lives on the third floor",
+            "allergies": "Penicillin", "personal_details": "Son Ravi, 12 Palm Road", "paper_plan": "Ultrasound 5 min"}}}}
+    a = cx.with_note(saved)
+    assert saved["pain_score"] is None and saved["chief_complaint"] == "Knee pain"
+    assert cx.with_note({"chief_complaint": "x"}) == {"chief_complaint": "x"}
+    assert cx.with_note({"entry_mode": "voice", "transcript": "Knee pain"})["extra"]["doctor_notes"] == "Knee pain"      # not sorted
+    ctx = {"patient": {"age": 55, "full_name": "Asha Mehta"}, "assessment": a, "goals": None}
+    res = {"configured": True, "equipment": [], "services": [], "facilities": [], "treatment_rooms": 1, "staff_counts": {},
+           "session_minutes": 45, "session_minutes_from_profile": True, "home_visit": False}
+    fl = cx.flags(ctx, res)
+    assert not {"Pain score", "Range of motion findings", "Onset / duration of symptoms"} & set(fl["missing"])
+    sent = cx.for_ai(ctx, res, fl)["assessment"]
+    assert sent["chief_complaint"] == "Knee pain\nRight knee pain on stairs" and sent["pain_score"] == 6
+    assert sent["pain_types"] == ["Dull", "Sharp"] and sent["range_of_motion"] == "Knee: active 100"
+    assert sent["muscle_strength"] == "Quadriceps: right 3+" and sent["duration"] == "3 months"
+    assert sent["doctor_notes"] == "Pain at its worst: 8 or 9\nLives on the third floor"
+    assert sent["problem_list"] == "the patient cannot squat, call [phone]"
+    assert not [x for x in ("Rao", "Ravi", "Palm", "Ultrasound") if x in str(sent)]
+
+
 def test_pdf_is_valid_and_paginates():
     doc = {"clinic": {"name": "Clinic – Pune"}, "patient": {"name": "A"}, "summary": "word " * 3000,
            "phases": [{"name": "P1", "weeks": "1-2", "goals": ["g"], "move_on_when": ["m"]}],
@@ -454,3 +499,36 @@ def test_medical_history_json_reads_as_text():
     assert "{" not in text and "\t" not in text and "•" not in text
     assert cx.parse_history("Type 2 diabetes")[1] == "Type 2 diabetes"
     assert cx.parse_history("")[0] == []
+
+
+def test_age_typed_at_registration_is_used_without_a_date_of_birth():
+    today = date.today()
+    three_years_ago = today.replace(year=today.year - 3, day=min(today.day, 28)).isoformat()
+    assert cx._patient_age({"extra": {"age": 40, "age_on": today.isoformat()}}) == 40
+    assert cx._patient_age({"extra": {"age": 40, "age_on": three_years_ago}}) == 43
+    assert cx._patient_age({"date_of_birth": f"{today.year - 30}-01-01", "extra": {"age": 40}}) == 30
+    assert cx._patient_age({"extra": {"age": None}}) is None
+    assert cx._patient_age({}) is None
+
+
+def test_age_gender_and_occupation_reach_the_plan_and_nothing_else_about_the_person():
+    def sent(patient, personal):
+        rows = {"chief_complaint": "Knee pain", "personal_details": personal}
+        note = {"entry_mode": "scan", "session_number": 1, "extra": {"note": {"rows": rows}}}
+        repo = SimpleNamespace(get_patient=lambda _: patient, list_clinical=lambda kind, _: [note] if kind == "assessment" else [])
+        res = {"equipment": [], "services": [], "facilities": [], "treatment_rooms": 1, "staff_counts": {},
+               "session_minutes": 45, "home_visit": False}
+        return cx.for_ai(cx.patient_context(repo, "p"), res, {"red_flags": [], "missing": [], "conflicts": []})
+
+    paper = "Name: Asha Mehta\nAge: 52   Sex: F\nDOB: 03/04/1973\nAddress: 12 Palm Road\nOccupation: Tailor   Mobile: 98765 43210"
+    # As registered; the paper only fills what is empty there
+    out = sent({"full_name": "Asha Mehta", "date_of_birth": f"{date.today().year - 40}-01-01", "gender": "Female",
+                "occupation": "Teacher", "address": "Surat"}, paper)
+    assert [out["patient"][k] for k in ("age", "gender", "occupation")] == [40, "Female", "Teacher"]
+    out = sent({"full_name": "Asha Mehta"}, paper)
+    assert [out["patient"][k] for k in ("age", "gender", "occupation")] == [52, "Female", "Tailor"]
+    assert not [x for x in ("Asha", "Mehta", "Palm", "98765", "1973", "Surat") if x in str(out)]
+    assert cx.noted_person("Age/Sex: 45/M") == {"age": 45, "gender": "Male"}
+    one_line = "Age: 45 yrs, Gender: Male, Occupation: farmer, Phone: 1"
+    assert cx.noted_person(one_line) == {"age": 45, "gender": "Male", "occupation": "farmer"}
+    assert cx.noted_person("Occupation:\nName: X") == {} and cx.noted_person("") == {}

@@ -1,1 +1,1 @@
-"""Dr. Sakhi clinic API (version 1)."""
+"""Move Better clinic API (version 1)."""

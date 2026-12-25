@@ -147,7 +147,7 @@ def test_custom_message_has_links(cclient):
     from app.security import read_purpose_token
 
     assert read_purpose_token(m.group(1), "verify") == "a+b@example.com"
-    assert "Dr. Sakhi" in msg and "DoctorSakhi" not in msg
+    assert "Move Better" in msg and "DoctorSakhi" not in msg
 
     event["triggerSource"] = "CustomMessage_ForgotPassword"
     msg = handler(event, None)["response"]["emailMessage"]
@@ -276,7 +276,7 @@ def test_google_android_return_page(cclient):
     r = cclient.get(f"/api/auth/google/callback?state={_state_token('android')}", follow_redirects=False)
     assert r.status_code == 200
     assert 'href="movebetter://auth?error=' in r.text
-    assert "Open Dr. Sakhi" in r.text
+    assert "Open Move Better" in r.text
 
 
 def _verify_token(email, minutes=60):
@@ -343,3 +343,50 @@ def test_bad_link_offers_a_new_one(cclient, monkeypatch):
                     follow_redirects=False)
     assert r.headers["location"] == "/app/?mode=verify_failed&email=new%40example.com"
     assert cclient.get("/api/auth/verify-email", follow_redirects=False).headers["location"] == "/app/?mode=verify_failed"
+
+
+def _google_sign_in(c, monkeypatch, email="google.only@example.com", username="Google_1234567890"):
+    from app.routes.auth import _state_token
+
+    monkeypatch.setattr(cognito, "exchange_google_code",
+                        lambda code: {"email": email, "name": "Google Doc", "cognito:username": username})
+    r = c.get(f"/api/auth/google/callback?state={_state_token('web')}&code=abc", follow_redirects=False)
+    assert r.headers["location"] == "/app/#sso=1"
+
+
+def _fake_cognito_users(monkeypatch, users):
+    """Cognito as it is live: a Google account is stored as Google_<number>, and its email finds nothing."""
+    real = cognito._call
+
+    def call(method, **kw):
+        if method != "admin_get_user":
+            return real(method, **kw)
+        if kw["Username"] not in users:
+            raise cognito.CognitoError("UserNotFoundException", "User does not exist.")
+        return {"Enabled": users[kw["Username"]]}
+
+    monkeypatch.setattr(cognito, "_call", call)
+
+
+def _refresh(c):
+    return c.post("/api/auth/refresh", headers={"X-Requested-With": "drsakhi"})
+
+
+def test_google_only_account_stays_signed_in(cclient, monkeypatch):
+    _fake_cognito_users(monkeypatch, {"Google_1234567890": True})
+    _google_sign_in(cclient, monkeypatch)
+    r = _refresh(cclient)
+    assert r.status_code == 200, r.text
+    assert r.json()["user"]["email"] == "google.only@example.com"
+
+
+@pytest.mark.parametrize("users", [
+    {"Google_1234567890": False},  # the Google account was disabled
+    {},  # it was deleted
+    {"Google_1234567890": True, "google.only@example.com": False},  # the same person's password account was disabled
+])
+def test_disabled_google_account_is_refused(cclient, monkeypatch, users):
+    _fake_cognito_users(monkeypatch, users)
+    _google_sign_in(cclient, monkeypatch)
+    r = _refresh(cclient)
+    assert r.json()["detail"]["code"] == "account_disabled"

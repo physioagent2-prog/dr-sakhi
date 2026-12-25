@@ -1,7 +1,8 @@
-/* Dr. Sakhi: "Scan paper" in Assess. Camera or upload -> pages -> text -> doctor checks -> assessment form.
+/* Move Better: "Scan paper" in Assess. Camera or upload -> pages -> text -> the text box on Assess.
  *
  * js/scan-worker.js finds the sheet and reads it, on this device. js/scan-parse.js places the text into fields.
- * This file is the screens, and the hand-over to the normal form: the doctor still saves with the usual buttons.
+ * Then the text alone, never the picture, is sorted by meaning on the server (AI), for sheets with another layout.
+ * This file is the camera, and the hand-over to the text box (js/assessment-note.js): the doctor checks it there and saves.
  * The original pages are kept with the patient's session (backend/app/routes/scans.py).
  */
 (function () {
@@ -24,8 +25,9 @@
   var esc = function (s) { return window.DS.esc(String(s == null ? '' : s)); };
   var icon = function (n, s) { return window.DS.icon(n, s || 20); };
 
+  var AF = window.AssessmentFields;
   var S = null;         // the scan that is open now
-  var applied = null;   // what the last scan put into the form: { patientId, session, notes, painUnset }
+  var applied = '';     // the patient and session the last scan was for
   var saved = { key: '', scans: [] };
   var uploads = {};     // scan uploads by patient and session: { state, left, message }
 
@@ -141,11 +143,11 @@
     if (!window.Worker || !window.WebAssembly || !window.createImageBitmap) {
       showToast('This phone\'s browser is too old to scan. Please fill the form or use voice notes.', 'warning'); return;
     }
-    if (typeof closePTPanel === 'function' && $('pt-panel').classList.contains('open')) closePTPanel();
+    if (stopRecordingFirst()) return;
     shell();
-    S = { patientId: patientId, name: $('assessment-patient-search').value, session: parseInt($('assessment-session-select').value || 1, 10) || 1,
+    S = { patientId: patientId, name: $('assessment-patient-search').value, session: parseInt($('assessment-number').value || 1, 10) || 1,
       pages: [], view: '', auto: true, eye: null, reader: null, reading: false, armed: true, still: 0, nextId: 1, busy: 0 };
-    $('scan-who').textContent = S.name + ' · Session ' + S.session;
+    $('scan-who').textContent = S.name;
     $('scan-ui').classList.add('open'); document.body.classList.add('scanning');
     document.querySelectorAll('#toast-container .ds-toast.info').forEach(function (t) { t.remove(); });
     document.body.style.overflow = 'hidden';
@@ -225,7 +227,7 @@
     var me = S, bridge = window.AndroidBridge;
     $('scan-off').hidden = true;
     if (bridge && typeof bridge.hasCamera !== 'function')
-      return cameraProblem('Update the app to use the camera', 'This version of the Dr. Sakhi app cannot open the camera. Until you update, take a photo with your camera app and upload it here.');
+      return cameraProblem('Update the app to use the camera', 'This version of the Move Better app cannot open the camera. Until you update, take a photo with your camera app and upload it here.');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
       return cameraProblem('The camera is not available here', 'Upload a photo or a PDF of the sheet instead.');
     hint('starting');
@@ -237,7 +239,7 @@
       if (S !== me) return;
       S.starting = false;
       if (e.name === 'NotAllowedError' || e.name === 'SecurityError')
-        cameraProblem('Camera permission is off', bridge ? 'Allow the camera for Dr. Sakhi in your phone\'s Settings, under Apps, then try again.' : 'Allow the camera for this site in your browser, then try again.', true);
+        cameraProblem('Camera permission is off', bridge ? 'Allow the camera for Move Better in your phone\'s Settings, under Apps, then try again.' : 'Allow the camera for this site in your browser, then try again.', true);
       else if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') cameraProblem('No camera was found', 'Upload a photo or a PDF of the sheet instead.', true);
       else cameraProblem('The camera did not start', 'Another app may be using it. Close that app and try again.', true);
       return;
@@ -552,7 +554,7 @@
   }
 
   function review() {
-    var el = $('scan-review'), sub = S.name + ' · Session ' + S.session;
+    var el = $('scan-review'), sub = S.name;
     if (S.view !== 'review') show('review');
     if (waiting().length) {
       el.innerHTML = head('Reading your pages', sub) + '<div class="scan-body">' + thumbs() +
@@ -569,162 +571,121 @@
       return;
     }
     if (!S.checked) S.checked = window.ScanParse.parse(S.pages.map(function (p) { return p.result || { lines: [] }; }));
-    drawReview(el, sub, failed);
+    check(failed);
   }
 
-  var CHOICES = { onset: ['Sudden', 'Gradual', 'Post-trauma'], pain_types: ['Sharp', 'Dull', 'Burning', 'Throbbing', 'Radiating'],
-    associated_symptoms: ['Tingling', 'Numbness', 'Weakness', 'Swelling'], posture_observation: ['Normal', 'Forward head', 'Rounded shoulders', 'Kyphosis', 'Pelvic tilt'],
-    functional_limitations: ['Walking', 'Sitting', 'Standing', 'Bending', 'Lifting', 'Sleeping'] };
-
-  // What the form already holds for this field, so a scan never replaces it without asking.
-  function already(form, key) {
-    if (key === 'pain_intensity') return formPainIsSet() ? form.pain_intensity + '/10' : '';
-    if (key === 'rom') return form.rom.filter(function (r) { return r.active || r.passive || (r.pain && r.pain !== 'No'); }).map(function (r) { return r.joint; }).join(', ');
-    var v = form[key];
-    return (Array.isArray(v) ? v.join(', ') : v || '').replace(/Other: /g, '').trim();
+  /** Two things worth stopping for; otherwise the text opens right away. */
+  function check(failed) {
+    var on = S.checked.patientName, onward = sortAndApply;
+    var unread = failed.length && !S.unreadOk, wrong = window.ScanParse.sameName(on, S.name) === false && !S.nameOk;
+    if (unread) ask(failed.length === 1 ? 'One page could not be read' : failed.length + ' pages could not be read', 'The pictures are kept either way.',
+      [['Try again', reread], ['Continue', function () { S.unreadOk = true; check(failed); }]]);
+    else if (wrong) ask('Is this the right patient?', 'The paper says ' + on + '. You chose ' + S.name + '.', [['Go back', function () { show('camera'); }], ['Yes, continue', onward]]);
+    else onward();
   }
-  function formPainIsSet() {
-    var a = loadedAssessment;
-    return Boolean(a && !(a.needs_check || []).includes('pain_intensity') && String(a.pain_intensity ?? a.pain_score ?? '') !== '') || $('as-pain-slider').dataset.touched === '1';
+  function reread() {
+    S.pages.filter(function (x) { return x.state === 'failed'; }).forEach(function (x) { x.state = 'waiting'; });
+    S.checked = null;
+    if (S.reader) { S.reader.stop(); S.reader = null; }
+    readNext(); review();
   }
 
-  function drawReview(el, sub, failed) {
-    var r = S.checked, form = collectAssessmentForm(), checks = 0;
-    var pill = function (check) { if (check) checks++; return check ? '<span class="scan-pill check">' + icon('triangle-alert', 13) + 'Check</span>' : '<span class="scan-pill ok">' + icon('check', 13) + 'Clear</span>'; };
-    var card = function (f, body) {
-      var had = already(form, f.key), now = f.key === 'pain_intensity' ? (f.value == null ? '' : f.value + '/10') : Array.isArray(f.value) ? f.value.join(', ') : String(f.value || '');
-      var keep = had && had.toLowerCase() !== now.toLowerCase();
-      return '<section class="scan-card' + (f.check ? ' check' : '') + '" data-key="' + f.key + '"><header><b>' + esc(f.label) + '</b>' + pill(f.check) + '<small>Page ' + (f.page + 1) + '</small></header>' +
-        '<canvas class="scan-crop" data-page="' + f.page + '" data-at="' + esc(JSON.stringify(f.at || [])) + '" role="img" aria-label="On the paper: ' + esc(f.source || '') + '"></canvas>' +
-        (f.why ? '<p class="scan-why">' + esc(f.why) + '</p>' : '') + body +
-        (keep ? '<label class="scan-had"><input type="checkbox" class="scan-use"> <span>The form already has <b>' + esc(had.slice(0, 160)) + '</b>. Tick to replace it.</span></label>' : '') + '</section>';
+  /* ---------- into the text box ---------- */
+
+  /** What was read, as rows of text, and the keys of what could not be read clearly. */
+  function rowsFrom(r) {
+    var rows = {}, check = [];
+    var put = function (key, text, unsure) {
+      if (text) rows[key] = rows[key] ? rows[key] + '\n' + text : text;
+      if (text && unsure && check.indexOf(key) < 0) check.push(key);
     };
-    var fields = r.fields.map(function (f) {
-      var body;
-      if (f.key === 'pain_intensity') {
-        body = '<select class="reg-input scan-v" aria-label="Pain intensity"><option value="">Not set</option>' + Array.from({ length: 11 }, function (_, n) { return '<option value="' + n + '"' + (f.value === n ? ' selected' : '') + '>' + n + '/10</option>'; }).join('') + '</select>';
-      } else if (CHOICES[f.key]) {
-        var vals = [].concat(f.value || []).filter(Boolean), other = vals.filter(function (v) { return CHOICES[f.key].indexOf(v) < 0; });
-        body = '<div class="scan-chips" data-one="' + (f.key === 'onset' ? 1 : '') + '">' + CHOICES[f.key].map(function (c) { return '<button type="button" class="scan-chip" data-do="chip" aria-pressed="' + (vals.indexOf(c) >= 0) + '">' + esc(c) + '</button>'; }).join('') + '</div>' +
-          '<input type="text" class="reg-input scan-other-v" aria-label="' + esc(f.label) + ', other" placeholder="Other" value="' + esc(other.join(', ')) + '">';
-      } else body = '<textarea class="reg-input scan-v" rows="' + (String(f.value).length > 60 ? 3 : 2) + '" aria-label="' + esc(f.label) + '">' + esc(f.value) + '</textarea>';
-      return card(f, body);
-    }).join('');
-    if (r.rom.length) {
-      var opts = ['No', 'Mild', 'Mod', 'Severe', 'Not noted'];
-      fields += card({ key: 'rom', label: 'Range of motion', page: r.rom[0].page, check: r.rom.some(function (x) { return x.check; }), source: r.rom.map(function (x) { return x.source; }).join('; '),
-        at: r.rom.filter(function (x) { return x.page === r.rom[0].page; }).reduce(function (a, x) { return a.concat(x.at); }, []), value: '', why: r.rom.some(function (x) { return x.check; }) ? 'Compare the marked rows with the page.' : '' },
-        '<table class="scan-rom"><thead><tr><th>Joint</th><th>Active</th><th>Passive</th><th>Pain</th><th></th></tr></thead><tbody>' + r.rom.map(function (x) {
-          return '<tr class="' + (x.check ? 'check' : '') + '"><td><input value="' + esc(x.joint) + '" aria-label="Joint"></td><td><input value="' + esc(x.active) + '" inputmode="numeric" aria-label="Active"></td><td><input value="' + esc(x.passive) + '" inputmode="numeric" aria-label="Passive"></td><td><select aria-label="Pain">' +
-            opts.map(function (o) { return '<option' + (o === x.pain ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></td><td><button type="button" class="scan-x" data-do="rom-x" aria-label="Remove row">' + icon('x', 15) + '</button></td></tr>';
-        }).join('') + '</tbody></table>');
-    }
-    var alerts = '', same = window.ScanParse.sameName(r.patientName, S.name);
-    if (same === false) alerts += '<div class="scan-alert err">' + icon('triangle-alert', 20) + '<div><b>Is this the right patient?</b> The paper says “' + esc(r.patientName) + '”, but you chose ' + esc(S.name) + '.</div></div>';
-    if (failed.length) alerts += '<div class="scan-alert">' + icon('triangle-alert', 20) + '<div>' + failed.length + (failed.length === 1 ? ' page' : ' pages') + ' could not be read. <button type="button" class="scan-link" data-do="reread">Try again</button></div></div>';
-    if (!r.fields.length && !r.rom.length) alerts += '<div class="scan-alert">' + icon('info', 20) + '<div>No assessment headings were found on ' + (S.pages.length === 1 ? 'this page' : 'these pages') + '. The text is below; copy what you need into the form.</div></div>';
-    var missing = r.missing.map(function (m) { return m.label; }).concat(r.rom.length ? [] : ['Range of motion']);
-    var notes = r.notes.map(function (n) { return n.text; }).join('\n');
-    el.innerHTML = head('Check what was read', sub) + '<div class="scan-body">' + thumbs() + alerts +
-      '<p class="scan-sum" id="scan-sum"></p>' + fields +
-      (missing.length ? '<div class="scan-missing">' + icon('info', 18) + '<div><b>Not found on the paper:</b> ' + esc(missing.join(', ')) + '. These stay empty for you to fill in.</div></div>' : '') +
-      (notes ? '<section class="scan-card" data-key="notes"><header><b>Other notes on the paper</b>' + pill(r.notes.some(function (n) { return n.check; })) + '</header><p class="scan-why plain">Saved with the assessment and used by the AI plan. Remove names or phone numbers.</p>' +
-        '<textarea class="reg-input" id="scan-notes" rows="' + Math.min(8, r.notes.length + 2) + '" aria-label="Other notes">' + esc(notes) + '</textarea></section>' : '') +
-      S.pages.map(function (p, i) {
-        var lines = (p.result || { lines: [] }).lines;
-        return '<details class="scan-text"><summary>All text on page ' + (i + 1) + '</summary><div>' + (lines.length ? lines.map(function (l) { return '<p' + (l.low < window.ScanParse.SURE ? ' class="unsure"' : '') + '>' + esc(l.text.replace(/\t/g, '   ')) + '</p>'; }).join('') : '<p>No text was found.</p>') + '</div></details>';
-      }).join('') +
-      '</div><div class="scan-foot"><button type="button" class="btn btn-primary" data-do="apply">Fill the form</button></div>';
-    $('scan-sum').innerHTML = checks ? '<b>' + checks + (checks === 1 ? ' item needs' : ' items need') + ' a careful look.</b> Each one shows the line from your paper.' : 'Compare each value with the line from your paper, then fill the form.';
-    el.querySelectorAll('.scan-crop').forEach(crop);
+    r.fields.forEach(function (f) {
+      var text = AssessmentNote.toText(f.key, f.value == null ? '' : f.value);
+      if (!text && AF.field(f.key).type === 'score') text = f.source;       // not one clear number: the paper's own words
+      put(f.key, text, f.check);
+    });
+    r.rom.forEach(function (x) { put('rom', AssessmentNote.toText('rom', [x]), x.check); });
+    r.mmt.forEach(function (x) { put('mmt', AssessmentNote.toText('mmt', [x]), x.check); });
+    r.notes.forEach(function (x) { put('doctor_notes', x.text, x.check); });
+    put('personal_details', r.personal.join('\n')); put('paper_plan', r.planned.join('\n'));
+    // A printed list whose tick could not be seen stays open: nobody chooses for the doctor
+    var unticked = r.fields.filter(function (f) { return f.check && !rows[f.key]; }).map(function (f) { return f.key; });
+    return { rows: rows, check: check, unticked: unticked };
   }
 
-  // Shows the strip of the page a value came from, right above it.
-  function crop(c) {
-    var p = S.pages[+c.dataset.page], at = JSON.parse(c.dataset.at).filter(function (l) { return l.y != null; });
-    if (!p || !p.result || !at.length) { c.remove(); return; }
-    var img = new Image();
-    img.onload = function () {
-      var k = img.naturalHeight / p.result.height;
-      var y0 = Math.min.apply(null, at.map(function (l) { return l.y - l.h * 0.9; })) * k, y1 = Math.max.apply(null, at.map(function (l) { return l.y + l.h * 0.9; })) * k;
-      y0 = Math.max(0, y0); y1 = Math.min(img.naturalHeight, y1);
-      c.width = Math.min(1400, img.naturalWidth); c.height = Math.max(1, Math.round((y1 - y0) * c.width / img.naturalWidth));
-      c.getContext('2d').drawImage(img, 0, y0, img.naturalWidth, y1 - y0, 0, 0, c.width, c.height);
-    };
-    img.src = p.url;
+  /** Is this line of the paper somewhere in the rows? All its numbers, and enough of its words. */
+  function covered(line, all) {
+    var stems = function (t) { return (t.toLowerCase().match(/[a-z]{3,}/g) || []).map(function (w) { return w.slice(0, 5); }); };
+    var numbers = all.match(/\d+/g) || [], known = stems(all), words = stems(line);
+    if ((line.match(/\d+/g) || []).some(function (n) { return numbers.indexOf(n) < 0; })) return false;
+    if (!words.length || /[^\x00-\u024f\u2000-\u2bff]/.test(line)) return all.toLowerCase().indexOf(line.trim().toLowerCase()) >= 0;     // Hindi, Gujarati, or "L > R"
+    return words.filter(function (w) { return known.indexOf(w) >= 0; }).length * 3 >= words.length;
   }
 
-  /* ---------- into the form ---------- */
+  /**
+   * Puts what was sorted by meaning (AI) together with what the rules read under a clear heading. The paper's own words
+   * stay where they were read clearly, the AI adds the rest, and what it added is marked to compare with the paper.
+   * A line that ended up nowhere goes to the extra details as it was read.
+   */
+  function combine(read, sorted) {
+    var rows = Object.assign({}, read.rows), check = read.check.slice();
+    delete rows.doctor_notes;
+    Object.keys(sorted).forEach(function (key) {
+      if (key === 'doctor_notes' || read.unticked.indexOf(key) >= 0) return;
+      if (rows[key]) {
+        if (check.indexOf(key) < 0 || !covered(rows[key], sorted[key])) return;
+      } else if ((key === 'rom' || key === 'mmt') && rows[key + '_normal']) return;
+      rows[key] = sorted[key];
+      if (check.indexOf(key) < 0) check.push(key);
+    });
+    var notes = sorted.doctor_notes || '', all = Object.keys(rows).map(function (k) { return rows[k]; }).join('\n') + '\n' + notes;
+    var left = (read.rows.doctor_notes || '').split('\n').filter(function (line) { return line.trim() && !covered(line, all); });
+    notes = [notes].concat(left).filter(Boolean).join('\n');
+    if (notes) rows.doctor_notes = notes;
+    return { rows: rows, check: check.filter(function (k) { return rows[k]; }), sorted: true };
+  }
 
-  function chosen(card) {
-    var key = card.dataset.key, use = card.querySelector('.scan-use');
-    if (use && !use.checked) return undefined;
-    if (key === 'rom') return Array.from(card.querySelectorAll('tbody tr')).map(function (tr) {
-      var i = tr.querySelectorAll('input');
-      return { joint: i[0].value.trim(), active: i[1].value.trim(), passive: i[2].value.trim(), pain: tr.querySelector('select').value };
-    }).filter(function (r) { return r.joint && (r.active || r.passive || !/^(No|Not noted)$/.test(r.pain)); });
-    if (CHOICES[key]) {
-      var on = Array.from(card.querySelectorAll('.scan-chip[aria-pressed="true"]')).map(function (b) { return b.textContent; });
-      var other = card.querySelector('.scan-other-v').value.trim();
-      if (key === 'onset') return on[0] || (other ? 'Other: ' + other : '');
-      return on.concat(other ? ['Other: ' + other] : []);
+  /** Only the text goes out, without who the patient is. When it can't be sorted now, the rules alone place it. */
+  async function sortAndApply() {
+    var me = S, r = S.checked;
+    if (r.sorting) return;
+    if (!r.ready) {
+      var read = rowsFrom(r);
+      $('scan-review').innerHTML = head('Almost done', S.name) + '<div class="scan-body"><div class="scan-reading"><span class="scan-off-ic">' + icon('scan-text', 30) +
+        '</span><b>Organising the text…</b><p>Only the text is used, without the patient\'s name, phone or address.</p></div></div>';
+      r.sorting = true;
+      var sorted = r.text.trim() ? await Promise.race([AssessmentNote.sort(S.patientId, r.text, 'scan'), new Promise(function (done) { setTimeout(done, 30000); })]) : null;
+      r.sorting = false;
+      r.ready = sorted ? combine(read, sorted) : read;
     }
-    return card.querySelector('.scan-v').value.trim();
+    if (S === me && S.checked === r && S.view === 'review' && !S.leaving) apply(false);
   }
 
   function apply(blank) {
-    // The patient or session can't change while the scanner covers the page; make sure all the same.
-    if ($('assessment-patient-id').value !== S.patientId || (parseInt($('assessment-session-select').value || 1, 10) || 1) !== S.session) {
-      showToast('The patient or session changed. Please scan again.', 'error'); return;
+    // The patient can't change while the scanner covers the page; make sure all the same.
+    if ($('assessment-patient-id').value !== S.patientId || (parseInt($('assessment-number').value || 1, 10) || 1) !== S.session) {
+      showToast('The patient changed. Please scan again.', 'error'); return;
     }
-    var form = collectAssessmentForm(), painSet = formPainIsSet(), voiceBox = $('pt-notes').value, filled = 0;
-    if (!blank) $('scan-review').querySelectorAll('.scan-card[data-key]').forEach(function (card) {
-      var key = card.dataset.key; if (key === 'notes') return;
-      var v = chosen(card); if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) return;
-      filled++;
-      if (key === 'rom') {
-        var names = v.map(function (r) { return r.joint.toLowerCase(); });
-        form.rom = form.rom.filter(function (r) { return names.indexOf(String(r.joint).toLowerCase()) < 0; }).concat(v);
-      } else { form[key] = v; if (key === 'pain_intensity') painSet = true; }
-    });
-    var notes = !blank && $('scan-notes') ? $('scan-notes').value.trim() : '';
-    form.transcript = [voiceBox.trim(), notes && 'NOTES FROM THE SCANNED SHEET:\n' + notes].filter(Boolean).join('\n\n');
-    fillAssessmentForm(form);
-    $('as-pain-slider').dataset.touched = painSet ? '1' : '';
-    var before = applied && applied.key === keyOf(S.patientId, S.session) ? applied.notes : '';
-    applied = { key: keyOf(S.patientId, S.session), notes: [before, notes].filter(Boolean).join('\n') };
-    painCheck(!painSet);
-    selectAssessmentMode('scan');
+    if (!blank) {
+      var got = S.checked.ready;
+      AssessmentNote.addSheet({ rows: got.rows, check: got.check, sorted: got.sorted,
+        pages: S.pages.map(function (p) { return p.result ? p.result.lines.map(function (l) { return l.text.replace(/\t/g, '   '); }).join('\n') : ''; }).filter(Boolean).join('\n\n') });
+    }
+    applied = keyOf(S.patientId, S.session);
+    selectAssessmentMode(blank ? 'manual' : 'scan');
     upload(S.patientId, S.session, S.pages.map(function (p) {
       var lines = p.result ? p.result.lines : [];
       return { blob: p.blob, text: lines.map(function (l) { return l.text; }).join('\n').slice(0, 8000), confidence: lines.length ? lines.reduce(function (s, l) { return s + l.conf; }, 0) / lines.length : 0 };
     }));
     leave();
-    showToast(blank ? 'Pages kept. Fill in the form below.' : filled + (filled === 1 ? ' field' : ' fields') + ' filled from the paper. Check them, then save.', blank ? 'info' : 'success');
+    showToast(blank ? 'Pages kept. Fill in the form below.' : 'Your text is ready.', blank ? 'info' : 'success');
     setTimeout(function () { $('as-main-content-area').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450);
   }
 
-  /* ---------- the pain slider always shows a number, so say when the paper gave none ---------- */
-
-  function painCheck(on) {
-    var el = $('as-pain-check');
-    el.style.display = on ? 'flex' : 'none';
-    el.dataset.on = on ? '1' : '';
-    el.innerHTML = on ? icon('triangle-alert', 18) + '<span>The paper had no clear pain score. Move the slider to set it.</span><button type="button">It is ' + esc($('as-pain-slider').value) + '/10</button>' : '';
-    if (on) el.querySelector('button').onclick = function () { $('as-pain-slider').dataset.touched = '1'; painCheck(false); };
-  }
-  function readyToSave(status) {
-    if (status === 'draft' || !$('as-pain-check').dataset.on) return true;
-    showToast('Set the pain score first. It was not clear on the paper.', 'warning');
-    $('as-pain-check').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    return false;
-  }
+  /** Marks an assessment that came from a scanned sheet, also when it is saved again later. */
   function beforeSave(data) {
-    var now = applied && applied.key === keyOf(data.patient_id, data.session_number) ? applied : null;
     var a = loadedAssessment;
-    if (now || (a && a.entry_mode === 'scan' && a.session_number === data.session_number)) data.entry_mode = 'scan';
-    if (now && now.notes) data.transcript = [String(data.transcript || '').trim(), 'NOTES FROM THE SCANNED SHEET:\n' + now.notes].filter(Boolean).join('\n\n');
-    if ($('as-pain-check').dataset.on) { data.pain_intensity = ''; data.needs_check = ['pain_intensity']; }
+    if (applied === keyOf(data.patient_id, data.session_number) || (a && a.entry_mode === 'scan' && a.session_number === data.session_number)) data.entry_mode = 'scan';
   }
 
   /* ---------- keeping the original pages ---------- */
@@ -753,7 +714,7 @@
   }
   window.addEventListener('beforeunload', function (e) { if (Object.keys(uploads).length) { e.preventDefault(); e.returnValue = ''; } });
 
-  function current() { return keyOf($('assessment-patient-id').value, parseInt($('assessment-session-select').value || 1, 10) || 1); }
+  function current() { return keyOf($('assessment-patient-id').value, parseInt($('assessment-number').value || 1, 10) || 1); }
 
   async function refresh(patientId, session) {
     var key = keyOf(patientId, session), scans = [];
@@ -768,17 +729,15 @@
     if (job) html += job.state === 'busy'
       ? '<div class="scan-row"><span class="scan-spin"></span><span>Keeping the original pages: ' + job.sent + ' of ' + job.pages.length + '</span></div>'
       : '<div class="scan-row bad">' + icon('triangle-alert', 18) + '<span>The original pages are not kept yet. ' + esc(job.message) + '</span><button type="button" class="as-chip" data-p="retry">Try again</button></div>';
-    if (pages) html += '<div class="scan-row">' + icon('file-text', 18) + '<span><b>' + pages + (pages === 1 ? ' scanned page' : ' scanned pages') + '</b> kept with this session</span><button type="button" class="as-chip" data-p="view">View</button></div>';
+    if (pages) html += '<div class="scan-row">' + icon('file-text', 18) + '<span><b>' + pages + (pages === 1 ? ' scanned page' : ' scanned pages') + '</b> kept with this assessment</span><button type="button" class="as-chip" data-p="view">View</button></div>';
     el.innerHTML = html; el.style.display = html ? 'block' : 'none';
     var on = function (n, fn) { var b = el.querySelector('[data-p=' + n + ']'); if (b) b.onclick = fn; };
     on('retry', function () { send(job); });
     on('view', function () { var i = key.lastIndexOf(':'); viewSaved(key.slice(0, i), +key.slice(i + 1)); });
   }
 
-  function onSession(patientId, session, assessment) {
-    applied = null;
-    $('as-pain-slider').dataset.touched = '';
-    painCheck(Boolean(assessment && (assessment.needs_check || []).indexOf('pain_intensity') >= 0));
+  function onSession(patientId, session) {
+    applied = '';
     saved = { key: '', scans: [] }; panel();
     refresh(patientId, session);
   }
@@ -788,7 +747,7 @@
   async function viewSaved(patientId, session) {
     var box = document.createElement('div'), urls = [];
     box.className = 'scan-ui open scan-saved'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Scanned pages');
-    box.innerHTML = '<div class="scan-view scan-light"><div class="scan-top"><button type="button" class="scan-ib" aria-label="Close">' + icon('x', 22) + '</button><div class="scan-who"><b>Scanned pages</b><small>Session ' + esc(session) + '</small></div></div><div class="scan-body"><p class="scan-sum">Loading…</p></div></div>';
+    box.innerHTML = '<div class="scan-view scan-light"><div class="scan-top"><button type="button" class="scan-ib" aria-label="Close">' + icon('x', 22) + '</button><div class="scan-who"><b>Scanned pages</b><small>' + esc(assessmentLabel(session)) + '</small></div></div><div class="scan-body"><p class="scan-sum">Loading…</p></div></div>';
     document.body.appendChild(box);
     var close = function () { urls.forEach(function (u) { URL.revokeObjectURL(u); }); box.remove(); document.removeEventListener('keydown', key); };
     var key = function (e) { if (e.key === 'Escape') close(); };
@@ -797,7 +756,7 @@
     var body = box.querySelector('.scan-body');
     try {
       var scans = await API.listScans(patientId, session);
-      body.innerHTML = scans.length ? '' : '<p class="scan-sum">No scanned pages are kept for this session.</p>';
+      body.innerHTML = scans.length ? '' : '<p class="scan-sum">No scanned pages are kept for this assessment.</p>';
       for (var s = 0; s < scans.length; s++) {
         var scan = scans[s], part = document.createElement('section'); part.className = 'scan-card';
         part.innerHTML = '<header><b>Scanned ' + esc(new Date(scan.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) + '</b><button type="button" class="scan-link danger">Delete</button></header><div class="scan-pages"></div>';
@@ -852,21 +811,10 @@
         break;
       case 'continue': S.replace = null; review(); break;
       case 'add': S.replace = null; S.armed = true; show('camera'); break;
-      case 'reread': S.pages.filter(function (x) { return x.state === 'failed'; }).forEach(function (x) { x.state = 'waiting'; }); S.checked = null; if (S.reader) { S.reader.stop(); S.reader = null; } readNext(); review(); break;
+      case 'reread': reread(); break;
       case 'keep-only': apply(true); break;
-      case 'chip':
-        var set = b.getAttribute('aria-pressed') !== 'true';
-        if (b.parentNode.dataset.one) b.parentNode.querySelectorAll('.scan-chip').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
-        b.setAttribute('aria-pressed', String(set)); break;
-      case 'rom-x': b.closest('tr').remove(); break;
-      case 'apply': apply(false); break;
     }
   }
   document.addEventListener('keydown', function (e) { if (S && e.key === 'Escape') { e.preventDefault(); back(); } });
-  document.addEventListener('input', function (e) {
-    if (e.target.id !== 'as-pain-slider') return;
-    e.target.dataset.touched = '1'; painCheck(false);
-  });
-
-  window.AssessmentScan = { open: open, onSession: onSession, readyToSave: readyToSave, beforeSave: beforeSave, viewSaved: viewSaved };
+  window.AssessmentScan = { open: open, onSession: onSession, beforeSave: beforeSave, viewSaved: viewSaved };
 })();

@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
-import { expect, test, type Cookie, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { demoSession } from "./session";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -52,9 +53,7 @@ async function simulatedCamera(page: Page) {
 
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 
-// One sign-in for the whole file (the server allows ten in 15 minutes); each test hands its session on to the next.
-let signedIn: Cookie[] | null = null;
-test.afterEach(async ({ context }) => { const c = await context.cookies(); if (c.length) signedIn = c; });
+const signIn = demoSession("http://127.0.0.1:8000/api");
 
 /** Signs in to the demo clinic, adds a new patient and opens Assess for them. */
 async function openAssess(page: Page, patient = "Asha Mehta") {
@@ -62,11 +61,7 @@ async function openAssess(page: Page, patient = "Asha Mehta") {
   page.on("pageerror", (e) => errors.push(e.message));
   await simulatedCamera(page);
   const api = "http://127.0.0.1:8000/api";
-  if (signedIn) await page.context().addCookies(signedIn);
-  const signIn = signedIn ? await page.request.post(`${api}/auth/refresh`, { headers: { "X-Requested-With": "drsakhi" } })
-    : await page.request.post(`${api}/auth/login`, { data: { email: "demo@example.com", password: "Demo1234" } });
-  expect(signIn.ok(), await signIn.text()).toBe(true);
-  const auth = { Authorization: `Bearer ${(await signIn.json()).access_token}` };
+  const auth = await signIn(page);
   const p = await (await page.request.post(`${api}/patients`, { headers: auth, data: { full_name: patient, gender: "Female", phone: `9${String(Date.now()).slice(-9)}` } })).json();
   // Clinic setup and the first-time tour have their own tests; mark both as done here.
   const setUp = await page.request.put(`${api}/clinic/profile`, { headers: auth, data: {
@@ -103,34 +98,27 @@ test("camera: two pages are captured by themselves, read, checked, saved, and th
 
   await page.click("#scan-go");
   await shot(page, "5-reading");
-  await expect(page.locator("#scan-review [data-do=apply]")).toBeVisible({ timeout: 60_000 });
-  await page.waitForTimeout(400); await shot(page, "6-check");
-  const card = (k: string) => page.locator(`.scan-card[data-key=${k}]`);
-  await expect(card("chief_complaint").locator("textarea")).toHaveValue("Right shoulder pain while lifting");
-  await expect(card("pain_intensity").locator("select")).toHaveValue("7");
-  await expect(card("associated_symptoms").locator("[aria-pressed=true]")).toHaveText(["Tingling"]);
-  await expect(card("associated_symptoms").locator("input")).toHaveValue("no numbness");
-  await expect(card("rom").locator("tbody tr")).toHaveCount(2);
-  await expect(page.locator("#scan-notes")).toHaveValue(/^MMT: ?Deltoid ?3\+\/5$/);
-  await card("rom").scrollIntoViewIfNeeded(); await shot(page, "7-check-rom");
-  await card("chief_complaint").locator("textarea").fill("Right shoulder pain while lifting overhead");   // the doctor corrects
-  await page.click("[data-do=apply]");
-
-  await expect(page.locator("#as-complaint")).toHaveValue("Right shoulder pain while lifting overhead");
-  await expect(page.locator("#pain-val-display")).toHaveText("7/10");
+  // The text opens by itself in the box; the form is not filled
+  const box = page.locator("#an-text"), missing = page.locator("#an-missing");
+  await expect(box).toHaveValue(/Chief complaint: Right shoulder pain while lifting/, { timeout: 60_000 });
+  const text = await box.inputValue();
+  for (const l of ["Pain intensity now: 7/10", "Associated symptoms: Tingling, no numbness", "Shoulder: active 110, passive 130, pain severe", "Deltoid: grade 3+/5"]) expect(text).toContain(l);
+  await expect(page.locator("#an-voice")).toBeHidden();
   await expect(page.locator("#as-scan-panel")).toContainText("2 scanned pages", { timeout: 20_000 });
-  await page.waitForTimeout(900); await shot(page, "8-form");
-  await page.evaluate(() => (window as any).saveAssessment());
+  await page.waitForTimeout(900); await shot(page, "6-text");
+  await box.fill(text.replace("while lifting", "while lifting overhead") + "\n\nLives alone");
+  await page.click("#an-proceed");
+  await expect(missing).toContainText("A few more details about the patient"); await expect(missing).toContainText("Diagnosis"); await expect(missing).not.toContainText("Onset");
+  await page.waitForTimeout(500); await shot(page, "7-reminder");
+  await missing.getByRole("button", { name: "Continue" }).click();
   await expect(page.locator("#as-existing-banner")).toContainText("completed", { timeout: 10_000 });
   await expect(page.locator("#as-existing-banner")).toContainText("scanned sheet");
   const a = await latest(page, c);
-  expect(a).toMatchObject({ entry_mode: "scan", status: "completed", chief_complaint: "Right shoulder pain while lifting overhead", onset: "Gradual", pain_score: 7, special_tests: "Hawkins positive" });
-  expect(a.pain_types).toEqual(["Sharp", "Radiating"]);
-  expect(a.extra.rom.find((r: any) => r.joint === "Shoulder")).toMatchObject({ active: "110", passive: "130", pain: "Severe" });
-  expect(a.extra.rom.find((r: any) => r.joint === "Elbow")).toMatchObject({ active: "135", passive: "140", pain: "Not noted" });
-  expect(a.transcript).toMatch(/MMT: ?Deltoid ?3\+\/5/);
-  expect(a.transcript.match(/MMT/g)).toHaveLength(1);
-  expect(JSON.stringify(a)).not.toContain("Patient Name");
+  expect(a).toMatchObject({ entry_mode: "scan", status: "completed", chief_complaint: "", pain_score: null });
+  expect(a.extra.note).toMatchObject({ source: "scan", rows: { chief_complaint: "Right shoulder pain while lifting overhead", onset: "Gradual", special_tests: "Hawkins positive", pain_types: "Sharp, Radiating" } });
+  expect(a.extra.note.rows.rom).toContain("Elbow: active 135, passive 140"); expect(a.extra.note.rows.doctor_notes).toContain("Lives alone");
+  await expect(box).toHaveValue(/lifting overhead/);
+  expect(a.extra.note.rows.personal_details).toContain("Asha Mehta"); expect(a.extra.note.paper).toContain("Patient Name");   // every line is kept
 
   const scans = await (await page.request.get(`${c.api}/patients/${c.patient.id}/scans`, { headers: c.auth })).json();
   expect(scans).toHaveLength(1);
@@ -217,59 +205,90 @@ test("upload: PDF without the camera, wrong patient warning, and a missing pain 
   await page.locator(".scan-ask button").click();
   await expect(page.locator(".scan-strip .scan-thumb")).toHaveCount(2);
   await page.click("#scan-go");
-  await expect(page.locator("[data-do=apply]")).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator(".scan-alert.err")).toContainText("Asha Mehta");
-  await expect(page.locator(".scan-missing")).toContainText("Pain intensity");
+  await expect(page.locator(".scan-ask")).toContainText("The paper says Asha Mehta. You chose Ravi Shah.", { timeout: 60_000 });
   await shot(page, "12-wrong-patient");
-  await page.click("[data-do=apply]");
-  await expect(page.locator("#as-pain-check")).toBeVisible();
-  await page.evaluate(() => (window as any).saveAssessment());
-  await page.waitForTimeout(800);
-  expect(await latest(page, c)).toBeNull();                              // completing waits for the doctor's score
-  await shot(page, "13-set-pain");
+  await page.locator(".scan-ask button", { hasText: "Yes, continue" }).click();
+  await expect(page.locator("#scan-ui")).toBeHidden();
+  await page.click("#an-proceed");
+  await expect(page.locator("#an-missing")).toContainText("Pain intensity now");
   await page.evaluate(() => (window as any).saveAssessment("draft"));
   await expect(page.locator("#as-existing-banner")).toContainText("draft", { timeout: 10_000 });
-  expect(await latest(page, c)).toMatchObject({ status: "draft", pain_score: 0, extra: { pain_intensity: "", needs_check: ["pain_intensity"] } });
-  await expect(page.locator("#as-pain-check")).toBeVisible();              // still asked for after the draft is reopened
-  await page.locator("#as-pain-slider").fill("4");
+  const draft = await latest(page, c);
+  expect(draft).toMatchObject({ status: "draft", pain_score: null }); expect(draft.extra.note.rows.pain_intensity).toBeUndefined();   // not recorded, never 0 or 5
+  await page.locator("#an-text").press("Control+Home"); await page.locator("#an-text").pressSequentially("Pain intensity now: 4/10\n");
   await page.evaluate(() => (window as any).saveAssessment());
   await expect(page.locator("#as-existing-banner")).toContainText("completed", { timeout: 10_000 });
-  const a = await latest(page, c);
-  expect(a.pain_score).toBe(4); expect(a.extra.needs_check).toBeUndefined();
+  expect((await latest(page, c)).extra.note.rows.pain_intensity).toBe("4/10");
   expect(c.errors).toEqual([]);
 });
 
-test("a second scan asks before replacing, and the form and voice notes work as before", async ({ page }) => {
+test("a sheet with its own layout is sorted by meaning, without who the patient is, and no line is lost", async ({ page }) => {
+  const c = await openAssess(page);
+  const asked: any[] = [];
+  await page.route("**/voice-notes/organise", (r) => {
+    asked.push(r.request().postDataJSON());
+    return r.fulfill({ json: { fields: asked.length > 1 ? { gait: "Limp" } : { chief_complaint: "Right shoulder pain when lifting the arm", duration: "3 months", onset: "Gradual", allergies: "Dust", pain_intensity: 2 } } });
+  });
+  await page.evaluate((l) => (window as any).lay(l), ["#SUNRISE CLINIC", "Name: Asha Mehta", "Address: 12 Palm Road", "Presenting problem: right shoulder hurts on lifting",
+    "started slowly three months back", "Pain Score: 7/10", "allergic to dust", "Brother works as a painter", "Treatment plan", "Hot pack 10 min"]);
+  await page.click("#mode-btn-scan");
+  await expect(page.locator(".scan-strip .scan-thumb")).toHaveCount(1, { timeout: 30_000 });
+  await page.click("#scan-go");
+  await expect(page.locator("#scan-ui")).toBeHidden({ timeout: 60_000 });
+  expect(asked).toHaveLength(1);
+  expect(asked[0].source).toBe("scan"); expect(asked[0].text).toMatch(/started ?slowly/); expect(asked[0].text).not.toMatch(/Asha|Mehta|Palm/);
+  const box = page.locator("#an-text");
+  await expect(box).toHaveValue(/Chief complaint: Right shoulder pain/); await expect(box).toHaveValue(/Duration: 3 months/);
+  await expect(box).toHaveValue(/7\/10/); await expect(box).not.toHaveValue(/2\/10/);        // the paper wins over the AI
+  // Everything else is under Extra details; who the patient is and the paper's own plan are kept there too, but never sent
+  await expect(box).toHaveValue(/Extra details: [^]*Brother works as a painter/);
+  await expect(box).toHaveValue(/Personal details: Name: ?Asha Mehta\nAddress: ?12 ?Palm Road/); await expect(box).toHaveValue(/Treatment plan on the paper: Hot pack 10/);
+  expect(asked[0].text).not.toContain("Hot pack");
+  if (SHOTS) await page.waitForTimeout(900);
+  await shot(page, "13-sorted-by-meaning");
+  await page.click("#an-proceed");
+  await expect(page.locator("#an-missing")).toContainText("please compare"); expect(asked).toHaveLength(1);
+  await page.locator("#an-missing [data-an=more]").click();                 // words added by hand are sorted too
+  await box.press("Control+End"); await box.pressSequentially("\n\nwalks with a limp");
+  await page.click("#an-proceed");
+  await expect(page.locator("#an-missing")).toBeVisible(); expect(asked).toHaveLength(2);
+  expect(asked[1].text).toContain("limp"); expect(asked[1].text).not.toMatch(/Asha|Palm|Hot pack/);
+  await page.locator("#an-missing [data-an=save]").click();
+  await expect(page.locator("#as-existing-banner")).toContainText("scanned sheet", { timeout: 10_000 });
+  const rows = (await latest(page, c)).extra.note.rows;
+  expect(rows.gait).toBe("Limp"); expect(rows.doctor_notes).toContain("walks with a limp"); expect(rows.personal_details).toContain("Asha Mehta"); expect(asked).toHaveLength(2);
+  expect(c.errors).toEqual([]);
+});
+
+test("a scan never changes the form, and a second one adds to the notes", async ({ page }) => {
   const c = await openAssess(page);
   await page.click("#mode-btn-manual");                                   // manual, exactly as before
-  await page.fill("#as-complaint", "Neck pain");
-  await page.locator('[name="as-pain-type"][value="Dull"]').check();
+  await page.fill("#as-chief_complaint", "Neck pain");
+  await page.locator('[name="as-pain_types"][value="Dull"]').check();
+  await page.locator("[data-f=pain_intensity] .af-score label").nth(5).click();
   await page.locator('#as-rom-tbody tr[data-joint="Neck"] .rom-active').fill("40");
   await page.evaluate(() => (window as any).saveAssessment());
   await expect(page.locator("#as-existing-banner")).toContainText("manually", { timeout: 10_000 });
   expect(await latest(page, c)).toMatchObject({ entry_mode: "manual", pain_score: 5, chief_complaint: "Neck pain", pain_types: ["Dull"] });
 
-  await page.click("#mode-btn-audio");                                    // voice panel opens, notes save
-  await expect(page.locator("#pt-panel")).toHaveClass(/open/);
-  await page.fill("#pt-notes", "Dictated: worse at night");
-  await page.evaluate(() => (window as any).saveAudioAssessment());
-  await expect(page.locator("#as-existing-banner")).toContainText("audio script", { timeout: 10_000 });
-
+  const scan = async () => {
+    await page.click("#mode-btn-scan");
+    await expect(page.locator(".scan-strip .scan-thumb")).toHaveCount(1, { timeout: 30_000 });
+    await page.click("#scan-go");
+    await expect(page.locator("#scan-ui")).toBeHidden({ timeout: 60_000 });
+  };
   await page.evaluate((l) => (window as any).lay(l), PAGE1);
-  await page.click("#mode-btn-scan");
-  await expect(page.locator(".scan-strip .scan-thumb")).toHaveCount(1, { timeout: 30_000 });
-  await page.click("#scan-go");
-  await expect(page.locator("[data-do=apply]")).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator(".scan-card[data-key=chief_complaint] .scan-had")).toContainText("Neck pain");
-  await page.locator(".scan-card[data-key=pain_intensity] .scan-use").check();
-  await shot(page, "14-already-filled");
-  await page.click("[data-do=apply]");
+  await scan();
+  await expect(page.locator("#an-text")).toHaveValue(/Onset: Gradual/);
+  await page.evaluate((l) => (window as any).lay(l), PAGE2);
+  await scan();
+  await expect(page.locator("#an-text")).toHaveValue(/Special tests: Hawkins positive/);
+  await expect(page.locator("#an-text")).toHaveValue(/Onset: Gradual/);
   await page.evaluate(() => (window as any).saveAssessment());
   await expect(page.locator("#as-existing-banner")).toContainText("scanned sheet", { timeout: 10_000 });
   const a = await latest(page, c);
-  expect(a).toMatchObject({ chief_complaint: "Neck pain", pain_score: 7, onset: "Gradual" });
-  expect(a.pain_types).toEqual(["Dull"]);                                 // not ticked, so not replaced
-  expect(a.transcript).toContain("Dictated: worse at night");
+  expect(a).toMatchObject({ entry_mode: "scan", chief_complaint: "Neck pain", pain_score: 5, onset: "", pain_types: ["Dull"] });   // as typed in the form
   expect(a.extra.rom.find((r: any) => r.joint === "Neck").active).toBe("40");
+  expect(a.extra.note.rows.chief_complaint).toBe("Right shoulder pain while lifting");
   expect(c.errors).toEqual([]);
 });

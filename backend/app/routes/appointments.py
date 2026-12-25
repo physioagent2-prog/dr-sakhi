@@ -4,7 +4,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from .. import repository
-from ..schemas import Appointment, AppointmentIn, AppointmentRestore, AppointmentUpdate
+from ..schemas import Appointment, AppointmentIn, AppointmentRestore, AppointmentUpdate, CancelPreview
 from ..security import Context, get_context
 from .patients import stale
 
@@ -44,7 +44,7 @@ def list_appointments(
 
 @router.get("/trash", response_model=List[Appointment])
 def list_cancelled(ctx: Context = Depends(get_context)):
-    """Cancelled appointments; each is deleted for good 7 days after cancelling."""
+    """Cancelled appointments; each is deleted for good at its expires_at."""
     return ctx.repo.list_cancelled_appointments()
 
 
@@ -69,6 +69,12 @@ def book_appointment(body: AppointmentIn, ctx: Context = Depends(get_context)):
 @router.get("/{appt_id}", response_model=Appointment)
 def get_appointment(appt_id: str, ctx: Context = Depends(get_context)):
     return _require(ctx, appt_id)
+
+
+@router.get("/{appt_id}/cancel-preview", response_model=CancelPreview)
+def cancel_preview(appt_id: str, ctx: Context = Depends(get_context)):
+    """What cancelling would delete, and when. Changes nothing."""
+    return ctx.repo.cancel_preview(_require(ctx, appt_id))
 
 
 @router.patch("/{appt_id}", response_model=Appointment)
@@ -102,13 +108,13 @@ def _update(ctx: Context, appt_id: str, changes: dict, expected: Optional[int] =
 
 @router.delete("/{appt_id}", response_model=Appointment)
 def cancel_appointment(appt_id: str, ctx: Context = Depends(get_context)):
-    """Moves the appointment to the trash. It can be restored for 7 days, then it is deleted for good."""
+    """Moves the appointment to the trash. It can be restored until its expires_at, then it is deleted for good."""
     _require(ctx, appt_id)
     return _update(ctx, appt_id, {"status": "Cancelled"}, action="cancel")
 
 
 def _restore_conflict(code: str, message: str, appt: dict) -> HTTPException:
-    """409 the app answers by asking for another date and time (or restoring as pending)."""
+    """409 the app answers by asking for another date and time (or restoring without a time)."""
     return HTTPException(
         status.HTTP_409_CONFLICT,
         {"code": code, "message": message, "date": appt.get("date", ""), "time": appt.get("time", "")},
@@ -121,12 +127,12 @@ def restore_appointment(appt_id: str, body: Optional[AppointmentRestore] = None,
 
     With no body it goes back to its old date and time. If that time has passed or someone else
     now has it, the answer is 409 with code restore_date_passed / restore_slot_taken, and the app
-    asks for a new slot (send date + time) or restores it as pending (send unschedule)."""
+    asks for a new slot (send date + time) or restores it without a time (send unschedule)."""
     appt = ctx.repo.get_appointment(appt_id)
     if appt is None:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND,
-            {"code": "restore_gone", "message": "This item was already deleted for good (it was in the trash for over 7 days)."},
+            {"code": "restore_gone", "message": "This item was already deleted for good because its time in the trash was over."},
         )
     if appt["status"] != "Cancelled":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Appointment is not cancelled")
@@ -164,4 +170,5 @@ def restore_appointment(appt_id: str, body: Optional[AppointmentRestore] = None,
                 f"{appt['time']} on {appt['date']} is now booked for {clash['patient_name']}. Pick a new date and time.",
                 appt,
             )
-    return _update(ctx, appt_id, {"status": "Pending"}, action="restore")
+    scheduled = appt["date"] and appt["time"]
+    return _update(ctx, appt_id, {"status": "Confirmed" if scheduled else "Pending"}, action="restore")

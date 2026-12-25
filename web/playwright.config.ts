@@ -31,7 +31,7 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     },
     {
-      // The billing tests change clinic settings and sign in often, so they have a backend of their own.
+      // The clinic app's tests (billing, register, schedule, assess) change clinic settings and sign in often, so they have a backend of their own.
       // Emails are on, but the in-memory SES has never verified this sender: sending must fail visibly, never pretend.
       command: `${python} -m uvicorn app.main:app --port 8001`,
       cwd: "../backend",

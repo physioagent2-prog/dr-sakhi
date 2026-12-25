@@ -7,11 +7,55 @@ The current version lives in the `VERSION` file.
 
 First structured version.
 
+- Patient registration: only personal information now, with a Save patient button; the Medical history section is gone
+  from this page (it is still in the patient's record under Edit Profile, and nothing saved before is removed). New:
+  age (required; from the date of birth, or typed), a short description of the problem, the referring doctor (optional), and a fixed +91 with exactly ten
+  digits. Gender is required and no longer starts on Male. A number that is already registered gives a warning.
+  Edit Profile can change the full name too and follows the same rules.
+- Scheduling: an appointment is either Scheduled or Cancelled; Pending is gone from the screens. Anyone still waiting for
+  a time, including older Pending appointments, is under New patients. The session list is Assessment, Session 1,
+  Session 2 and so on (an earlier "Session 1 — Initial Assessment" shows as Assessment). Cancelling the only thing a
+  patient has now warns that their details go to Trash too, with the date they are deleted.
+- Trash: cancelled appointments are kept for 2 months instead of 7 days, and each clinic can choose 7 days to 6 months
+  in its clinic details (More > Clinic Profile). A change applies to appointments cancelled from then on. Restore puts
+  the appointment back at its old time if that is free; otherwise pick a new time or restore without one. API:
+  `trash_days` on `/api/clinic/profile`, `GET /api/appointments/{id}/cancel-preview`; restoring to the old time now
+  gives status Confirmed instead of Pending.
+- Assessment: the form now has every section of the clinic's paper evaluation form except the treatment plan (diagnosis,
+  medical history, present complaint, function, posture and gait, range of motion, muscle strength, special
+  tests, sensation and reflexes, findings and problem list), plus what doctors write beside the boxes: affected side, blood
+  pressure, pain at its worst, other observations, reports and scans, and extra details. Pain starts empty instead of
+  5/10, and "not recorded" is saved as such (`pain_score` can be null). Medical history is
+  kept once, in the patient's record. The referring doctor is asked at registration only. Voice notes and Scan paper no longer fill the form. Everything recorded or read goes into one
+  text box, each recording below the one before, and can be changed there. Proceed organises the whole text out of sight
+  and shows, as a friendly reminder, what was not mentioned yet: Continue saves, Add more goes back to the box. Sentences
+  the sorting leaves out are added in the speaker's own words, and the original words are always saved too. The organised
+  text is saved as `extra.note`, shown in the patient's record and read by the AI plan. API:
+  `POST /api/patients/{id}/voice-notes/organise`, and `sort=false` on `POST /api/patients/{id}/voice-notes`.
+  The patient's record and the AI plan use the new sections; the
+  referring doctor's name is not sent to the AI planner. A patient has one assessment: the session choice
+  beside the patient search is gone. Records that already have several keep them all, and the newest opens first.
+- Dashboard: Pending Appointments is now New patients, with age, gender, phone and problem, and Schedule and Start
+  assessment buttons. The problem fills the chief complaint of the first assessment. Saving that assessment books a
+  waiting patient for today at the current time, so they move to the Appointments list. No new Android version needed.
 - Billing (new Billing tab in the app at /app): invoices from completed sessions and extra charges, discounts,
   CGST/SGST/IGST set by each clinic, part payments with receipts, balances, credit notes, numbered PDF invoices and an
   audit history. Staff review every invoice first; it is emailed with the PDF through Amazon SES only when they press
   Send, and the app shows whether it was delivered. Patients can have an email address. Email is off until the sender
   is set up: `docs/BILLING.md`. API: `/api/billing/*`. No new Android version needed.
+- The app is now called **Move Better** and has the clinic's own logo (`frontend/img/logo-mark.svg`, redrawn from the
+  supplied picture) in the app, on the sign-in page, as browser and Android icon. New colours from the logo: navy
+  `#103F63` and sky blue `#30B6DA`, with one accent colour for each page. PDFs and emails use the same navy. Colours,
+  name and logo only: pages, sections and functions are the same. Internal names (tables, cookies, package id) stay.
+- New section "Extra details" (it replaces "Doctor's notes"): whatever a recording or a paper says beside the other
+  sections is kept there, related or not. Personal details and a treatment plan found on a paper are kept in it as well;
+  the AI plan gets only the age, gender and occupation of those, when the registration does not have them.
+- Scan paper: sheets with another layout, other headings or notes outside the boxes are now sorted by meaning, with a
+  prompt of their own. The page is still read on the device; only the text goes to the AI, never the picture, and
+  without the patient's name, address, phone number and email. What was read clearly under a known heading stays as it is on
+  the paper, and lines the AI leaves out are added as they were read. Without the AI key it works as before. It uses the
+  same free Groq key and daily limit as voice notes. API: `source: "scan"` on
+  `POST /api/patients/{id}/voice-notes/organise`.
 - Scan paper assessments: "Scan paper assessment" is now the main choice on the Assessment screen; filling the form and
   voice notes are the smaller second choices and work as before. The camera finds the sheet, checks light, sharpness and
   angle, and takes each page by itself (or on a tap); photos and PDFs can be uploaded too. Pages can be previewed,

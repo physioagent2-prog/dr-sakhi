@@ -7,11 +7,12 @@ import logging
 from typing import Optional
 
 from ..config import get_settings
+from ..treatment.context import with_note
 
 logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = (
-    "You are Dr. Sakhi, an assistant for physiotherapists. Give concise, evidence-based clinical "
+    "You are the Move Better assistant for physiotherapists. Give concise, evidence-based clinical "
     "suggestions. You support the therapist's judgement and never replace it. If something needs "
     "urgent medical attention, say so clearly."
 )
@@ -37,9 +38,11 @@ def _patient_context(patient_id: Optional[str], repo) -> str:
         lines.append(f"History: {patient['medical_history']}")
     assessment = repo.get_clinical("assessment", patient_id)
     if assessment:
+        assessment = with_note(assessment)
+        pain = assessment.get("pain_score")
         lines.append(
             f"Latest assessment (session {assessment['session_number']}): complaint {assessment.get('chief_complaint')}, "
-            f"pain {assessment.get('pain_score')}/10, limitations {assessment.get('functional_limitations')}"
+            f"pain {'not recorded' if pain is None else f'{pain}/10'}, limitations {assessment.get('functional_limitations')}"
         )
     return "\n".join(lines)
 

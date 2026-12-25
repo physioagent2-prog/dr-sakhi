@@ -71,6 +71,12 @@ RED_FLAGS: List[Tuple[str, str]] = [
     (r"bilateral\s*(numbness|tingling|weakness)", "Bilateral neurological symptoms"),
 ]
 
+# Answers of the assessment form that have no field of their own in the API (they are in `extra`), as the model reads them.
+# The referring doctor's name stays out: it is not needed for a plan.
+FORM_ANSWERS = ("diagnosis", "body_part", "affected_side", "blood_pressure", "duration", "pain_worst",
+                "aggravating_factors", "relieving_factors", "adl_affected", "gait", "observations", "sensations",
+                "reflexes", "findings", "problem_list", "reports", "doctor_notes")
+
 HOME_ITEMS = {"none", "bodyweight", "body weight", "no equipment", "chair", "wall", "towel", "pillow", "bed",
               "stairs", "step at home", "table", "kitchen counter", "water bottle", "floor", "sofa", "door frame"}
 UNIVERSAL_CLINIC = {"none", "bodyweight", "body weight", "no equipment", "chair", "wall", "towel", "pillow",
@@ -86,6 +92,15 @@ def _age(dob: Optional[str]) -> Optional[int]:
         return None
     t = date.today()
     return t.year - d.year - ((t.month, t.day) < (d.month, d.day))
+
+
+def _patient_age(patient: dict) -> Optional[int]:
+    """From the date of birth, or the age typed at registration plus the years since then."""
+    extra = patient.get("extra") if isinstance(patient.get("extra"), dict) else {}
+    age = _age(patient.get("date_of_birth"))
+    if age is None and str(extra.get("age", "")).isdigit():
+        age = int(extra["age"]) + max(0, _age(extra.get("age_on")) or 0)
+    return age
 
 
 def _done(a: dict) -> bool:
@@ -151,11 +166,100 @@ def equipment_available(name: str, resources: dict, setting: str = "clinic") -> 
     return False
 
 
+# ----------------------------------------------------------------------------- notes from a recording or a scan
+
+# The form's keys that the API keeps in a field of its own. Everything else is only in `extra`.
+OWN_FIELD = {"chief_complaint": "chief_complaint", "onset": "onset", "associated_symptoms": "symptoms",
+             "posture_observation": "posture_observation", "rom": "range_of_motion", "special_tests": "special_tests",
+             "functional_limitations": "functional_limitations"}
+HISTORY_ROWS = {"conditions": "Known conditions", "allergies": "Allergies", "medications": "Current medications",
+                "previous_injuries": "Previous injuries or surgeries"}
+# Kept with the assessment, but not sent for a plan: who the patient is (only age, gender and occupation are used, see
+# noted_person), and the plan a paper already had
+NOT_FOR_PLAN = ("referred_by", "personal_details", "paper_plan")
+
+
+def _note_rows(a: dict) -> Dict[str, str]:
+    note = _assessment_extra(a).get("note")
+    rows = note.get("rows") if isinstance(note, dict) else None
+    out = {k: v.strip() for k, v in rows.items() if isinstance(v, str) and v.strip()} if isinstance(rows, dict) else {}
+    if not out and a.get("entry_mode") == "voice" and (a.get("transcript") or "").strip():
+        return {"doctor_notes": a["transcript"].strip()}     # could not be sorted when it was saved: the words themselves
+    return out
+
+
+def noted_person(text: str) -> dict:
+    """Age, gender and occupation out of the personal details of a recording or a sheet: all of them that a plan needs."""
+    out: Dict = {}
+    text = text or ""
+    m = re.search(r"\bage\b[^\d\n]{0,20}(\d{1,3})(?![\d/.-]*\d)", text, re.I)
+    if m and 0 < int(m.group(1)) <= 120:
+        out["age"] = int(m.group(1))
+    m = (re.search(r"\b(?:sex|gender)\b[^\S\n]*[:.-]*[^\S\n]*(female|male|other|f|m)\b", text, re.I)
+         or re.search(r"\bage\s*/\s*(?:sex|gender)\b[^\n]*?\d\s*(?:y(?:ea)?rs?|y)?\s*[/,\s]\s*(female|male|f|m)\b", text, re.I))
+    if m:
+        out["gender"] = {"f": "Female", "m": "Male"}.get(m.group(1).lower(), m.group(1).capitalize())
+    m = re.search(r"\boccupation\b[^\S\n]*[:.-]*[^\S\n]*([^\n\t]+?)"
+                  r"(?=\s{2,}|[,;]?\s*\b(?:phone|mobile|contact|address|name|age|sex|gender|dob|date|email)\b|\t|\n|$)",
+                  text, re.I)
+    if m and re.search(r"[^\W\d_]{2}", m.group(1)):
+        out["occupation"] = m.group(1).strip(" .,;")
+    return out
+
+
+def with_note(a: dict) -> dict:
+    """The assessment with its notes (frontend/js/assessment-note.js) read as answers of the form, next to what was
+    typed in the form itself. Only for reading: nothing here is saved."""
+    rows = _note_rows(a)
+    if not rows:
+        return a
+    ex = dict(_assessment_extra(a))
+    out = {**a, "extra": ex}
+
+    def both(typed, noted: str) -> str:
+        typed = ", ".join(map(str, typed)) if isinstance(typed, list) else str(typed or "").strip()
+        return typed if noted in typed else "\n".join(x for x in (typed, noted) if x)
+
+    rest = []
+    for key, text in rows.items():
+        if key in HISTORY_ROWS or key in NOT_FOR_PLAN:
+            continue          # the history is added to the patient's
+        if key in ("pain_intensity", "pain_worst"):
+            m = re.fullmatch(r"(\d{1,2})(?:\s*/\s*10)?", text)
+            typed = a.get("pain_score") if key == "pain_intensity" else ex.get(key)
+            if typed not in (None, ""):
+                continue
+            if m and int(m.group(1)) <= 10:
+                ex[key] = int(m.group(1))
+                if key == "pain_intensity":
+                    out["pain_score"] = ex[key]
+            else:
+                rest.append(f"{'Pain now' if key == 'pain_intensity' else 'Pain at its worst'}: {text}")
+        elif key == "pain_types":
+            ex[key] = out[key] = [*(a.get(key) or []), *(x for x in re.split(r"\s*[,\n]\s*", text) if x not in (a.get(key) or []))]
+        elif key in OWN_FIELD:
+            own = OWN_FIELD[key]
+            ex[key] = out[own] = both(a.get(own), text)
+        elif key == "mmt" and ex.get("mmt"):
+            rest.append(f"Muscle strength: {text}")
+        elif key == "rom_normal":
+            ex["rom"] = out["range_of_motion"] = both(out.get("range_of_motion"), text)
+        elif key == "mmt_normal":
+            ex[key] = True
+        elif key in FORM_ANSWERS or key == "mmt":
+            ex[key] = both(ex.get(key), text)
+        else:
+            rest.append(text)             # the note of one section
+    if rest:
+        ex["doctor_notes"] = both(ex.get("doctor_notes"), "\n".join(rest))
+    return out
+
+
 # ----------------------------------------------------------------------------- Patient Context Agent
 
 def patient_context(repo, patient_id: str, assessment_session: Optional[int] = None) -> dict:
     patient = repo.get_patient(patient_id) or {}
-    assessments = sorted(repo.list_clinical("assessment", patient_id), key=lambda a: a["session_number"])
+    assessments = sorted(map(with_note, repo.list_clinical("assessment", patient_id)), key=lambda a: a["session_number"])
     goals = sorted(repo.list_clinical("session_plan", patient_id), key=lambda a: a["session_number"])
     chosen = None
     if assessment_session is not None:
@@ -166,15 +270,23 @@ def patient_context(repo, patient_id: str, assessment_session: Optional[int] = N
     extra = patient.get("extra") or {}
     history_sections, history_text, history_meds = parse_history(patient.get("medical_history", ""))
     meds = extra.get("medications", "") if isinstance(extra, dict) else ""
+    rows = _note_rows(chosen or {})
+    noted = [f"{label}: {rows[k]}" for k, label in HISTORY_ROWS.items() if rows.get(k)]
+    if noted:
+        history_text = "\n".join(x for x in (history_text, *noted) if x)
+        history_sections = [*history_sections, {"label": "From the assessment notes", "items": noted}]
+        history_meds = "\n".join(x for x in (history_meds, rows.get("medications")) if x)
+    person = noted_person(rows.get("personal_details", ""))        # only for what the registration does not have
+    age = _patient_age(patient)
     return {
         "patient": {
             "id": patient.get("id"),
             "full_name": patient.get("full_name", ""),
-            "age": _age(patient.get("date_of_birth")),
+            "age": age if age is not None else person.get("age"),
             "date_of_birth": patient.get("date_of_birth"),
-            "gender": patient.get("gender", ""),
+            "gender": patient.get("gender") or person.get("gender", ""),
             "phone": patient.get("phone", ""),
-            "occupation": patient.get("occupation", ""),
+            "occupation": patient.get("occupation") or anonymous(person.get("occupation", ""), patient.get("full_name", "")),
             "medical_history": history_text,
             "medical_history_sections": history_sections,
             "medications": meds or history_meds,
@@ -196,8 +308,10 @@ def _assessment_extra(a: dict) -> dict:
 def flags(ctx: dict, resources: dict) -> dict:
     """Clinical Safety Agent, before planning: red flags, missing and conflicting information."""
     p, a = ctx["patient"], ctx["assessment"] or {}
+    ae = _assessment_extra(a)
     text = " ".join(str(x) for x in [p.get("medical_history"), a.get("chief_complaint"), a.get("symptoms"),
-                                     a.get("special_tests"), a.get("transcript"), a.get("onset")] if x).lower()
+                                     a.get("special_tests"), a.get("transcript"), a.get("onset"),
+                                     *(ae.get(k) for k in FORM_ANSWERS)] if x).lower()
     red = sorted({label for pat, label in RED_FLAGS if re.search(pat, text)})
     missing, conflicts = [], []
 
@@ -214,9 +328,10 @@ def flags(ctx: dict, resources: dict) -> dict:
         need(bool(a.get("range_of_motion")), "Range of motion findings")
         need(bool(a.get("functional_limitations")), "Functional limitations")
         need(bool(a.get("special_tests")), "Special tests")
-        need(bool(a.get("onset")), "Onset / duration of symptoms")
+        need(bool(a.get("onset") or ae.get("duration")), "Onset / duration of symptoms")
+        need(a.get("pain_score") is not None, "Pain score")
     g = ctx.get("goals") or {}
-    need(bool(g.get("short_term_goals") or g.get("long_term_goals") or _assessment_extra(a).get("goals")),
+    need(bool(g.get("short_term_goals") or g.get("long_term_goals") or ae.get("goals")),
          "Patient goals and expected outcomes")
     if not resources["configured"]:
         missing.append("Clinic profile not completed (equipment and services may be incomplete)")
@@ -236,9 +351,9 @@ def flags(ctx: dict, resources: dict) -> dict:
             conflicts.append("The assessment is still a draft (not marked completed)")
     unverified = []
     if a and a.get("entry_mode") == "voice":
-        unverified.append("Assessment was filled from a voice recording: check the transcribed values")
+        unverified.append("The assessment was made from a voice recording: check the values")
     if a and a.get("entry_mode") == "scan":
-        unverified.append("Assessment was filled from a scanned sheet: check the values against the page")
+        unverified.append("The assessment was made from a scanned sheet: check the values against the page")
     return {"red_flags": red, "missing": missing, "conflicts": conflicts, "unverified": unverified,
             "high_pain": bool(a) and int(a.get("pain_score") or 0) >= 8}
 
@@ -311,6 +426,17 @@ def _clip(s, n=1200):
     return s if len(s) <= n else s[:n] + "…"
 
 
+def _strength(extra: dict) -> str:
+    if isinstance(extra.get("mmt"), str):
+        return _clip(extra["mmt"], 1000)
+    rows = [r for r in (extra.get("mmt") if isinstance(extra.get("mmt"), list) else []) if isinstance(r, dict)]
+    lines = [f"{r.get('muscle') or 'Muscle'}: " + ", ".join(f"{k} {r[k]}" for k in ("left", "right", "grade") if r.get(k))
+             for r in rows if any(r.get(k) for k in ("left", "right", "grade"))]
+    if extra.get("mmt_normal") is True:
+        lines.insert(0, "All tested muscles within normal limits")
+    return _clip("; ".join(lines), 1000)
+
+
 def for_ai(ctx: dict, resources: dict, fl: dict) -> dict:
     p, a = ctx["patient"], ctx["assessment"] or {}
     g = ctx.get("goals") or {}
@@ -337,13 +463,36 @@ def for_ai(ctx: dict, resources: dict, fl: dict) -> dict:
         },
         "safety_flags": {"red_flags": fl["red_flags"], "missing": fl["missing"], "conflicts": fl["conflicts"]},
     }
-    out["assessment"]["pain_score"] = a.get("pain_score") if a else "not recorded"
+    out["assessment"]["pain_score"] = a["pain_score"] if a.get("pain_score") is not None else "not recorded"
     out["assessment"]["pain_types"] = a.get("pain_types") or []
     if ae:
-        for k in ("rom_rows", "functional_rows", "outcome_measures", "observations"):
+        for k in FORM_ANSWERS:
+            if ae.get(k) not in (None, "", []):
+                # What a recording or a sheet says beside the form's boxes is all in the extra details
+                out["assessment"][k] = _clip(ae[k], 6000 if k == "doctor_notes" and _note_rows(a) else 600)
+        strength = _strength(ae)
+        if strength:
+            out["assessment"]["muscle_strength"] = strength
+        for k in ("rom_rows", "functional_rows", "outcome_measures"):
             if ae.get(k):
                 out["assessment"][k] = ae[k] if len(str(ae[k])) < 1500 else str(ae[k])[:1500]
+    if _note_rows(a):
+        out["assessment"] = anonymous(out["assessment"], p.get("full_name", ""))
     return out
+
+
+def anonymous(value, name: str):
+    """A recording or a sheet can hold the patient's name or phone number. The model never needs them."""
+    if isinstance(value, dict):
+        return {k: anonymous(v, name) for k, v in value.items()}
+    if isinstance(value, list):
+        return [anonymous(v, name) for v in value]
+    if not isinstance(value, str):
+        return value
+    for word in re.findall(r"\w{3,}", name or ""):
+        value = re.sub(rf"\b{re.escape(word)}\b", "the patient", value, flags=re.I)
+    value = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "[email]", value)
+    return re.sub(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)", "[phone]", value)
 
 
 def strip_ids(d: Dict) -> Dict:

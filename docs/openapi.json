@@ -1517,6 +1517,18 @@
               "default": "",
               "title": "File Name"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "false = only write the words down; sort them later with /voice-notes/organise",
+              "default": true,
+              "title": "Sort"
+            },
+            "description": "false = only write the words down; sort them later with /voice-notes/organise"
           }
         ],
         "responses": {
@@ -1604,6 +1616,64 @@
                     "$ref": "#/components/schemas/VoiceNote"
                   },
                   "title": "Response List Voice Notes Api Patients  Patient Id  Voice Notes Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/patients/{patient_id}/voice-notes/organise": {
+      "post": {
+        "tags": [
+          "Voice assessments"
+        ],
+        "summary": "Organise Voice Notes",
+        "description": "All that was recorded for an assessment, or read from its paper, sorted under the form's headings. Nothing is\nsaved here. The text of a paper goes to the model without the patient's name, address, phone number and email.",
+        "operationId": "organise_voice_notes_api_patients__patient_id__voice_notes_organise_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpokenText"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganisedText"
                 }
               }
             }
@@ -2053,7 +2123,7 @@
           "Appointments"
         ],
         "summary": "List Cancelled",
-        "description": "Cancelled appointments; each is deleted for good 7 days after cancelling.",
+        "description": "Cancelled appointments; each is deleted for good at its expires_at.",
         "operationId": "list_cancelled_api_appointments_trash_get",
         "responses": {
           "200": {
@@ -2184,7 +2254,7 @@
           "Appointments"
         ],
         "summary": "Cancel Appointment",
-        "description": "Moves the appointment to the trash. It can be restored for 7 days, then it is deleted for good.",
+        "description": "Moves the appointment to the trash. It can be restored until its expires_at, then it is deleted for good.",
         "operationId": "cancel_appointment_api_appointments__appt_id__delete",
         "security": [
           {
@@ -2226,13 +2296,61 @@
         }
       }
     },
+    "/api/appointments/{appt_id}/cancel-preview": {
+      "get": {
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Cancel Preview",
+        "description": "What cancelling would delete, and when. Changes nothing.",
+        "operationId": "cancel_preview_api_appointments__appt_id__cancel_preview_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "appt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Appt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/appointments/{appt_id}/restore": {
       "post": {
         "tags": [
           "Appointments"
         ],
         "summary": "Restore Appointment",
-        "description": "Takes an appointment out of the trash (and its patient, if the patient went with it).\n\nWith no body it goes back to its old date and time. If that time has passed or someone else\nnow has it, the answer is 409 with code restore_date_passed / restore_slot_taken, and the app\nasks for a new slot (send date + time) or restores it as pending (send unschedule).",
+        "description": "Takes an appointment out of the trash (and its patient, if the patient went with it).\n\nWith no body it goes back to its old date and time. If that time has passed or someone else\nnow has it, the answer is 409 with code restore_date_passed / restore_slot_taken, and the app\nasks for a new slot (send date + time) or restores it without a time (send unschedule).",
         "operationId": "restore_appointment_api_appointments__appt_id__restore_post",
         "security": [
           {
@@ -5808,7 +5926,7 @@
         },
         "type": "object",
         "title": "AppointmentRestore",
-        "description": "Optional body for restoring from the trash. Empty = back to its old date and time.\ndate + time = restore into a new slot (when the old one is taken or past).\nunschedule = restore as a pending request with no date/time."
+        "description": "Optional body for restoring from the trash. Empty = back to its old date and time.\nIt is scheduled again, or waits for a time if it never had one.\ndate + time = restore into a new slot (when the old one is taken or past).\nunschedule = restore without a date and time, so the patient waits for one."
       },
       "AppointmentUpdate": {
         "properties": {
@@ -5964,11 +6082,18 @@
             "default": ""
           },
           "pain_score": {
-            "type": "integer",
-            "maximum": 10.0,
-            "minimum": 0.0,
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Pain Score",
-            "default": 0
+            "description": "null = not recorded"
           },
           "onset": {
             "type": "string",
@@ -6016,7 +6141,7 @@
           },
           "transcript": {
             "type": "string",
-            "maxLength": 20000,
+            "maxLength": 60000,
             "title": "Transcript",
             "default": ""
           },
@@ -6310,6 +6435,26 @@
         ],
         "title": "CancelIn"
       },
+      "CancelPreview": {
+        "properties": {
+          "patient_goes_too": {
+            "type": "boolean",
+            "title": "Patient Goes Too",
+            "description": "The patient has nothing else, so their details go to the trash as well"
+          },
+          "expires_at": {
+            "type": "integer",
+            "title": "Expires At",
+            "description": "Unix time when it would be deleted for good if cancelled now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_goes_too",
+          "expires_at"
+        ],
+        "title": "CancelPreview"
+      },
       "Capacity": {
         "properties": {
           "patients_per_day": {
@@ -6516,6 +6661,20 @@
               "session_duration_mins": 0,
               "concurrent_patients": 0
             }
+          },
+          "trash_days": {
+            "type": "integer",
+            "enum": [
+              7,
+              15,
+              30,
+              60,
+              90,
+              180
+            ],
+            "title": "Trash Days",
+            "description": "Days a cancelled appointment stays in the trash before it is deleted for good",
+            "default": 60
           },
           "version": {
             "anyOf": [
@@ -6747,6 +6906,20 @@
               "concurrent_patients": 0
             }
           },
+          "trash_days": {
+            "type": "integer",
+            "enum": [
+              7,
+              15,
+              30,
+              60,
+              90,
+              180
+            ],
+            "title": "Trash Days",
+            "description": "Days a cancelled appointment stays in the trash before it is deleted for good",
+            "default": 60
+          },
           "version": {
             "type": "integer",
             "title": "Version",
@@ -6914,6 +7087,20 @@
               "concurrent_patients": 0
             }
           },
+          "trash_days": {
+            "type": "integer",
+            "enum": [
+              7,
+              15,
+              30,
+              60,
+              90,
+              180
+            ],
+            "title": "Trash Days",
+            "description": "Days a cancelled appointment stays in the trash before it is deleted for good",
+            "default": 60
+          },
           "version": {
             "anyOf": [
               {
@@ -7062,6 +7249,11 @@
             },
             "type": "array",
             "title": "Pending"
+          },
+          "trash_days": {
+            "type": "integer",
+            "title": "Trash Days",
+            "description": "Days a cancelled appointment stays in the trash"
           }
         },
         "type": "object",
@@ -7072,7 +7264,8 @@
           "pending_appointments",
           "sessions_this_week",
           "today_schedule",
-          "pending"
+          "pending",
+          "trash_days"
         ],
         "title": "DashboardStats"
       },
@@ -7935,6 +8128,21 @@
         "type": "object",
         "title": "OnboardingState",
         "description": "Where this user is in the in-app guided tour. UI state only, never patient data."
+      },
+      "OrganisedText": {
+        "properties": {
+          "fields": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Fields",
+            "description": "Everything in the text under the assessment form's keys; empty if it could not be sorted now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fields"
+        ],
+        "title": "OrganisedText"
       },
       "PasswordCheck": {
         "properties": {
@@ -9353,6 +9561,30 @@
         ],
         "title": "SignupRequest"
       },
+      "SpokenText": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 60000,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "voice",
+              "scan"
+            ],
+            "title": "Source",
+            "default": "voice"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "SpokenText"
+      },
       "StaffCounts": {
         "properties": {
           "physiotherapists": {
@@ -10091,6 +10323,13 @@
             "type": "string",
             "title": "Clinical Notes",
             "default": ""
+          },
+          "fields": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Fields",
+            "description": "Answers for the assessment form, only right after recording",
+            "default": {}
           },
           "file_name": {
             "type": "string",

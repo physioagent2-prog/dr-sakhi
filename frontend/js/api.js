@@ -1,7 +1,7 @@
 /**
- * API Service for the Dr. Sakhi clinic app (old Move Better frontend).
+ * API Service for the Move Better clinic app (old Move Better frontend).
  *
- * Talks to the Dr. Sakhi v1 backend (FastAPI, /api/docs) and converts between the
+ * Talks to the Move Better v1 backend (FastAPI, /api/docs) and converts between the
  * shapes this frontend was written for and the v1 API, so app.js keeps working unchanged.
  * Anything v1 has no field for is kept in the record's `extra` object and handed back as-is.
  */
@@ -352,7 +352,7 @@ const API = {
             patient_id: String(apptData.patient_id),
             date: scheduled ? date : null,
             time: scheduled ? time : null,
-            session_type: V1.str(apptData.session_type || 'Initial Assessment').slice(0, 80),
+            session_type: V1.str(apptData.session_type || 'Assessment').slice(0, 80),
             session_number: parseInt(apptData.session_number || 1, 10) || 1,
             status: scheduled && wantsConfirmed ? 'Confirmed' : 'Pending',
             notes: V1.str(apptData.notes).slice(0, 2000),
@@ -383,8 +383,13 @@ const API = {
         return V1.apptIn(await this._versioned('appt', apptId, () => this._fetch(`/appointments/${apptId}`, 'PATCH', body)));
     },
 
+    // What cancelling would do: { patient_goes_too, expires_at }. Changes nothing.
+    async cancelPreview(apptId) {
+        return this._fetch(`/appointments/${apptId}/cancel-preview`, 'GET');
+    },
+
     async deleteAppointment(apptId) {
-        // Moves it to the trash; it can be restored for 7 days, then it is deleted for good.
+        // Moves it to the trash; it can be restored until its expires_at, then it is deleted for good.
         return V1.apptIn(await this._fetch(`/appointments/${apptId}`, 'DELETE'));
     },
 
@@ -392,15 +397,16 @@ const API = {
         return ((await this._fetch('/appointments/trash', 'GET')) || []).map(a => V1.apptIn(Versions.note('appt', a.id, a)));
     },
 
-    // body: none = old slot; { date, time } = new slot; { unschedule: true } = back to pending with no time.
+    // body: none = old slot; { date, time } = new slot; { unschedule: true } = no time, back under New patients.
     async restoreAppointment(apptId, body = null) {
-        return V1.apptIn(await this._fetch(`/appointments/${apptId}/restore`, 'POST', body));
+        return V1.apptIn(Versions.note('appt', apptId, await this._fetch(`/appointments/${apptId}/restore`, 'POST', body)));
     },
 
     // AUDIO UPLOADS
-    // Sends the recording to the server, which transcribes it (Whisper) and writes clinical notes.
+    // Sends the recording to the server, which writes down what was said (Whisper).
     // Each recording is saved in DynamoDB under the patient and session (GET /patients/{id}/voice-notes).
-    async uploadAudio(file, patientId, sessionNumber = 1, clinicalSnapshot = null) {
+    // Only the words come back; organiseNotes sorts all recordings of an assessment together.
+    async uploadAudio(file, patientId, sessionNumber = 1) {
         const MAX_MB = 4;
         if (!file || !file.size) throw new Error('The recording is empty. Please record again.');
         if (file.size > MAX_MB * 1024 * 1024) {
@@ -410,7 +416,7 @@ const API = {
         const headers = { 'Accept': 'application/json', 'Content-Type': file.type || 'application/octet-stream' };
         const token = await this.getAccessToken();
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        const q = `session_number=${session}&file_name=${encodeURIComponent((file.name || '').slice(0, 200))}`;
+        const q = `sort=false&session_number=${session}&file_name=${encodeURIComponent((file.name || '').slice(0, 200))}`;
 
         let response;
         try {
@@ -425,11 +431,13 @@ const API = {
             err.status = response.status;
             throw err;
         }
-        const transcript = (result.transcript || '').trim();
-        const summary = (result.clinical_notes || '').trim();
-        // Text for the notes box: AI clinical notes first, then the full transcript (as the old server stored it).
-        const notes_text = summary ? `CLINICAL NOTES:\n${summary}\n\nFULL TRANSCRIPT:\n${transcript}` : transcript;
-        return { ...result, transcript, summary, notes_text, transcription: notes_text };
+        return { ...result, transcript: (result.transcript || '').trim() };
+    },
+
+    // Everything that was said, under the keys of the assessment form. {} when it could not be sorted now.
+    // source 'scan': the text of a paper, which has its own prompt. Never the picture.
+    async organiseNotes(patientId, text, source = 'voice') {
+        return (await this._fetch(`/patients/${patientId}/voice-notes/organise`, 'POST', { text, source })).fields || {};
     },
 
     async listVoiceNotes(patientId, sessionNumber = null) {
@@ -487,19 +495,20 @@ const API = {
     async createAssessment(data) {
         const pid = data.patient_id;
         const session = parseInt(data.session_number || 1, 10) || 1;
-        const pain = parseInt(data.pain_intensity ?? data.pain_score ?? 0, 10);
+        const pain = parseInt(data.pain_intensity ?? data.pain_score, 10);
+        const words = (key, value) => AssessmentFields.text(AssessmentFields.field(key), value ?? '');
         const body = {
             session_number: session,
             chief_complaint: V1.str(data.chief_complaint || data.complaint).slice(0, 2000),
-            pain_score: Math.min(10, Math.max(0, isNaN(pain) ? 0 : pain)),
+            pain_score: isNaN(pain) ? null : Math.min(10, Math.max(0, pain)),   // null = not recorded
             onset: V1.str(data.onset).slice(0, 500),
             pain_types: V1.list(data.pain_types),
             symptoms: V1.str(data.associated_symptoms || data.symptoms).slice(0, 2000),
             posture_observation: V1.str(data.posture_observation).slice(0, 2000),
-            range_of_motion: V1.str(data.rom).slice(0, 2000),
+            range_of_motion: [data.rom_normal && 'All tested joints within normal limits', words('rom', data.rom ?? data.range_of_motion)].filter(Boolean).join('; ').slice(0, 2000),
             special_tests: V1.str(data.special_tests).slice(0, 2000),
             functional_limitations: V1.str(data.functional_limitations).slice(0, 2000),
-            transcript: V1.str(data.transcript).slice(0, 20000),
+            transcript: V1.str(data.transcript).slice(0, 60000),
             status: data.status === 'draft' ? 'draft' : 'completed',
             entry_mode: ['voice', 'scan'].includes(data.entry_mode) ? data.entry_mode : 'manual',
             extra: data,
@@ -507,8 +516,10 @@ const API = {
         const key = `${pid}:${session}`;
         const seen = Versions.get('assessment', key);
         if (seen !== undefined) body.version = seen;
-        return V1.recordIn(await this._versioned('assessment', key,
+        const saved = V1.recordIn(await this._versioned('assessment', key,
             () => this._fetch(`/patients/${pid}/assessments`, 'PUT', body)));
+        markVisitStarted(pid, !seen);  // app.js; every way of saving (form, voice, scan) comes through here
+        return saved;
     },
 
     // Every saved assessment of a patient (one per session), oldest session first.
@@ -524,20 +535,6 @@ const API = {
         if (rec) Versions.note('assessment', `${patientId}:${rec.session_number}`, rec);
         else if (sessionNumber) Versions.note('assessment', `${patientId}:${sessionNumber}`, { version: 0 });
         return V1.recordIn(rec);
-    },
-
-    async saveAudioTranscript(patientId, transcript, snapshot = null, sessionNumber = 1, status = 'completed') {
-        const existing = await this.getAssessment(patientId, sessionNumber);
-        const data = { ...(existing || {}), patient_id: patientId, session_number: sessionNumber, transcript, entry_mode: 'voice', status };
-        if (!data.chief_complaint && !data.complaint) {
-            // Use the AI notes' Chief Complaint line when there is one, so lists and plans show something useful.
-            const m = transcript.match(/Chief Complaint:?\s*\n?\s*-?\s*([^\n]+)/i);
-            data.chief_complaint = (m && !/not mentioned/i.test(m[1])) ? m[1].trim() : 'Voice assessment (see notes)';
-        }
-        if (snapshot) data.clinical_snapshot = snapshot;
-        ['id', 'created_at', 'updated_at', 'created_by', 'extra'].forEach(k => delete data[k]);
-        await this.createAssessment(data);
-        return { message: 'Transcription saved' };
     },
 
     // SESSION DESIGN & TREATMENT
@@ -597,14 +594,8 @@ const API = {
             this._fetch('/dashboard/stats', 'GET'),
             this.getTrash().catch(() => null),
         ]);
-        const pending = (s.pending || []).map(V1.apptIn);
         return {
             ...s,
-            // Registrations waiting for a date/time (Dashboard "pending" list) and the trash bin
-            pending_patients: pending.map(a => ({
-                id: a.patient_id, full_name: a.patient_name || 'Patient', phone: a.phone || a.contact_number || '',
-                created_at: a.created_at, appointment_id: a.id,
-            })),
             cancelled_list: trash,
             patients_count: s.total_patients,
             todays_appointments: s.today_appointments,

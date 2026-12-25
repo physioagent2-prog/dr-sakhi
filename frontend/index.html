@@ -4,15 +4,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#0B7A70">
+    <meta name="theme-color" content="#103F63">
     <!-- Same look in every browser: stops Chrome's automatic dark mode from recolouring the pages. -->
     <meta name="color-scheme" content="only light">
-    <title>Dr. Sakhi — Your physiotherapy companion</title>
-    <link rel="stylesheet" href="css/style.css?v=10">
-    <link rel="stylesheet" href="css/scheduler-fix.css?v=10">
-    <link rel="stylesheet" href="css/auth.css?v=1">
-    <link rel="stylesheet" href="css/clinic.css?v=1">
-    <link rel="stylesheet" href="css/treatment-ai.css?v=2">
+    <title>Move Better — Your physiotherapy companion</title>
+    <link rel="icon" type="image/svg+xml" href="img/favicon.svg">
+    <link rel="stylesheet" href="css/style.css?v=11">
+    <link rel="stylesheet" href="css/scheduler-fix.css?v=11">
+    <link rel="stylesheet" href="css/auth.css?v=2">
+    <link rel="stylesheet" href="css/clinic.css?v=2">
+    <link rel="stylesheet" href="css/treatment-ai.css?v=3">
     <link rel="preload" href="fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 
     <script>
@@ -35,8 +36,8 @@
         <!-- LEFT: Branding Panel (desktop only) -->
         <aside class="auth-brand-panel" aria-hidden="true">
             <div class="auth-logo-wrap">
-                <div class="auth-logo-box ds-auth-logo ds-sakhi-tile"><svg class="ds-logo-mark ds-sakhi-mark" viewBox="22 22 64 64" aria-hidden="true"><g transform="translate(-1.5 2)" fill="none" stroke-linecap="round"><path d="M31.5,58 A23,23 0 0 0 70.5,73" stroke="#AEE4DB" stroke-width="5"/><circle cx="66.5" cy="31.5" r="5.5" fill="#fff" stroke="none"/><path d="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5" stroke="#fff" stroke-width="7"/></g></svg></div>
-                <div class="auth-logo-name">Dr. Sakhi<span>Physiotherapy &amp; rehabilitation clinic suite</span></div>
+                <div class="auth-logo-box ds-auth-logo ds-brand-tile"><img class="ds-logo-mark ds-brand-mark" src="img/logo-mark.svg?v=1" alt=""></div>
+                <div class="auth-logo-name">Move Better<span>Physiotherapy &amp; rehabilitation clinic suite</span></div>
             </div>
             <div class="auth-brand-body">
                 <div class="ds-auth-art" data-ds-art="welcome" aria-hidden="true"></div>
@@ -49,7 +50,7 @@
                     <div class="auth-brand-feat"><div class="auth-feat-dot" data-ds-icon="shield-check" data-size="16"></div><span>Secure, HIPAA-aware data storage on AWS</span></div>
                 </div>
             </div>
-            <div class="auth-brand-footer">© 2026 Dr. Sakhi · Smart Healthcare Platform</div>
+            <div class="auth-brand-footer">© 2026 Move Better · Smart Healthcare Platform</div>
         </aside>
 
         <!-- RIGHT: Form Panel -->
@@ -58,8 +59,8 @@
 
                 <!-- Mobile logo -->
                 <div class="auth-mobile-logo">
-                    <div class="auth-mobile-logo-box ds-auth-logo ds-sakhi-tile"><svg class="ds-logo-mark ds-sakhi-mark" viewBox="22 22 64 64" aria-hidden="true"><g transform="translate(-1.5 2)" fill="none" stroke-linecap="round"><path d="M31.5,58 A23,23 0 0 0 70.5,73" stroke="#AEE4DB" stroke-width="5"/><circle cx="66.5" cy="31.5" r="5.5" fill="#fff" stroke="none"/><path d="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5" stroke="#fff" stroke-width="7"/></g></svg></div>
-                    <span class="auth-mobile-logo-name">Dr. Sakhi</span>
+                    <div class="auth-mobile-logo-box ds-auth-logo ds-brand-tile"><img class="ds-logo-mark ds-brand-mark" src="img/logo-mark.svg?v=1" alt=""></div>
+                    <span class="auth-mobile-logo-name">Move Better</span>
                 </div>
 
                 <!-- ======== VIEW: LOGIN ======== -->
@@ -127,7 +128,7 @@
                 <!-- ======== VIEW: SIGNUP ======== -->
                 <div id="view-signup" class="auth-view">
                     <h1 class="auth-heading">Create your account</h1>
-                    <p class="auth-subtext">Get started with Dr. Sakhi to manage your clinic and patient workflows.</p>
+                    <p class="auth-subtext">Get started with Move Better to manage your clinic and patient workflows.</p>
                     <div id="signup-alert" class="auth-alert" role="alert"></div>
                     <form id="signup-form" class="auth-form" novalidate autocomplete="off">
 
@@ -436,9 +437,9 @@
     <!-- MAIN APPLICATION SECTION -->
     <div id="app-section" class="app" style="display: none;">
         <div class="header">
-            <div class="logo-box ds-sakhi-tile"><svg class="ds-logo-mark ds-sakhi-mark" viewBox="22 22 64 64" aria-hidden="true"><g transform="translate(-1.5 2)" fill="none" stroke-linecap="round"><path d="M31.5,58 A23,23 0 0 0 70.5,73" stroke="#AEE4DB" stroke-width="5"/><circle cx="66.5" cy="31.5" r="5.5" fill="#fff" stroke="none"/><path d="M64,42 C60,37.5 49,37.5 47.5,45 C46,52.5 62,53 61.5,62 C61,71 49,73 43.5,67.5" stroke="#fff" stroke-width="7"/></g></svg></div>
+            <div class="logo-box ds-brand-tile"><img class="ds-logo-mark ds-brand-mark" src="img/logo-mark.svg?v=1" alt=""></div>
             <div class="header-info">
-                <h1>Dr. Sakhi</h1>
+                <h1>Move Better</h1>
                 <p>Dr. Kajal J. Patel · Shop 204, Brahma Business Park, Pune</p>
             </div>
             <div id="user-profile" style="margin-left: auto; text-align: right;">
@@ -487,8 +488,8 @@
                     <div class="stat-card ds-kpi" data-tone="amber">
                         <span class="ds-kpi-ic" data-ds-icon="calendar-clock" data-size="20"></span>
                         <div class="ds-kpi-body"><div class="stat-num" id="stat-pending">--</div>
-                        <div class="stat-lbl">Pending Appointments</div></div>
-                        <button type="button" class="ds-info" data-tip="Registered patients still waiting for a session time. Schedule them from the Pending list." aria-label="About pending appointments"><span data-ds-icon="info" data-size="15"></span></button>
+                        <div class="stat-lbl">New Patients</div></div>
+                        <button type="button" class="ds-info" data-tip="Saved patients still waiting for a session time or an assessment. See the New patients list." aria-label="About new patients"><span data-ds-icon="info" data-size="15"></span></button>
                     </div>
                     <div class="stat-card ds-kpi" data-tone="blue">
                         <span class="ds-kpi-ic" data-ds-icon="calendar-days" data-size="20"></span>
@@ -528,8 +529,7 @@
                         
                         <div class="b-mini-stats">
                             <div class="m-stat" data-s="total"><div class="m-stat-val" id="ms-total">0</div><div class="m-stat-lbl">Total</div></div>
-                            <div class="m-stat" data-s="ok"><div class="m-stat-val" id="ms-confirmed">0</div><div class="m-stat-lbl">Confirmed</div></div>
-                            <div class="m-stat" data-s="warn"><div class="m-stat-val" id="ms-pending">0</div><div class="m-stat-lbl">Pending</div></div>
+                            <div class="m-stat" data-s="ok"><div class="m-stat-val" id="ms-confirmed">0</div><div class="m-stat-lbl">Scheduled</div></div>
                             <div class="m-stat" data-s="info"><div class="m-stat-val" id="ms-completed">0</div><div class="m-stat-lbl">Completed</div></div>
                         </div>
 
@@ -538,14 +538,14 @@
                         </div>
                     </div>
                     <div class="ds-dash-side">
-                        <!-- PENDING APPOINTMENTS PANEL -->
+                        <!-- NEW PATIENTS PANEL: patients with an appointment that has no time yet -->
                         <div class="card-white ds-pending-card" data-tour="dash-pending">
                             <div class="ds-card-head">
                                 <div>
-                                    <h2><span class="ds-h-ic warn" data-ds-icon="calendar-clock" data-size="18"></span>Pending Appointments</h2>
-                                    <p>Patients awaiting a session time</p>
+                                    <h2><span class="ds-h-ic warn" data-ds-icon="user-plus" data-size="18"></span>New patients</h2>
+                                    <p>Saved and waiting for a session time or assessment</p>
                                 </div>
-                                <div id="pending-count-badge" class="ds-count-badge" aria-label="Pending count">0</div>
+                                <div id="pending-count-badge" class="ds-count-badge" aria-label="New patients count">0</div>
                             </div>
                             <div id="pending-patients-list" class="ds-pending-list"></div>
                         </div>
@@ -567,113 +567,109 @@
             <div id="register" class="section">
                 <div class="ds-page-head">
                     <span class="ds-ph-ic" data-ds-icon="user-plus" data-size="22"></span>
-                    <div><h2>Register a new patient</h2><p>Add the patient's details and history, then choose their first session time.</p></div>
+                    <div><h2>Register a new patient</h2><p>Fill in the patient's details and save. They appear under New patients on the dashboard.</p></div>
                 </div>
                 <div class="ds-steps" aria-hidden="true">
-                    <span class="on"><b>1</b>Patient details</span><i></i><span><b>2</b>Pick a session time</span><i></i><span><b>3</b>Assessment</span>
+                    <span class="on"><b>1</b>Patient details</span><i></i><span><b>2</b>Book appointment</span><i></i><span><b>3</b>Assessment</span>
                 </div>
-                <form id="patient-reg-form" data-tour="reg-form">
-                    <div class="grid2">
-                        <!-- COLUMN 1: PERSONAL INFORMATION -->
-                        <div class="card-white" style="padding: 24px;">
-                            <div class="ds-form-head"><span class="ds-h-ic" data-ds-icon="user" data-size="18"></span><div><b>Personal information</b><small>Name and contact number are required</small></div></div>
-                            
-                            <label for="reg-name">Full name <span class="ds-req">*</span></label>
-                            <input type="text" id="reg-name" autocomplete="off" placeholder="Patient full name" required>
-                            
-                            <label>Date of birth</label>
-                            <input type="date" id="reg-dob">
-                            
-                            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px">
-                                <div>
-                                    <label>Gender</label>
-                                    <select id="reg-gender">
-                                        <option>Male</option>
-                                        <option>Female</option>
-                                        <option>Other</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label for="reg-phone">Contact number <span class="ds-req">*</span></label>
-                                    <input type="tel" id="reg-phone" placeholder="+91 XXXXXXXXXX" required>
-                                </div>
+                <form id="patient-reg-form" class="reg-form" data-tour="reg-form" novalidate>
+                    <div class="card-white reg-card">
+                        <div class="ds-form-head"><span class="ds-h-ic" data-ds-icon="user" data-size="18"></span><div><b>Personal information</b><small>Fields marked * are required</small></div></div>
+                        <div class="reg-grid">
+                            <div class="reg-f reg-wide">
+                                <label for="reg-name">Full name <span class="ds-req">*</span></label>
+                                <input type="text" id="reg-name" autocomplete="off" autocapitalize="words" maxlength="120" placeholder="Patient full name" required aria-describedby="reg-name-err">
+                                <small class="reg-err" id="reg-name-err" role="alert"></small>
                             </div>
-                            
-                            <label for="reg-email">Email</label>
-                            <input type="email" id="reg-email" autocomplete="off" autocapitalize="none" maxlength="200" pattern="[^@\s]+@[^@\s]+\.[^@\s]+" title="An address like name@example.com" placeholder="For invoices and receipts (optional)">
-                            
-                            <label>Address</label>
-                            <input type="text" id="reg-address" placeholder="Full address">
-                            
-                            <label>Occupation</label>
-                            <input type="text" id="reg-occupation" placeholder="Occupation">
+                            <div class="reg-f">
+                                <label for="reg-dob">Date of birth</label>
+                                <input type="date" id="reg-dob" min="1900-01-01" aria-describedby="reg-dob-err">
+                                <small class="reg-err" id="reg-dob-err" role="alert"></small>
+                            </div>
+                            <div class="reg-f">
+                                <label for="reg-age">Age (years) <span class="ds-req">*</span></label>
+                                <input type="text" id="reg-age" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="Fills from date of birth" required aria-describedby="reg-age-err">
+                                <small class="reg-err" id="reg-age-err" role="alert"></small>
+                            </div>
+                            <div class="reg-f">
+                                <label for="reg-gender">Gender <span class="ds-req">*</span></label>
+                                <select id="reg-gender" required aria-describedby="reg-gender-err">
+                                    <option value="">Select</option>
+                                    <option>Male</option>
+                                    <option>Female</option>
+                                    <option>Other</option>
+                                </select>
+                                <small class="reg-err" id="reg-gender-err" role="alert"></small>
+                            </div>
+                            <div class="reg-f">
+                                <label for="reg-phone">Contact number <span class="ds-req">*</span></label>
+                                <div class="reg-tel"><span aria-hidden="true">+91</span><input type="tel" id="reg-phone" inputmode="numeric" autocomplete="off" placeholder="10-digit mobile number" required aria-describedby="reg-phone-err"></div>
+                                <small class="reg-err" id="reg-phone-err" role="alert"></small>
+                            </div>
+                            <div class="reg-f reg-wide">
+                                <label for="reg-email">Email</label>
+                                <input type="email" id="reg-email" autocomplete="off" autocapitalize="none" maxlength="200" placeholder="For invoices and receipts (optional)" aria-describedby="reg-email-err">
+                                <small class="reg-err" id="reg-email-err" role="alert"></small>
+                            </div>
+                            <div class="reg-f reg-wide">
+                                <label for="reg-address">Address</label>
+                                <input type="text" id="reg-address" autocomplete="off" maxlength="300" placeholder="Full address">
+                            </div>
+                            <div class="reg-f reg-wide">
+                                <label for="reg-problem">Short description of problem</label>
+                                <textarea id="reg-problem" rows="3" maxlength="500" placeholder="For example: knee pain for 2 weeks"></textarea>
+                            </div>
+                            <div class="reg-f reg-wide">
+                                <label for="reg-occupation">Occupation</label>
+                                <input type="text" id="reg-occupation" autocomplete="off" maxlength="120" placeholder="Occupation">
+                            </div>
+                            <div class="reg-f reg-wide">
+                                <label for="reg-referred">Referred by (doctor)</label>
+                                <input type="text" id="reg-referred" autocomplete="off" autocapitalize="words" maxlength="120" placeholder="Name of the doctor who sent the patient (optional)">
+                            </div>
                         </div>
-
-                        <!-- COLUMN 2: MEDICAL HISTORY -->
-                        <div class="card-white" style="padding: 24px;">
-                            <div class="ds-form-head"><span class="ds-h-ic warn" data-ds-icon="heart-pulse" data-size="18"></span><div><b>Medical history</b><small>Optional, helps the assessment and AI plan</small></div></div>
-                            
-                            <label style="font-size:12px; margin-bottom:10px; display:block; color:var(--color-text-secondary);">Known conditions (check all that apply)</label>
-                            <div class="conditions-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:15px;">
-                                <label class="check-item"><input type="checkbox" name="reg-condition" value="Hypertension"> Hypertension</label>
-                                <label class="check-item"><input type="checkbox" name="reg-condition" value="Diabetes"> Diabetes</label>
-                                <label class="check-item"><input type="checkbox" name="reg-condition" value="Heart Disease"> Heart Disease</label>
-                                <label class="check-item"><input type="checkbox" name="reg-condition" value="Asthma/COPD"> Asthma/COPD</label>
-                                <label class="check-item"><input type="checkbox" name="reg-condition" value="Arthritis"> Arthritis</label>
-                                <label class="check-item"><input type="checkbox" name="reg-condition" value="Neurological"> Neurological</label>
-                                <label class="check-item"><input type="checkbox" name="reg-condition" value="Thyroid"> Thyroid</label>
-                                <label class="check-item"><input type="checkbox" name="reg-condition" id="reg-cond-other-check" value="Other"> Other</label>
-                            </div>
-                            
-                            <div id="reg-cond-other-wrapper" style="display:none; margin-bottom:20px;">
-                                <input type="text" id="reg-cond-other-val" placeholder="Please mention other condition" class="reg-input" style="font-size:12px; padding:10px; border: 1px solid #e1e8f0; border-radius: 8px;">
-                            </div>
-
-                            <label>Current medications</label>
-                            <input type="text" id="reg-meds" placeholder="List current medications">
-                            
-                            <label>Allergies</label>
-                            <input type="text" id="reg-allergies" placeholder="Any known allergies">
-                            
-                            <label style="margin-top:8px; display:block;">Previous injuries or surgeries</label>
-                            <textarea id="reg-injuries" placeholder="Describe any previous injuries or operations" style="width:100%; min-height:100px; padding:12px; border-radius:10px; border:1px solid var(--color-border-tertiary); font-size:13px; font-family:inherit; transition: border-color 0.2s;"></textarea>
-                        </div>
+                        <!-- Filled when another patient already has this contact number -->
+                        <div id="reg-dup" class="reg-dup" role="alert" hidden></div>
                     </div>
-                    
-                    <!-- SUBMIT: saves the patient, then opens the scheduler (unchanged handler) -->
+
                     <div class="ds-submit-bar">
-                        <div class="ds-submit-hint"><span data-ds-icon="calendar-clock" data-size="18"></span>Next you'll pick the first session time.</div>
-                        <button type="submit" class="btn btn-primary ds-submit-btn">
-                            Schedule Appointment <span data-ds-icon="chevron-right" data-size="18"></span>
-                        </button>
+                        <div class="ds-submit-hint"><span data-ds-icon="calendar-clock" data-size="18"></span>You can book the appointment after saving.</div>
+                        <button type="submit" id="reg-save" class="btn btn-primary ds-submit-btn">Save patient</button>
                     </div>
                 </form>
+
+                <!-- Shown in place of the form once the patient is saved -->
+                <div id="reg-done" class="card-white reg-done" role="status" hidden>
+                    <span class="reg-done-ic" data-ds-icon="circle-check" data-size="30"></span>
+                    <h3 id="reg-done-title" tabindex="-1"></h3>
+                    <p id="reg-done-text"></p>
+                    <div class="reg-actions">
+                        <button type="button" id="reg-again" class="btn btn-outline">Register another patient</button>
+                        <button type="button" id="reg-book" class="btn btn-primary">Book appointment</button>
+                    </div>
+                </div>
             </div>
 
             <!-- ASSESSMENT -->
             <div id="assessment" class="section">
                 <div class="assessment-header-banner ds-page-head">
                     <span class="ds-ph-ic" data-ds-icon="clipboard-list" data-size="22"></span>
-                    <div><h2>Physiotherapy assessment</h2><p>Pick the patient and session, then scan your paper sheet. You can also fill the form or dictate. Save as draft anytime.</p></div>
+                    <div><h2>Physiotherapy assessment</h2><p>Pick the patient, then scan, speak or fill the form.</p></div>
                     <span class="ds-as-art" data-ds-art="knee" aria-hidden="true"></span>
                 </div>
 
                 <!-- STEP 1: PATIENT IDENTIFICATION (Always Visible) -->
                 <div class="assessment-main-header card-white" data-tour="as-picker" style="padding: 24px; margin-bottom: 30px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; align-items: flex-end;">
-                        <!-- PATIENT & SESSION SELECT -->
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; align-items: flex-start;">
+                        <!-- PATIENT SELECT: one assessment per patient -->
                         <div class="form-group" style="position: relative; margin-bottom: 0;">
-                            <label class="as-step-indicator" for="assessment-patient-search"><span>1</span> Patient &amp; session <button type="button" class="ds-info" data-tip="Search by name or phone. The session number links this assessment to that visit; pick an existing one or type a new number." aria-label="About patient and session"><span data-ds-icon="info" data-size="15"></span></button></label>
-                            <div style="display: grid; grid-template-columns: 1fr 110px; gap: 10px;">
-                                <div class="searchable-select-wrapper">
-                                    <input type="text" id="assessment-patient-search" placeholder="Type name or phone to search..." class="reg-input" autocomplete="off" style="padding: 12px 16px; border-radius: 8px;">
-                                    <ul id="assessment-search-results" class="search-results-list"></ul>
-                                    <input type="hidden" id="assessment-patient-id">
-                                </div>
-                                <div>
-                                    <input type="number" id="assessment-session-select" list="assessment-sessions-list" class="reg-input" style="padding: 12px; border-radius: 8px; font-weight: 600;" placeholder="Sess #" aria-label="Session number">
-                                    <datalist id="assessment-sessions-list"></datalist>
-                                </div>
+                            <label class="as-step-indicator" for="assessment-patient-search"><span>1</span> Select patient</label>
+                            <div class="searchable-select-wrapper">
+                                <input type="text" id="assessment-patient-search" placeholder="Type name or phone to search..." class="reg-input" autocomplete="off" style="padding: 12px 16px; border-radius: 8px;">
+                                <ul id="assessment-search-results" class="search-results-list"></ul>
+                                <input type="hidden" id="assessment-patient-id">
+                                <!-- The number the open assessment is saved under: 1, or the visit of an older one -->
+                                <input type="hidden" id="assessment-number" value="1">
                             </div>
                         </div>
 
@@ -683,25 +679,25 @@
                             <!-- Scanning the paper sheet is the main way; the form and voice stay one tap away. -->
                             <button type="button" id="mode-btn-scan" class="scan-primary" onclick="AssessmentScan.open()">
                                 <span class="scan-primary-ic" data-ds-icon="scan-text" data-size="26"></span>
-                                <span class="scan-primary-t"><b>Scan paper assessment</b><small>Photograph the sheet, or upload a PDF or photo. It is read into the form for you to check.</small></span>
+                                <span class="scan-primary-t"><b>Scan paper assessment</b><small>Take a photo or upload. The text appears by itself.</small></span>
                                 <span class="scan-primary-go" data-ds-icon="chevron-right" data-size="20"></span>
                             </button>
                             <div class="scan-other" style="display: flex; gap: 15px; margin-top: 10px;">
                                 <div id="mode-btn-manual" class="mode-option-v2" role="button" tabindex="0" onclick="selectAssessmentMode('manual')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
                                     <span id="dot-manual" class="status-dot"></span>
                                     <span class="ds-mode-ic" data-ds-icon="pencil" data-size="20"></span>
-                                    <span class="ds-mode-t"><b>Fill the form</b><small>Tap through the clinical fields</small></span>
+                                    <span class="ds-mode-t"><b>Fill the form</b><small>All sections of the evaluation form</small></span>
                                 </div>
-                                <div id="mode-btn-audio" class="mode-option-v2" role="button" tabindex="0" onclick="selectAssessmentMode('audio')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+                                <div id="mode-btn-audio" class="mode-option-v2" role="button" tabindex="0" onclick="selectAssessmentMode('audio'); document.getElementById('an-voice').scrollIntoView({ behavior: 'smooth', block: 'center' })" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
                                     <span id="dot-audio" class="status-dot"></span>
                                     <span class="ds-mode-ic" data-ds-icon="mic" data-size="20"></span>
-                                    <span class="ds-mode-t"><b>Voice notes</b><small>Dictate; AI fills the form for review</small></span>
+                                    <span class="ds-mode-t"><b>Voice notes</b><small>Speak, and your words appear</small></span>
                                 </div>
                             </div>
-                            <!-- Saved assessment for this session (draft or completed) and the patient's other sessions -->
+                            <!-- The patient's saved assessment (draft or completed), and earlier ones if there are several -->
                             <div id="as-existing-banner" class="as-existing-banner" style="display:none;"></div>
                             <div id="as-session-chips" class="as-session-chips"></div>
-                            <!-- Original pages scanned for this session (js/assessment-scan.js) -->
+                            <!-- Original pages scanned for this assessment (js/assessment-scan.js) -->
                             <div id="as-scan-panel" class="scan-panel" style="display:none;"></div>
                         </div>
                         <style>
@@ -713,14 +709,13 @@
                             .as-chip{border:1px solid #cbd5e0;background:#fff;color:#2d3748;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
                             .as-chip.draft{background:#fffaf0;border-color:#f6ad55;color:#9c4221}
                             .as-chip.done{background:#f0fff4;border-color:#68d391;color:#22543d}
-                            .as-chip.add{border-style:dashed;color:#2b6cb0}
-                            .as-chip.on{outline:2px solid #3AAECC;outline-offset:1px}
+                            .as-chip.on{outline:2px solid #30B6DA;outline-offset:1px}
                             span.as-chip{cursor:default}
-                            .btn-draft{background:#fff!important;color:#1B3A5C!important;border:1.5px solid #1B3A5C!important;box-shadow:none!important}
+                            .btn-draft{background:#fff!important;color:#103F63!important;border:1.5px solid #103F63!important;box-shadow:none!important}
                             .vp-as-card{border:1px solid #e2e8f0;border-radius:12px;margin-bottom:10px;background:#fff;overflow:hidden}
                             .vp-as-head{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer}
                             .vp-as-head .vp-h-info{flex:1;min-width:0}
-                            .vp-as-head .vp-h-info div:first-child{font-weight:600;font-size:13px;color:#1B3A5C}
+                            .vp-as-head .vp-h-info div:first-child{font-weight:600;font-size:13px;color:#103F63}
                             .vp-as-head .vp-h-info div:last-child{font-size:11px;color:#718096;margin-top:2px}
                             .vp-as-caret{color:#718096;font-size:14px}
                             .vp-as-body{padding:4px 14px 14px;border-top:1px solid #edf2f7}
@@ -730,194 +725,40 @@
                             .vp-as-rom{width:100%;border-collapse:collapse;font-size:12px}
                             .vp-as-rom th,.vp-as-rom td{border:1px solid #edf2f7;padding:4px 6px;text-align:left}
                             .vp-as-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-                            .vp-as-edit{display:flex;flex-direction:column;gap:10px;padding-top:10px}
-                            .vp-ed-lbl{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#4a5568}
-                            .vp-ed-lbl .reg-input,.vp-ed-rom .reg-input{font-weight:400;padding:10px;border:1px solid #cbd5e0;border-radius:8px;font-size:14px;background:#fff;box-sizing:border-box;width:100%}
-                            .vp-ed-rom td:nth-child(4){min-width:78px}
-                            .vp-ed-rom td{padding:3px}
-                            .vp-ed-rom input,.vp-ed-rom select{min-width:0;width:100%;padding:6px!important;min-height:36px!important;font-size:13px!important}
                         </style>
                     </div>
                 </div>
 
-                <div id="as-main-content-area" class="assessment-container" style="display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start;">
+                <div id="as-main-content-area" class="assessment-container">
                     
-                    <!-- LEFT COLUMN -->
-                    <div class="assessment-col" id="as-manual-col-left" style="position: relative; transition: all 0.3s ease;">
-                        <h4 class="ds-as-h"><span data-ds-icon="activity" data-size="18"></span>Chief complaint &amp; pain</h4>
-                        
-                        <div class="form-group">
-                            <label>Chief complaint</label>
-                            <textarea id="as-complaint" placeholder="Describe the primary complaint in patient's words" class="reg-input" style="height: 100px; padding: 12px;"></textarea>
-                        </div>
+                    <!-- Sections 2 to 9 of the paper form, drawn by js/assessment-form.js -->
+                    <div id="as-form"></div>
 
-                        <div class="form-group">
-                            <label>Onset of symptoms</label>
-                            <div class="radio-group" style="display:flex; flex-wrap: wrap; gap: 15px;">
-                                <label class="radio-item"><input type="radio" name="as-onset" value="Sudden" onchange="toggleAsOther('as-onset-other-wrapper', false)"> Sudden</label>
-                                <label class="radio-item"><input type="radio" name="as-onset" value="Gradual" onchange="toggleAsOther('as-onset-other-wrapper', false)"> Gradual</label>
-                                <label class="radio-item"><input type="radio" name="as-onset" value="Post-trauma" onchange="toggleAsOther('as-onset-other-wrapper', false)"> Post-trauma</label>
-                                <label class="radio-item"><input type="radio" name="as-onset" id="as-onset-other-radio" value="Other" onchange="toggleAsOther('as-onset-other-wrapper', true)"> Other</label>
-                            </div>
-                            <div id="as-onset-other-wrapper" style="display:none; margin-top:10px;">
-                                <input type="text" id="as-onset-other-val" placeholder="Briefly describe onset..." class="reg-input" style="font-size:12px; padding:8px;">
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <label>Pain intensity (0–10) — <span id="pain-val-display" style="color:var(--color-primary); font-weight:700;">5/10</span></label>
-                            <input type="range" id="as-pain-slider" min="0" max="10" value="5" class="modern-slider" oninput="document.getElementById('pain-val-display').textContent = this.value + '/10'">
-                            <div id="as-pain-check" class="scan-pain-check" style="display:none;"></div>
-                        </div>
-
-                        <div class="form-group">
-                            <label>Pain type</label>
-                            <div class="check-grid-mini" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px;">
-                                <label class="check-item-mini"><input type="checkbox" name="as-pain-type" value="Sharp"> Sharp</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-pain-type" value="Dull"> Dull</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-pain-type" value="Burning"> Burning</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-pain-type" value="Throbbing"> Throbbing</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-pain-type" value="Radiating"> Radiating</label>
-                                <label class="check-item-mini"><input type="checkbox" id="as-pain-other-check" name="as-pain-type" value="Other" onchange="toggleAsOther('as-pain-other-wrapper', this.checked)"> Other</label>
-                            </div>
-                            <div id="as-pain-other-wrapper" style="display:none; margin-top:10px;">
-                                <input type="text" id="as-pain-other-val" placeholder="Briefly describe pain type..." class="reg-input" style="font-size:12px; padding:8px;">
+                    <!-- One box for a recording or a scanned sheet: all the words, and more can be added (js/assessment-note.js).
+                         The form is not filled from it. -->
+                    <div id="as-note" hidden>
+                        <div class="an-box">
+                            <textarea id="an-text" rows="7" maxlength="60000" aria-label="Notes"></textarea>
+                            <div id="an-voice" class="an-voice" hidden>
+                                <button type="button" id="an-upload" class="an-link" onclick="document.getElementById('pt-audio-file').click()">Upload a recording</button>
+                                <input type="file" id="pt-audio-file" accept="audio/*,.mp3,.m4a,.wav,.webm,.ogg" hidden onchange="handlePTAudioUpload(this)">
+                                <div id="pt-record-status" hidden><span id="inline-record-timer">00:00</span><canvas id="waveform-canvas" height="24"></canvas></div>
+                                <b id="an-voice-title">Tap to record</b>
+                                <button type="button" id="inline-record-btn" onclick="toggleInlineRecording()" aria-label="Record"><span data-ds-icon="mic" data-size="26"></span><i></i></button>
                             </div>
                         </div>
-
-                        <div class="form-group">
-                            <label>Associated symptoms</label>
-                            <div class="check-grid-mini" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px;">
-                                <label class="check-item-mini"><input type="checkbox" name="as-symptoms" value="Tingling"> Tingling</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-symptoms" value="Numbness"> Numbness</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-symptoms" value="Weakness"> Weakness</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-symptoms" value="Swelling"> Swelling</label>
-                                <label class="check-item-mini"><input type="checkbox" id="as-symptoms-other-check" name="as-symptoms" value="Other" onchange="toggleAsOther('as-symptoms-other-wrapper', this.checked)"> Other</label>
-                            </div>
-                            <div id="as-symptoms-other-wrapper" style="display:none; margin-top:10px;">
-                                <input type="text" id="as-symptoms-other-val" placeholder="Briefly describe other symptoms..." class="reg-input" style="font-size:12px; padding:8px;">
-                            </div>
-                        </div>
+                        <p id="pt-audio-status" class="an-status" role="status" hidden></p>
                     </div>
 
-                    <!-- RIGHT COLUMN -->
-                    <div class="assessment-col" id="as-manual-col-right" style="position: relative; transition: all 0.3s ease;">
-                        <h4 class="ds-as-h"><span data-ds-icon="bone" data-size="18"></span>Range of motion &amp; posture</h4>
-                        
-                        <div class="form-group">
-                            <label>Posture observation</label>
-                            <div class="check-grid-mini" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px;">
-                                <label class="check-item-mini"><input type="checkbox" name="as-posture" value="Normal"> Normal</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-posture" value="Forward head"> Forward head</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-posture" value="Rounded shoulders"> Rounded shoulders</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-posture" value="Kyphosis"> Kyphosis</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-posture" value="Pelvic tilt"> Pelvic tilt</label>
-                                <label class="check-item-mini"><input type="checkbox" id="as-posture-other-check" name="as-posture" value="Other" onchange="toggleAsOther('as-posture-other-wrapper', this.checked)"> Other</label>
-                            </div>
-                            <div id="as-posture-other-wrapper" style="display:none; margin-top:10px;">
-                                <input type="text" id="as-posture-other-val" placeholder="Briefly describe posture findings..." class="reg-input" style="font-size:12px; padding:8px;">
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                                <label style="margin-bottom:0;">ROM assessment</label>
-                                <button type="button" class="add-row-btn" onclick="addAsROMRow()" style="font-size:11px; background:none; border:1px solid #ddd; color:var(--color-primary); padding:2px 8px; border-radius:4px; cursor:pointer;">+ Add Joint</button>
-                            </div>
-                            <div class="rom-table-wrapper" style="background: #fff; border: 1px solid #eee; border-radius: 8px; overflow: hidden;">
-                                <table class="rom-table" style="width: 100%; border-collapse: collapse; font-size: 12px;">
-                                    <thead style="background: #fdfdfd; border-bottom: 1px solid #eee;">
-                                        <tr>
-                                            <th style="padding: 10px; text-align: left;">Joint</th>
-                                            <th style="padding: 10px; text-align: center;">Active ROM</th>
-                                            <th style="padding: 10px; text-align: center;">Passive ROM</th>
-                                            <th style="padding: 10px; text-align: center;">Pain</th>
-                                            <th style="padding: 10px;"></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="as-rom-tbody">
-                                        <!-- Fixed Rows -->
-                                        <tr class="rom-fixed-row" data-joint="Neck">
-                                            <td style="padding: 10px; font-weight:600;">Neck</td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-active" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-passive" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;">
-                                                <select class="rom-pain" style="font-size: 11px; padding: 4px; border: 1px solid #eee; border-radius:4px;">
-                                                    <option>No</option><option>Mild</option><option>Mod</option><option>Severe</option>
-                                                </select>
-                                            </td>
-                                            <td></td>
-                                        </tr>
-                                        <tr class="rom-fixed-row" data-joint="Shoulder">
-                                            <td style="padding: 10px; font-weight:600;">Shoulder</td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-active" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-passive" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;">
-                                                <select class="rom-pain" style="font-size: 11px; padding: 4px; border: 1px solid #eee; border-radius:4px;">
-                                                    <option>No</option><option>Mild</option><option>Mod</option><option>Severe</option>
-                                                </select>
-                                            </td>
-                                            <td></td>
-                                        </tr>
-                                        <tr class="rom-fixed-row" data-joint="Hip">
-                                            <td style="padding: 10px; font-weight:600;">Hip</td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-active" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-passive" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;">
-                                                <select class="rom-pain" style="font-size: 11px; padding: 4px; border: 1px solid #eee; border-radius:4px;">
-                                                    <option>No</option><option>Mild</option><option>Mod</option><option>Severe</option>
-                                                </select>
-                                            </td>
-                                            <td></td>
-                                        </tr>
-                                        <tr class="rom-fixed-row" data-joint="Knee">
-                                            <td style="padding: 10px; font-weight:600;">Knee</td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-active" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;"><input type="text" class="rom-passive" placeholder="°" style="width: 50px; text-align:center; padding: 4px; border: 1px solid #eee; border-radius:4px;"></td>
-                                            <td style="padding: 10px;">
-                                                <select class="rom-pain" style="font-size: 11px; padding: 4px; border: 1px solid #eee; border-radius:4px;">
-                                                    <option>No</option><option>Mild</option><option>Mod</option><option>Severe</option>
-                                                </select>
-                                            </td>
-                                            <td></td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <label>Special tests used</label>
-                            <input type="text" id="as-special-tests" placeholder="e.g. Lasegue's, McMurray's, Neer's..." class="reg-input">
-                        </div>
-
-                        <div class="form-group">
-                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                                <label style="margin-bottom:0;">Functional limitations</label>
-                                <button type="button" class="add-row-btn" onclick="addAsFunctionalRow()" style="font-size:11px; background:none; border:1px solid #ddd; color:var(--color-primary); padding:2px 8px; border-radius:4px; cursor:pointer;">+ Add Record</button>
-                            </div>
-                            <div id="as-functional-group" class="check-grid-mini" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px;">
-                                <label class="check-item-mini"><input type="checkbox" name="as-functional" value="Walking"> Walking</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-functional" value="Sitting"> Sitting</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-functional" value="Standing"> Standing</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-functional" value="Bending"> Bending</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-functional" value="Lifting"> Lifting</label>
-                                <label class="check-item-mini"><input type="checkbox" name="as-functional" value="Sleeping"> Sleeping</label>
-                                <label class="check-item-mini"><input type="checkbox" id="as-func-other-check" name="as-functional" value="Other" onchange="toggleAsOther('as-func-other-wrapper', this.checked)"> Other</label>
-                            </div>
-                            <div id="as-custom-functional-container" style="display:flex; flex-direction:column; gap:8px; margin-top:10px;"></div>
-                            <div id="as-func-other-wrapper" style="display:none; margin-top:10px;">
-                                <input type="text" id="as-func-other-val" placeholder="Briefly describe other limitations..." class="reg-input" style="font-size:12px; padding:8px;">
-                            </div>
-                        </div>
-
-                        <div class="assessment-footer ds-as-footer" style="margin-top: 40px; display:flex; align-items:center; gap: 20px;">
-                            <button class="btn btn-primary" onclick="saveAssessment()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save assessment</button>
-                            <button type="button" class="btn btn-primary btn-draft" onclick="saveAssessment('draft')" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save as draft</button>
-                            <button type="button" id="as-generate-plan" class="btn btn-primary txp-gen-btn" style="display:none; padding: 14px 30px; font-size: 14px; font-weight: 700;" onclick="openTreatmentPlanFromAssessment()"><span data-ds-icon="sparkles" data-size="18"></span> Generate Treatment Plan</button>
-                        </div>
+                    <div class="assessment-footer ds-as-footer" style="display:flex; align-items:center; gap: 20px;">
+                        <button type="button" id="an-proceed" class="btn btn-primary" onclick="proceedWithNotes()" hidden>Proceed</button>
+                        <button type="button" id="as-save" class="btn btn-primary" onclick="saveAssessment()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save assessment</button>
+                        <button type="button" class="btn btn-primary btn-draft" onclick="saveAssessment('draft')" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save as draft</button>
+                        <button type="button" id="as-generate-plan" class="btn btn-primary txp-gen-btn" style="display:none; padding: 14px 30px; font-size: 14px; font-weight: 700;" onclick="openTreatmentPlanFromAssessment()"><span data-ds-icon="sparkles" data-size="18"></span> Generate Treatment Plan</button>
                     </div>
 
+                    <!-- After Proceed: what was not mentioned. Only a reminder, nothing here is required. -->
+                    <div id="an-missing" class="an-missing" tabindex="-1" hidden></div>
                 </div>
             </div>
 
@@ -936,7 +777,7 @@
 
                         <div class="form-group" style="position:relative;">
                             <label>Patient & Session</label>
-                            <div style="display: grid; grid-template-columns: 1fr 110px; gap: 10px;">
+                            <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, 38%); gap: 10px;">
                                 <div class="searchable-select-wrapper">
                                     <input type="text" id="tp-patient-search" placeholder="Type name to search..." class="reg-input" autocomplete="off">
                                     <ul id="tp-search-results" class="search-results-list"></ul>
@@ -1063,76 +904,6 @@
         </div>
     </div>
 
-    <!-- PT PANEL (Same as before) -->
-    <div class="pt-panel-overlay" id="pt-overlay" onclick="closePTPanel()"></div>
-    <div class="pt-panel" id="pt-panel">
-        <div class="pt-panel-header" style="background: #2c3e50; color: white; display:flex; justify-content:space-between; align-items:center; padding: 16px 20px;">
-            <div style="display:flex; align-items:center; gap:10px;">
-                <span data-ds-icon="mic" data-size="20" aria-hidden="true"></span>
-                <h2 style="font-size:16px; margin:0;">Voice notes assistant</h2>
-            </div>
-            <button class="pt-panel-close" onclick="closePTPanel()" style="background:none; border:none; color:white; font-size:24px; cursor:pointer;">&times;</button>
-        </div>
-        <div class="pt-panel-body" style="background: #f8f9fa; padding: 20px;">
-            
-            <!-- SECTION: AUDIO INPUT -->
-            <div class="pt-section-card" style="background: white; border-radius:12px; border:1px solid #edf2f7; padding:15px; margin-bottom:20px; box-shadow: 0 2px 4px rgba(0,0,0,0.02);">
-                <div style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:#4a5568; margin-bottom:12px;">
-                    <span>🎙️</span> Audio Input
-                </div>
-                <div id="audio-mode-upload" class="audio-mode-content active">
-                    <div class="pt-upload-zone" onclick="document.getElementById('pt-audio-file').click()" style="border: 2px dashed #e2e8f0; border-radius:12px; padding:30px; text-align:center; cursor:pointer; background:#f9fafb; transition:all 0.2s;">
-                        <div style="font-size:32px; margin-bottom:10px;">📂</div>
-                        <div style="font-size:13px; font-weight:600; color:#2d3748;">Click to upload audio file</div>
-                        <div style="font-size:11px; color:#a0aec0; margin-top:4px;">Supports MP3, WAV, M4A, WEBM — max 4 MB (about 15 min)</div>
-                    </div>
-                    <input type="file" id="pt-audio-file" accept="audio/*,.mp3,.m4a,.wav,.webm,.ogg" style="display:none" onchange="handlePTAudioUpload(this)">
-                </div>
-                <div id="pt-audio-status" style="display:none; margin-top:12px; padding:10px; background:#f0fff4; border:1px solid #c6f6d5; border-radius:8px; color:#22543d; font-size:12px; font-weight:600; display:flex; align-items:center; gap:8px;">
-                    <span>✅</span> <span id="pt-audio-name">File ready</span>
-                </div>
-            </div>
-
-            <!-- SECTION: SPEECH-TO-NOTES -->
-            <div class="pt-section-card" style="background: white; border-radius:12px; border:1px solid #edf2f7; padding:15px; margin-bottom:20px; box-shadow: 0 2px 4px rgba(0,0,0,0.02);">
-                <div style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:#4a5568; margin-bottom:12px;">
-                    <span>📝</span> Speech-to-Notes Conversion
-                </div>
-                <!-- Integrated Speech-to-Notes Box -->
-                <div class="pt-notes-container" style="position: relative; margin-top: 10px;">
-                    <textarea id="pt-notes" style="font-size:13px; color:#2d3748; line-height:1.6; background:#ffffff; padding:16px; padding-bottom: 60px; border-radius:16px; min-height:200px; width:100%; border:2px solid #e2e8f0; font-family:inherit; resize:vertical; outline:none; box-shadow:0 4px 6px -1px rgba(0,0,0,0.05); transition:all 0.2s ease;" onfocus="this.style.borderColor='#3182ce'; this.style.boxShadow='0 0 0 3px rgba(49,130,206,0.1)'" onblur="this.style.borderColor='#e2e8f0'; this.style.boxShadow='0 4px 6px -1px rgba(0,0,0,0.05)'" placeholder="Type here, upload a file, or use the mic button to add notes..."></textarea>
-                    
-                    <!-- Integrated Status Bar (Hidden by default) -->
-                    <div id="pt-record-status" style="display:none; position: absolute; bottom: 12px; left: 12px; right: 70px; height: 40px; background: rgba(247, 250, 252, 0.9); backdrop-filter: blur(4px); border: 1px solid #edf2f7; border-radius: 12px; align-items: center; padding: 0 15px; gap: 12px; z-index: 5; animation: slideUp 0.3s ease;">
-                        <div style="width: 8px; height: 8px; background: #e53e3e; border-radius: 50%; animation: pulse 1s infinite;"></div>
-                        <div id="inline-record-timer" style="font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 700; color: #e53e3e; min-width: 45px;">00:00</div>
-                        <div style="flex: 1; height: 24px;">
-                            <canvas id="waveform-canvas" style="width: 100%; height: 24px;"></canvas>
-                        </div>
-                    </div>
-
-                    <!-- Floating Record Button -->
-                    <button id="inline-record-btn" onclick="toggleInlineRecording()" style="position: absolute; bottom: 12px; right: 12px; width: 44px; height: 44px; border-radius: 50%; background: #2c3e50; border: none; color: white; font-size: 18px; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.15); transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); z-index: 10; display: flex; align-items: center; justify-content: center;" onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-                        <span id="inline-record-icon">🎤</span>
-                    </button>
-                    
-                    <!-- Hidden elements for state reference -->
-                    <div id="inline-record-label" style="display:none;">Ready to Record</div>
-                    <div id="record-glow" style="display:none;"></div>
-                </div>
-
-                <div id="pt-panel-actions" style="margin-top: 15px; display:flex; gap:12px;">
-                    <button type="button" class="btn btn-primary" onclick="saveAudioAssessment()" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding: 12px; font-weight: 700;">
-                        <span>💾</span> Save assessment
-                    </button>
-                    <button type="button" class="btn btn-primary btn-draft" onclick="saveAudioAssessment('draft')" style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding: 12px; font-weight: 700;">
-                        <span>📝</span> Save as draft
-                    </button>
-                </div>
-            </div>
-
-        </div>
-    </div>
 
     <!-- PATIENT VIEW PANEL -->
     <div class="view-overlay" id="view-overlay" onclick="closeViewPanel(event)">
@@ -1144,54 +915,58 @@
                     <p id="vp-meta">--</p>
                 </div>
                 <div style="display: flex; gap: 8px;">
-                    <button id="vp-edit-btn" class="a-btn" onclick="togglePatientEdit(true)" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white;">Edit Profile</button>
+                    <button id="vp-edit-btn" class="a-btn" onclick="togglePatientEdit(true)" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white;">Edit profile</button>
                     <button class="view-close-btn" onclick="closeViewPanel()">&#10005;</button>
                 </div>
             </div>
             <div class="view-panel-body">
                 <div class="vp-section">
-                    <div class="vp-section-title">Patient Details</div>
-                    <div class="vp-grid">
+                    <div class="ds-form-head"><span class="ds-h-ic" data-ds-icon="user" data-size="18"></span><div><b>Personal information</b><small id="vp-required-note" hidden>Fields marked * are required</small></div></div>
+                    <div class="vp-grid" id="vp-details-view">
                         <div class="vp-field">
-                            <div class="vp-field-lbl">Date of Birth</div>
+                            <div class="vp-field-lbl">Date of birth</div>
                             <div class="vp-field-val" id="vp-dob">--</div>
-                            <input type="date" id="vp-edit-dob" class="reg-input" style="display:none; width:100%">
+                        </div>
+                        <div class="vp-field">
+                            <div class="vp-field-lbl">Age (years)</div>
+                            <div class="vp-field-val" id="vp-age">--</div>
                         </div>
                         <div class="vp-field">
                             <div class="vp-field-lbl">Gender</div>
                             <div class="vp-field-val" id="vp-gender">--</div>
-                            <select id="vp-edit-gender" class="reg-input" style="display:none; width:100%">
-                                <option>Male</option>
-                                <option>Female</option>
-                                <option>Other</option>
-                            </select>
                         </div>
                         <div class="vp-field">
-                            <div class="vp-field-lbl">Contact</div>
+                            <div class="vp-field-lbl">Contact number</div>
                             <div class="vp-field-val" id="vp-phone">--</div>
-                            <input type="tel" id="vp-edit-phone" class="reg-input" style="display:none; width:100%">
                         </div>
-                        <div class="vp-field">
+                        <div class="vp-field" style="grid-column: 1/-1;">
                             <div class="vp-field-lbl">Email</div>
                             <div class="vp-field-val" id="vp-email" style="overflow-wrap:anywhere">--</div>
-                            <input type="email" id="vp-edit-email" class="reg-input" autocapitalize="none" style="display:none; width:100%">
-                        </div>
-                        <div class="vp-field">
-                            <div class="vp-field-lbl">Occupation</div>
-                            <div class="vp-field-val" id="vp-occ">--</div>
-                            <input type="text" id="vp-edit-occ" class="reg-input" style="display:none; width:100%">
                         </div>
                         <div class="vp-field" style="grid-column: 1/-1;">
                             <div class="vp-field-lbl">Address</div>
-                            <div class="vp-field-val" id="vp-address">--</div>
-                            <input type="text" id="vp-edit-address" class="reg-input" style="display:none; width:100%">
+                            <div class="vp-field-val" id="vp-address" style="overflow-wrap:anywhere">--</div>
+                        </div>
+                        <div class="vp-field" style="grid-column: 1/-1;">
+                            <div class="vp-field-lbl">Short description of problem</div>
+                            <div class="vp-field-val" id="vp-problem" style="overflow-wrap:anywhere">--</div>
+                        </div>
+                        <div class="vp-field" style="grid-column: 1/-1;">
+                            <div class="vp-field-lbl">Occupation</div>
+                            <div class="vp-field-val" id="vp-occ" style="overflow-wrap:anywhere">--</div>
+                        </div>
+                        <div class="vp-field" style="grid-column: 1/-1;">
+                            <div class="vp-field-lbl">Referred by (doctor)</div>
+                            <div class="vp-field-val" id="vp-referred" style="overflow-wrap:anywhere">--</div>
                         </div>
                     </div>
+                    <!-- While editing: app.js puts a copy of the Register page's fields here, so the two always look the same -->
+                    <form id="vp-edit-form" class="reg-form" novalidate hidden></form>
                 </div>
                 <!-- EDIT ACTIONS -->
                 <div id="vp-edit-actions" style="display:none; padding:0 20px 20px 20px; gap:8px; justify-content: flex-end;">
-                    <button class="skip-btn" onclick="togglePatientEdit(false)" style="margin:0">Cancel</button>
-                    <button class="done-btn" onclick="savePatientProfile()" style="margin:0">Save Changes</button>
+                    <button type="button" class="skip-btn" onclick="togglePatientEdit(false)" style="margin:0">Cancel</button>
+                    <button type="submit" form="vp-edit-form" class="done-btn" style="margin:0">Save changes</button>
                 </div>
 
                 <div class="vp-section">
@@ -1203,7 +978,7 @@
                 </div>
 
                 <div class="vp-section">
-                    <div class="vp-section-title">Medical History</div>
+                    <div class="vp-section-title">Medical history</div>
                     
                     <!-- VIEW MODE -->
                     <div id="vp-medical-view">
@@ -1229,35 +1004,8 @@
 
                     <!-- EDIT MODE -->
                     <div id="vp-medical-edit" style="display:none; padding: 10px 0;">
-                        <label style="font-size:12px; margin-bottom:8px; display:block; color:var(--color-text-secondary);">Known conditions (check all that apply)</label>
-                        <div class="conditions-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
-                            <label class="check-item"><input type="checkbox" name="edit-condition" value="Hypertension"> Hypertension</label>
-                            <label class="check-item"><input type="checkbox" name="edit-condition" value="Diabetes"> Diabetes</label>
-                            <label class="check-item"><input type="checkbox" name="edit-condition" value="Heart Disease"> Heart Disease</label>
-                            <label class="check-item"><input type="checkbox" name="edit-condition" value="Asthma/COPD"> Asthma/COPD</label>
-                            <label class="check-item"><input type="checkbox" name="edit-condition" value="Arthritis"> Arthritis</label>
-                            <label class="check-item"><input type="checkbox" name="edit-condition" value="Neurological"> Neurological</label>
-                            <label class="check-item"><input type="checkbox" name="edit-condition" value="Thyroid"> Thyroid</label>
-                            <label class="check-item"><input type="checkbox" name="edit-condition" id="vp-edit-cond-other-check" value="Other"> Other</label>
-                        </div>
-                        <div id="vp-edit-cond-other-wrapper" style="display:none; margin-bottom:12px;">
-                            <input type="text" id="vp-edit-cond-other-val" placeholder="Mention other condition" class="reg-input" style="font-size:12px; padding:8px;">
-                        </div>
-
-                        <div class="vp-grid">
-                            <div class="vp-field">
-                                <div class="vp-field-lbl">Current medications</div>
-                                <input type="text" id="vp-edit-meds" class="reg-input" style="width:100%">
-                            </div>
-                            <div class="vp-field">
-                                <div class="vp-field-lbl">Allergies</div>
-                                <input type="text" id="vp-edit-allergies" class="reg-input" style="width:100%">
-                            </div>
-                        </div>
-                        <div class="vp-field" style="margin-top:10px;">
-                            <div class="vp-field-lbl">Previous injuries or surgeries</div>
-                            <textarea id="vp-edit-injuries" class="reg-input" style="width:100%; min-height:60px;"></textarea>
-                        </div>
+                        <!-- The same fields as on the Assess page, drawn by js/assessment-form.js -->
+                        <div id="vp-history-form"></div>
                     </div>
                 </div>
 
@@ -1270,7 +1018,7 @@
                 </div>
 
                 <div class="vp-section">
-                    <div class="vp-section-title">Session History</div>
+                    <div class="vp-section-title">Session history</div>
                     <div id="vp-history-list"></div>
                 </div>
             </div>
@@ -1281,7 +1029,7 @@
     <div class="sched-overlay" id="sched-overlay">
         <div class="sched-modal">
             <div class="sched-header">
-                <h2 id="sched-header-title">Schedule Patient Appointment</h2>
+                <h2 id="sched-header-title">Schedule appointment</h2>
                 <p id="sched-header-sub">Choose date and available session time.</p>
             </div>
             <div class="sched-body">
@@ -1305,26 +1053,16 @@
                 <div>
                     <div class="sched-section-title">3. Set Status</div>
                     <div class="status-pill-row" id="status-pill-row">
-                        <div class="status-pill confirmed active" onclick="selectStatus('Confirmed')">✔ Confirmed</div>
-                        <div class="status-pill pending" onclick="selectStatus('Pending')">⏳ Pending</div>
-                        <div class="status-pill cancelled" onclick="selectStatus('Cancelled')">✖ Cancelled</div>
+                        <button type="button" class="status-pill confirmed" data-status="Confirmed" onclick="selectStatus('Confirmed')">✔ Scheduled</button>
+                        <button type="button" class="status-pill cancelled" data-status="Cancelled" onclick="selectStatus('Cancelled')">✖ Cancelled</button>
+                        <button type="button" class="status-pill pending" data-status="NoTime" onclick="selectStatus('NoTime')" hidden>Restore without a time</button>
                     </div>
                     <div id="status-hint" style="font-size:11px; color:var(--color-text-secondary); margin-top:8px; min-height:16px;"></div>
                 </div>
 
                 <div>
-                    <div class="sched-section-title">4. Session Number</div>
-                    <select id="sched-session-number" onchange="updateSummary()" class="reg-input" style="width:100%; margin-top:6px; padding:10px; border-radius:8px; border:1px solid var(--color-border-tertiary); font-size:13px;">
-                        <option value="1">Session 1 — Initial Assessment</option>
-                        <option value="2">Session 2</option>
-                        <option value="3">Session 3</option>
-                        <option value="4">Session 4</option>
-                        <option value="5">Session 5</option>
-                        <option value="6">Session 6</option>
-                        <option value="7">Session 7</option>
-                        <option value="8">Session 8</option>
-                        <option value="9">Session 9</option>
-                        <option value="10">Session 10</option>
+                    <div class="sched-section-title">4. Session</div>
+                    <select id="sched-session-number" aria-label="Session" onchange="updateSummary()" class="reg-input" style="width:100%; margin-top:6px; padding:10px; border-radius:8px; border:1px solid var(--color-border-tertiary); font-size:13px;">
                     </select>
                 </div>
 
@@ -1342,6 +1080,19 @@
             </div>
         </div>
     </div>
+
+    <!-- Shown before cancelling the only thing a patient has -->
+    <dialog id="cancel-warning" class="ds-dialog" aria-labelledby="cancel-warning-t">
+        <form method="dialog">
+            <h2 id="cancel-warning-t">Cancel this appointment?</h2>
+            <p><b id="cancel-warning-name"></b> has no other appointments or records, so their details move to Trash too.</p>
+            <p>You can restore them until <b id="cancel-warning-date"></b>. After that they are permanently deleted.</p>
+            <div class="ds-dialog-acts">
+                <button value="keep" class="ds-btn ds-btn-soft" autofocus>Keep appointment</button>
+                <button value="cancel" class="ds-btn ds-btn-danger">Cancel appointment</button>
+            </div>
+        </form>
+    </dialog>
 
     <!-- TOAST NOTIFICATIONS -->
     <div class="toast-container" id="toast-container"></div>
@@ -1362,23 +1113,26 @@
     <!-- Auth module must load before app.js -->
     <div id="auth-toast" class="auth-toast" role="status" aria-live="polite"></div>
     <script src="js/errorMessages.js?v=2"></script>
-    <script src="js/auth.js?v=10"></script>
-    <script src="js/api.js?v=1005"></script>
-    <script src="js/app.js?v=1005"></script>
-    <script src="js/ui-kit.js?v=3"></script>
-    <script src="js/ui-enhance.js?v=1"></script>
-    <script src="js/scheduler-fix.js?v=999"></script>
-    <script src="js/android.js?v=1008"></script>
-    <script src="js/clinic-profile.js?v=4"></script>
-    <script src="js/account.js?v=1"></script>
-    <script src="js/treatment-ai.js?v=4"></script>
-    <script src="js/scan-parse.js?v=1"></script>
-    <script src="js/assessment-scan.js?v=2"></script>
-    <script src="js/billing.js?v=1"></script>
-    <script src="js/tour.js?v=5"></script>
+    <script src="js/auth.js?v=11"></script>
+    <script src="js/api.js?v=1008"></script>
+    <script src="js/assessment-fields.js?v=1"></script>
+    <script src="js/assessment-form.js?v=1"></script>
+    <script src="js/assessment-note.js?v=1"></script>
+    <script src="js/app.js?v=1012"></script>
+    <script src="js/ui-kit.js?v=4"></script>
+    <script src="js/ui-enhance.js?v=2"></script>
+    <script src="js/scheduler-fix.js?v=1001"></script>
+    <script src="js/android.js?v=1010"></script>
+    <script src="js/clinic-profile.js?v=7"></script>
+    <script src="js/account.js?v=2"></script>
+    <script src="js/treatment-ai.js?v=5"></script>
+    <script src="js/scan-parse.js?v=2"></script>
+    <script src="js/assessment-scan.js?v=3"></script>
+    <script src="js/billing.js?v=2"></script>
+    <script src="js/tour.js?v=9"></script>
 
     <!-- TRASH BIN FAB -->
-    <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 7 days">
+    <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 2 months">
         <span class="trash-icon" data-ds-icon="trash-2" data-size="22" aria-hidden="true">🗑️</span>
         <div id="trash-badge" class="trash-badge">0</div>
     </div>
@@ -1390,14 +1144,14 @@
                 <div class="view-avatar" style="background: rgba(255,255,255,0.15);">🗑️</div>
                 <div class="view-patient-info">
                     <h2>Trash Bin</h2>
-                    <p>Cancelled sessions and registrations. Restore within 7 days; after that they are deleted for good.</p>
+                    <p>Cancelled sessions and registrations. Restore within <span data-trash-time>2 months</span>; after that they are deleted for good.</p>
                 </div>
                 <button class="view-close-btn" onclick="closeTrashDrawer()">✕</button>
             </div>
             <div class="view-panel-body">
                 <div id="trash-list-container">
                     <!-- Cancelled items will be rendered here -->
-                    <div class="ds-empty"><div class="ds-empty-ic" data-ds-icon="trash-2" data-size="24"></div><div class="ds-empty-t">Trash is empty</div><div class="ds-empty-s">Cancelled sessions and registrations stay here for 7 days so you can restore them.</div></div>
+                    <div class="ds-empty"><div class="ds-empty-ic" data-ds-icon="trash-2" data-size="24"></div><div class="ds-empty-t">Trash is empty</div><div class="ds-empty-s">Cancelled sessions and registrations stay here for <span data-trash-time>2 months</span> so you can restore them.</div></div>
                 </div>
             </div>
             
@@ -1423,9 +1177,9 @@
         </div>
     </div>
     <!-- Design system: loaded last so it layers over the older styles -->
-    <link rel="stylesheet" href="css/premium.css?v=4">
-    <link rel="stylesheet" href="css/scan.css?v=2">
-    <link rel="stylesheet" href="css/billing.css?v=1">
+    <link rel="stylesheet" href="css/premium.css?v=9">
+    <link rel="stylesheet" href="css/scan.css?v=3">
+    <link rel="stylesheet" href="css/billing.css?v=2">
     <link rel="stylesheet" href="css/webview-fix.css?v=1">
     <script>
       /* Real window height for layouts (see css/webview-fix.css). */

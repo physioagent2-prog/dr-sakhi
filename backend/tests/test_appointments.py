@@ -52,7 +52,15 @@ def test_restore(client, auth, patient):
     client.delete(f"/api/appointments/{appt['id']}", headers=auth)
     r = client.post(f"/api/appointments/{appt['id']}/restore", headers=auth)
     assert r.status_code == 200
-    assert r.json()["status"] == "Pending"
+    # Back in its own time, so it is scheduled again
+    assert (r.json()["status"], r.json()["date"], r.json()["time"]) == ("Confirmed", appt["date"], appt["time"])
+
+
+def test_restore_of_a_patient_who_never_had_a_time(client, auth, patient):
+    appt = client.post("/api/appointments", headers=auth, json={"patient_id": patient["id"]}).json()
+    client.delete(f"/api/appointments/{appt['id']}", headers=auth)
+    r = client.post(f"/api/appointments/{appt['id']}/restore", headers=auth)
+    assert (r.json()["status"], r.json()["date"]) == ("Pending", "")
 
 
 def test_dashboard(client, auth, patient):
@@ -88,14 +96,14 @@ def test_slot_freed_after_reschedule(client, auth, patient):
     assert book(client, auth, patient, time="15:00").status_code == 409
 
 
-def test_trash_keeps_7_days_and_takes_lone_patient_along(client, auth, patient):
+def test_trash_keeps_2_months_and_takes_lone_patient_along(client, auth, patient):
     import time
 
     appt = book(client, auth, patient).json()
     before = int(time.time())
     r = client.delete(f"/api/appointments/{appt['id']}", headers=auth)
     expires = r.json()["expires_at"]
-    assert 7 * 86400 - 5 <= expires - before <= 7 * 86400 + 5
+    assert 60 * 86400 - 5 <= expires - before <= 60 * 86400 + 5
     # The patient had nothing else, so the profile is in the trash too: hidden from lists, still openable
     assert client.get("/api/patients", headers=auth).json() == []
     assert client.get(f"/api/patients/{patient['id']}", headers=auth).status_code == 200
@@ -103,6 +111,41 @@ def test_trash_keeps_7_days_and_takes_lone_patient_along(client, auth, patient):
     client.post(f"/api/appointments/{appt['id']}/restore", headers=auth)
     assert [p["id"] for p in client.get("/api/patients", headers=auth).json()] == [patient["id"]]
     assert client.get("/api/appointments", headers=auth).json()[0].get("expires_at") is None
+
+
+def test_clinic_chooses_how_long_the_trash_keeps_items(client, auth, patient):
+    import time
+
+    def days_left(appt):
+        return round((appt["expires_at"] - time.time()) / 86400)
+
+    def choose(days):
+        r = client.put("/api/clinic/profile/draft", headers=auth, json={"trash_days": days} if days else {})
+        return r.json().get("trash_days") if r.status_code == 200 else r.status_code
+
+    first, second = book(client, auth, patient).json(), book(client, auth, patient, time="11:00").json()
+    old = client.delete(f"/api/appointments/{first['id']}", headers=auth).json()
+    assert days_left(old) == 60
+    assert choose(15) == 15
+    assert client.get("/api/dashboard/stats", headers=auth).json()["trash_days"] == 15
+    assert days_left(client.delete(f"/api/appointments/{second['id']}", headers=auth).json()) == 15
+    # What was in the trash before the change keeps its delete date, even when it is touched again
+    assert client.delete(f"/api/appointments/{first['id']}", headers=auth).json()["expires_at"] == old["expires_at"]
+    assert choose(None) == 15  # an app page opened before this setting existed doesn't reset it
+    assert choose(10) == 422
+
+
+def test_cancel_preview_says_if_the_patient_goes_too(client, auth, patient):
+    import time
+
+    appt = book(client, auth, patient).json()
+    url = f"/api/appointments/{appt['id']}/cancel-preview"
+    r = client.get(url, headers=auth).json()
+    assert r["patient_goes_too"] is True
+    assert round((r["expires_at"] - time.time()) / 86400) == 60
+    assert client.get(f"/api/appointments/{appt['id']}", headers=auth).json()["status"] == appt["status"]
+    book(client, auth, patient, time="11:00")
+    assert client.get(url, headers=auth).json()["patient_goes_too"] is False
 
 
 def test_trash_never_takes_patient_with_other_records(client, auth, patient):
@@ -127,7 +170,7 @@ def test_expired_trash_is_gone(client, auth, patient, monkeypatch):
 
     appt = book(client, auth, patient).json()
     client.delete(f"/api/appointments/{appt['id']}", headers=auth)
-    later = time.time() + 7 * 86400 + 60  # DynamoDB TTL may lag; reads already treat it as deleted
+    later = time.time() + 60 * 86400 + 60  # DynamoDB TTL may lag; reads already treat it as deleted
     monkeypatch.setattr(repository, "_now", lambda: int(later))
     assert client.get("/api/appointments/trash", headers=auth).json() == []
     assert client.get(f"/api/patients/{patient['id']}", headers=auth).status_code == 404

@@ -1,4 +1,4 @@
-/* Dr. Sakhi: "Scan paper" image work, off the main thread so the camera stays smooth.
+/* Move Better: "Scan paper" image work, off the main thread so the camera stays smooth.
  *
  * Everything runs on the phone or computer. No page is sent to an outside service to be read.
  *   OpenCV.js             finds the sheet in the camera picture, judges sharpness and light, flattens the page

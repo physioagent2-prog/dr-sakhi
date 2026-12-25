@@ -31,6 +31,10 @@ def require_head(st: BillingStore, invoice_id: str) -> dict:
 
 # ---------- sessions that can be billed ----------
 
+def _session_title(session_type: Optional[str]) -> str:
+    return "Assessment" if session_type == "Initial Assessment" else session_type or "Physiotherapy session"
+
+
 def billable_sessions(st: BillingStore, patient_id: str) -> List[dict]:
     """Past appointments and completed treatment sessions, oldest first. One visit recorded in both places is
     listed once; `keys` are all the records it stands for, and all of them are locked when it is invoiced."""
@@ -39,7 +43,7 @@ def billable_sessions(st: BillingStore, patient_id: str) -> List[dict]:
     for a in st.r.list_patient_appointments(patient_id):
         if a["date"] and a["date"] <= today and a["status"] in ("Confirmed", "Completed"):
             row = {"ref": f"appt:{a['id']}", "keys": [f"appt:{a['id']}"], "date": a["date"], "time": a["time"],
-                   "title": a.get("session_type") or "Physiotherapy session", "session_number": a.get("session_number"),
+                   "title": _session_title(a.get("session_type")), "session_number": a.get("session_number"),
                    "completed": a["status"] == "Completed"}
             rows.append(row)
             by_appt[a["id"]] = row

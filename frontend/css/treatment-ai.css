@@ -1,5 +1,5 @@
 /* AI Treatment Planning (js/treatment-ai.js) */
-.txp{--t-navy:#1B3A5C;--t-mid:#2A7FA8;--t-cyan:#3AAECC;--t-chip:#E8F6FA;--t-ln:#dbe4ea;--t-tx2:#5b6b78;position:relative;color:#14212e}
+.txp{--t-navy:#103F63;--t-mid:#147EA6;--t-cyan:#30B6DA;--t-chip:#E6F5FC;--t-ln:#dbe4ea;--t-tx2:#5b6b78;position:relative;color:#14212e}
 .txp-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .txp-h1{margin:0;font-size:22px;color:var(--t-navy)}
 .txp-sub{color:var(--t-tx2);font-size:13px;margin-top:4px;max-width:640px}
@@ -32,7 +32,7 @@
 .txp-missing{color:#a35c00;font-style:italic}
 .txp-bad{color:#b3261e;font-weight:600}
 .txp-input{width:100%;box-sizing:border-box;border:1px solid #cfd8de;border-radius:8px;padding:8px 10px;font:inherit;font-size:14px;background:#fff}
-.txp-input:focus{outline:0;border-color:var(--t-cyan);box-shadow:0 0 0 2px rgba(58,174,204,.2)}
+.txp-input:focus{outline:0;border-color:var(--t-cyan);box-shadow:0 0 0 2px rgba(48, 182, 218,.2)}
 textarea.txp-input{resize:vertical}
 .txp-f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--t-tx2);margin-bottom:8px;min-width:0}
 .txp-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -107,9 +107,9 @@ textarea.txp-input{resize:vertical}
 .txp-doc-bar{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#fff;padding:10px 14px;border-radius:14px 14px 0 0;border-bottom:1px solid var(--t-ln);font-size:13px}
 .txp-spacer{flex:1}
 .txp-doc{background:#fff;margin:16px auto;max-width:794px;padding:40px 46px;box-shadow:0 2px 12px rgba(0,0,0,.12);font-family:Helvetica,Arial,sans-serif}
-.txp-doc h2{color:#1c5e6b;margin:16px 0 8px;font-size:20px}
-.txp-doc h3{color:#1c5e6b;border-bottom:1.5px solid #1c5e6b;padding-bottom:3px;margin:18px 0 8px;font-size:15px}
-.txp-doc-head{background:#1c5e6b;color:#fff;margin:-40px -46px 10px;padding:18px 46px}
+.txp-doc h2{color:#0F628A;margin:16px 0 8px;font-size:20px}
+.txp-doc h3{color:#0F628A;border-bottom:1.5px solid #0F628A;padding-bottom:3px;margin:18px 0 8px;font-size:15px}
+.txp-doc-head{background:#0F628A;color:#fff;margin:-40px -46px 10px;padding:18px 46px}
 .txp-doc-head .txp-doc-in{color:#fff;font-size:20px;font-weight:700;background:transparent}
 .txp-doc-small{font-size:11px;opacity:.85}
 .txp-doc-in{width:100%;box-sizing:border-box;border:1px dashed transparent;border-radius:4px;padding:3px 4px;font:inherit;font-size:13px;resize:vertical;background:transparent;color:#1d1d1d}
@@ -119,7 +119,7 @@ textarea.txp-input{resize:vertical}
 .txp-doc-ex{border-left:3px solid #d6e6ea;padding:4px 10px;margin:8px 0}
 .txp-doc-sign{display:flex;justify-content:space-between;margin-top:40px;font-size:12px;color:#6b7480}
 .txp-doc-sign span{border-top:1px solid #555;padding-top:4px;width:40%}
-.txp-gen-btn{background:linear-gradient(135deg,#1B3A5C,#2A7FA8)!important;color:#fff!important}
+.txp-gen-btn{background:linear-gradient(135deg,#103F63,#147EA6)!important;color:#fff!important}
 @media (max-width:900px){
   .txp-layout{grid-template-columns:minmax(0,1fr)}
   .txp-side{display:none;position:static;max-height:none}
@@ -136,7 +136,7 @@ textarea.txp-input{resize:vertical}
 }
 /* the Android layer styles every textarea in .content as a big form field; keep the document page-like */
 html body.in-app .content .txp-doc-in,.txp-doc-in{min-height:0!important;border:1px dashed transparent!important;border-radius:4px!important;padding:3px 4px!important;font-size:13px!important;box-shadow:none!important;background:transparent!important}
-html body.in-app .content .txp-doc-in:focus{border-color:#3AAECC!important;background:#f7fcfd!important}
+html body.in-app .content .txp-doc-in:focus{border-color:#30B6DA!important;background:#f7fcfd!important}
 html body.in-app .content .txp-doc-head .txp-doc-in{font-size:20px!important;color:#fff!important}
 
 .txp-history-label{font-weight:600;margin-top:6px}

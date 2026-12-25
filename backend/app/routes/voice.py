@@ -4,6 +4,7 @@ Each recording is kept in DynamoDB under the patient (PATIENT#<id> / VOICENOTE#<
 so a session can hold several recordings. The audio itself is not stored.
 """
 
+import re
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -11,9 +12,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from .. import repository
 from ..config import get_settings
 from ..repository import CLINICAL_ROLES
-from ..schemas import VoiceNote
+from ..schemas import OrganisedText, SpokenText, VoiceNote
 from ..security import Context, require_roles
 from ..services import voice
+from ..treatment.context import anonymous
 from .patients import require_patient
 
 router = APIRouter()
@@ -36,6 +38,7 @@ async def create_voice_note(
     request: Request,
     session_number: int = Query(1, ge=1, le=999),
     file_name: str = Query("", max_length=200),
+    sort: bool = Query(True, description="false = only write the words down; sort them later with /voice-notes/organise"),
     ctx: Context = Depends(clinician),
 ):
     """Send the raw audio as the request body (Content-Type audio/webm, audio/mp4, audio/mpeg, audio/wav...)."""
@@ -66,7 +69,7 @@ async def create_voice_note(
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many recordings this hour. Please try again later.")
 
     try:
-        transcript, notes = voice.process(audio, ext)
+        transcript, notes, fields = voice.process(audio, ext, sort)
     except voice.VoiceUnavailable as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
     except voice.VoiceBusy as exc:
@@ -89,7 +92,26 @@ async def create_voice_note(
         ctx.user_id,
     )
     ctx.audit("voice_note.create", "patient", patient_id, session_number=session_number, note_id=note["id"])
-    return note
+    # The answers for the form go back once; the doctor checks them and saves them with the assessment.
+    return {**note, "fields": fields}
+
+
+@router.post("/{patient_id}/voice-notes/organise", response_model=OrganisedText)
+def organise_voice_notes(patient_id: str, body: SpokenText, ctx: Context = Depends(clinician)):
+    """All that was recorded for an assessment, or read from its paper, sorted under the form's headings. Nothing is
+    saved here. The text of a paper goes to the model without the patient's name, address, phone number and email."""
+    patient = require_patient(ctx, patient_id)
+    if not voice.is_enabled():
+        return {"fields": {}}
+    if not repository.hit_rate_limit(f"voice#{ctx.user_id}", get_settings().VOICE_HOURLY_LIMIT, 3600):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many recordings this hour. Please try again later.")
+    if body.source == "scan":
+        text = anonymous(body.text, patient.get("full_name", ""))
+        for part in re.split(r"[,\n]", patient.get("address") or ""):
+            if len(part.strip()) >= 4:
+                text = re.sub(rf"(?<!\w){re.escape(part.strip())}(?!\w)", "[address]", text, flags=re.I)
+        return {"fields": voice.organise_sheet(text)}
+    return {"fields": voice.organise(body.text)}
 
 
 @router.get("/{patient_id}/voice-notes", response_model=List[VoiceNote])

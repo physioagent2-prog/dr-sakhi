@@ -16,7 +16,7 @@ android {
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 2
         versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.0.0"
 
-        // The Dr. Sakhi v1 backend. Override with the DRSAKHI_API_URL environment variable
+        // The Move Better v1 backend. Override with the DRSAKHI_API_URL environment variable
         // or a drsakhi.apiUrl Gradle property; defaults to the AWS test server.
         val serverUrl = (System.getenv("DRSAKHI_API_URL")?.takeIf { it.isNotBlank() }
             ?: (project.findProperty("drsakhi.apiUrl") as String?)

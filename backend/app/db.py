@@ -10,6 +10,7 @@ The same layout is created by Terraform in AWS (infra/), so keep them in sync.
 """
 
 import logging
+import threading
 from typing import Optional
 
 import boto3
@@ -49,7 +50,22 @@ def start_in_memory_db() -> None:
         ) from exc
     _mock = mock_aws()
     _mock.start()
+    one_call_at_a_time()
     logger.info("[db] Using in-memory DynamoDB (data resets on restart)")
+
+
+def one_call_at_a_time() -> None:
+    """The fake database is not safe for parallel requests: a conditional write could succeed twice, which the real
+    DynamoDB never does. So its calls wait for each other."""
+    from botocore.client import BaseClient
+
+    lock, call = threading.RLock(), BaseClient._make_api_call
+
+    def locked(self, operation_name, api_params):
+        with lock:
+            return call(self, operation_name, api_params)
+
+    BaseClient._make_api_call = locked
 
 
 def create_table(resource=None) -> None:
