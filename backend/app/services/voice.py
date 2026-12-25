@@ -62,7 +62,7 @@ KINDS = {"text": "text", "choice": "one of", "list": "array of", "score": "numbe
 
 NOTES_PROMPT = (
     "You are an expert physiotherapy assistant. You get the transcript of a physiotherapist's assessment (dictated "
-    "notes or a conversation with the patient). It may mix English with Hindi or Gujarati. Sort what was said under the "
+    "notes or a conversation with the patient). It may mix English with Hindi, Marathi or Gujarati. Sort what was said under the "
     "headings of the clinic's assessment form, in short, clear English.\n"
     "People talk normally: they never say the headings, and one sentence can answer several of them. Decide by meaning, "
     "from the whole conversation. \"It came on slowly\" is onset, \"I can't climb stairs\" is a daily activity and what "
