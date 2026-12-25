@@ -3343,6 +3343,7 @@
           "AI treatment planning"
         ],
         "summary": "Generate",
+        "description": "Makes the plan. A first plan is `proposed`: the chat shows its weeks and sessions, and the plan itself is shown once the\ndoctor says yes (`show`). A plan that is made again after that is shown at once.",
         "operationId": "generate_api_treatment_patients__patient_id__plans__plan_id__generate_post",
         "security": [
           {
@@ -3379,6 +3380,60 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/treatment/patients/{patient_id}/plans/{plan_id}/show": {
+      "post": {
+        "tags": [
+          "AI treatment planning"
+        ],
+        "summary": "Show Plan",
+        "operationId": "show_plan_api_treatment_patients__patient_id__plans__plan_id__show_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          },
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plan Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",

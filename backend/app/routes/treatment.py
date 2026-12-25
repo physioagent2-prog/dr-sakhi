@@ -7,7 +7,7 @@ the clinic's repository (another clinic's patient is simply "not found"), and an
 
 import hashlib
 import json
-from typing import Optional
+from typing import Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
@@ -193,6 +193,12 @@ STARTING = "Starting the treatment plan now."
 TICK_FLAGS = "Please tick that you have reviewed the red flags, then tap Proceed."
 MAKE_AGAIN = "OK, I will make the plan again with the new details. Please proceed."
 PLAN_READY = "The treatment plan is ready below. Let me know if you have any question about it."
+CONFIRM = "Shall we proceed, or do you want to change it?"
+
+
+def _flags_ok(plan: dict, fl: dict) -> bool:
+    """The doctor has confirmed these red flags for this plan before."""
+    return set(fl["red_flags"]) <= set((plan.get("last_generation") or {}).get("red_flags_ok") or [])
 
 
 @router.put("/patients/{patient_id}/plans/{plan_id}/instructions")
@@ -230,12 +236,14 @@ def save_instructions(patient_id: str, plan_id: str, body: InstructionsIn, ctx: 
 
 @router.post("/patients/{patient_id}/plans/{plan_id}/generate")
 def generate(patient_id: str, plan_id: str, body: GenerateIn, ctx: Context = Depends(clinician)):
+    """Makes the plan. A first plan is `proposed`: the chat shows its weeks and sessions, and the plan itself is shown once the
+    doctor says yes (`show`). A plan that is made again after that is shown at once."""
     plan = _plan(ctx, patient_id, plan_id)
     pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
     a = pctx["assessment"]
     if not a or (a.get("status") or "completed") != "completed":
         raise _err(422, "Complete the assessment before generating a treatment plan.", err_code="assessment_incomplete")
-    if fl["red_flags"] and not body.acknowledge_flags:
+    if not body.acknowledge_flags and not _flags_ok(plan, fl):
         raise _err(422, "Red flags need your review before a plan is generated.", err_code="red_flags",
                    red_flags=fl["red_flags"])
     st = _store(ctx)
@@ -247,18 +255,40 @@ def generate(patient_id: str, plan_id: str, body: GenerateIn, ctx: Context = Dep
     if not body.force and last.get("hash") == key and plan.get("content_source") == "ai":
         return {"plan": plan, "issues": last.get("issues", []), "reused": True, "messages": []}
     try:
-        content, issues, usage = service.generate_plan(ctx.clinic_id, pctx, res, fl, instructions, body.acknowledge_flags, history)
+        content, issues, usage = service.generate_plan(ctx.clinic_id, pctx, res, fl, instructions, bool(fl["red_flags"]), history)
     except llm.AIError as e:
         ctx.audit("treatment.plan.generate_failed", "patient", patient_id, plan_id=plan_id, code=e.code)
         raise _ai_err(e) from None
     fresh = _plan(ctx, patient_id, plan_id)      # making it takes a while: something else may have been saved meanwhile
-    plan = _save_version(ctx, fresh, fresh["version"], content, "ai", "New plan", usage, last_generation={
+    proposed = not fresh.get("content") or bool(fresh.get("proposed"))
+    plan = _save_version(ctx, fresh, fresh["version"], content, "ai", "New plan", usage, proposed=proposed, last_generation={
         "hash": key, "at": repository.now_iso(), "issues": issues, "usage": usage,
-        "red_flags_acknowledged": bool(fl["red_flags"] and body.acknowledge_flags)})
-    msg = st.add_chat(patient_id, plan_id, {"role": "assistant", "kind": "plan_ready", "text": PLAN_READY, "proposal_status": "none"})
+        "red_flags_ok": fl["red_flags"]})
+    line = f"Treatment plan strategy: {service.strategy_line(content)}."
+    msg = st.add_chat(patient_id, plan_id, {"role": "assistant", "kind": "confirm" if proposed else "plan_ready",
+                                            "text": f"{line}\n{CONFIRM if proposed else PLAN_READY}", "proposal_status": "none"})
     ctx.audit("treatment.plan.generate", "patient", patient_id, plan_id=plan_id, version=plan["current_version_no"],
               model=usage.get("model"), usd=str(usage.get("usd")), red_flags=",".join(fl["red_flags"]))
     return {"plan": plan, "issues": issues, "reused": False, "messages": [msg]}
+
+
+def _show(ctx: Context, plan: dict) -> Tuple[dict, list]:
+    """The doctor said yes to the strategy: the plan is on the page from now on."""
+    if not plan.get("proposed"):
+        return plan, []
+    st = _store(ctx)
+    try:
+        plan = st.save_plan({**plan, "proposed": False}, plan["version"], ctx.user_id)
+    except StaleVersion as exc:
+        raise stale(exc) from None
+    return plan, [st.add_chat(plan["patient_id"], plan["id"], {"role": "assistant", "kind": "plan_ready", "text": PLAN_READY,
+                                                              "proposal_status": "none"})]
+
+
+@router.post("/patients/{patient_id}/plans/{plan_id}/show")
+def show_plan(patient_id: str, plan_id: str, ctx: Context = Depends(clinician)):
+    plan, messages = _show(ctx, _plan(ctx, patient_id, plan_id))
+    return {"plan": plan, "messages": messages}
 
 
 @router.put("/patients/{patient_id}/plans/{plan_id}")
@@ -311,7 +341,7 @@ def approve_plan(patient_id: str, plan_id: str, body: ApproveIn, ctx: Context = 
             "duration_weeks": strategy["duration_weeks"], "sessions_per_week": strategy["sessions_per_week"],
             "total_sessions": strategy["estimated_sessions"], "approved_at": repository.now_iso()}
     plan = _save_version(ctx, plan, body.version, content, plan.get("content_source") or "doctor", body.note or "Approved",
-                         state="approved", care=care)
+                         state="approved", care=care, proposed=False)
     if replaced:
         _store(ctx).mark_version(patient_id, plan_id, replaced, "superseded")
     ctx.audit("treatment.plan.approve", "patient", patient_id, plan_id=plan_id, version=plan["approved_version_no"],
@@ -449,33 +479,49 @@ def chat(patient_id: str, plan_id: str, body: ChatIn, ctx: Context = Depends(cli
     pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
     content, history = plan.get("content"), st.list_chat(patient_id, plan_id)
     last = history[-1].get("kind", "") if history else ""
-    if (last == "ready" or last == "question" and not content) and service.wants_start(body.message, last):
-        q = st.add_chat(patient_id, plan_id, {"role": "user", "text": body.message, "by": ctx.user_id})
-        flags = bool(fl["red_flags"])
-        a = st.add_chat(patient_id, plan_id, {"role": "assistant", "kind": "ready", "text": TICK_FLAGS if flags else STARTING,
-                                              "proposal_status": "none"})
-        return {"messages": [q, a], "start": not flags}
+    # What a "go ahead" would do now: make the plan (again), show the plan that was just made, or nothing
+    todo = "make" if last == "ready" or history and not content else "show" if plan.get("proposed") else ""
+
+    def answer(kind: str, text: str, **more) -> list:
+        said = {"role": "user", "text": body.message, "by": ctx.user_id, **({"wanted": more.pop("wanted")} if more.get("wanted") else {})}
+        return [st.add_chat(patient_id, plan_id, said),
+                st.add_chat(patient_id, plan_id, {"role": "assistant", "kind": kind, "text": text, "proposal_status": "none", **more})]
+
+    def go(what: str, **more) -> dict:
+        if what == "show":
+            said = st.add_chat(patient_id, plan_id, {"role": "user", "text": body.message, "by": ctx.user_id})
+            shown, messages = _show(ctx, plan)
+            return {"messages": [said, *messages], "start": False, "plan": shown}
+        ok = _flags_ok(plan, fl)
+        return {"messages": answer("ready", STARTING if ok else TICK_FLAGS, **more), "start": ok, "plan": plan}
+
+    if todo and service.wants_start(body.message, "question" if last == "question" else "ready"):
+        return go("make" if service.AGAIN.search(body.message) else todo)
     try:
         ans, usage = service.chat(ctx.clinic_id, pctx, res, fl, plan.get("doctor_instructions") or "", content,
                                   plan["status"] == "approved", history, body.message)
-        reply, ready = ans.reply, ans.ready
     except llm.AIError as e:
-        ans, usage, reply = None, None, ""
-        if not content and not history:
-            reply = service.first_message(fl)       # the gaps the record itself shows
-        elif not (service.AGAIN if content else service.GO_ON).search(body.message):
+        reply = "" if content or history else service.first_message(fl)       # the gaps the record itself shows
+        if reply:
+            return {"messages": answer("question", reply), "start": False, "plan": plan}
+        if (content or history) and not (service.AGAIN if content else service.GO_ON).search(body.message):
             raise _ai_err(e) from None
-        ready = not reply                           # they only want to go on: no need to wait for the model
-    if ready:
-        reply = MAKE_AGAIN if content else f"{reply}\n{READY}".strip()
-    q = st.add_chat(patient_id, plan_id, {"role": "user", "text": body.message, "by": ctx.user_id})
-    changes = [c.model_dump() for c in ans.changes] if ans and content and ans.proposal_summary else []
-    a = st.add_chat(patient_id, plan_id, {
-        "role": "assistant", "text": reply, "kind": "ready" if ready else "answer" if content else "question",
-        "proposal_summary": ans.proposal_summary if changes else "", "changes": changes,
-        "proposal_status": "pending" if changes else "none", "usage": usage})
-    ctx.audit("treatment.chat", "patient", patient_id, plan_id=plan_id, usd=str((usage or {}).get("usd")), proposal=str(bool(changes)))
-    return {"messages": [q, a], "start": False}
+        return {"messages": answer("ready", MAKE_AGAIN if content else READY), "start": False, "plan": plan}
+    ctx.audit("treatment.chat", "patient", patient_id, plan_id=plan_id, usd=str(usage.get("usd")),
+              proposal=str(bool(content and ans.proposal_summary)))
+    numbers = {k: getattr(ans, k) for k in ("duration_weeks", "sessions_per_week") if getattr(ans, k)}
+    more = {"usage": usage, **({"wanted": numbers} if numbers else {})}
+    if ans.ready and plan.get("proposed"):
+        return go("make", **more)           # they were asked "or do you want to change it?", and did
+    if ans.start and todo and not ans.changes:
+        return go("make" if numbers else todo, **more)
+    if ans.ready:
+        reply = MAKE_AGAIN if content else f"{ans.reply}\n{READY}".strip()
+        return {"messages": answer("ready", reply, **more), "start": False, "plan": plan}
+    if content and ans.proposal_summary:
+        more.update(proposal_summary=ans.proposal_summary, changes=[c.model_dump() for c in ans.changes])
+        more["proposal_status"] = "pending" if more["changes"] else "none"
+    return {"messages": answer("answer" if content else "question", ans.reply, **more), "start": False, "plan": plan}
 
 
 @router.post("/patients/{patient_id}/plans/{plan_id}/chat/{message_id}/decision")

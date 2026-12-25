@@ -116,9 +116,63 @@ def test_the_first_message_is_checked_and_a_typed_start_makes_the_plan(setup):
     ("please generate the treatment plan", True, True), ("proceed without this", True, True), ("yes", True, False), ("Ok.", True, False),
     ("can we start?", False, False), ("don't start yet", False, False), ("start with gentle exercises", False, False),
     ("make the exercises easier", False, False), ("yes, she had surgery in 2020", False, False),
-    ("continue her walking programme", False, False)])
+    ("continue her walking programme", False, False),
+    # Hindi, Gujarati and Marathi, in English letters and in their own
+    ("chalo sharu karo", True, True), ("haan shuru karo", True, True), ("plan banavo", True, True), ("ok plan bana do", True, True),
+    ("suru kara", True, True), ("pudhe ja", True, True), ("શરૂ કરો", True, True), ("હા, પ્લાન બનાવો", True, True),
+    ("चलो शुरू करो", True, True), ("सुरू करा", True, True), ("ha", True, False), ("theek hai", True, False), ("બરાબર છે", True, False),
+    ("हो", True, False), ("mat shuru karo", False, False), ("na, shuru mat karo", False, False), ("nako", False, False),
+    ("no", False, False), ("haan, dard kam hai", False, False), ("ઘરે કસરત કરશે", False, False)])
 def test_what_counts_as_start(text, after_ready, after_question):
     assert (service.wants_start(text, "ready"), service.wants_start(text, "question")) == (after_ready, after_question)
+
+
+def _ready(c, h, pid):
+    plan = _open(c, h, pid)
+    say = lambda text: c.post(base(pid, plan) + "/chat", headers=h, json={"message": text}).json()  # noqa: E731
+    make = lambda: c.post(base(pid, plan) + "/generate", headers=h, json={}).json()  # noqa: E731
+    say("Start creating a treatment plan for Asha Mehta.")
+    say("She takes metformin")
+    return say, make
+
+
+def test_the_doctor_confirms_or_changes_the_strategy(setup):
+    c, h, pid = setup
+    say, make = _ready(c, h, pid)
+    assert say("chalo sharu karo")["start"] is True
+    assert "4 weeks, 2 sessions per week, 8 sessions in total" in make()["messages"][0]["text"]
+    # a question is only answered: the plan still waits for a yes
+    r = say("Why 2 sessions?")
+    assert r["start"] is False and r["messages"][1]["kind"] == "answer" and r["plan"]["proposed"] is True
+    # other numbers: made again at once, with exactly these numbers
+    assert say("Make it 6 weeks and 3 sessions per week")["start"] is True
+    r = make()
+    assert r["messages"][0]["kind"] == "confirm" and r["plan"]["proposed"] is True
+    assert "6 weeks, 3 sessions per week, 18 sessions in total" in r["messages"][0]["text"]
+    r = say("haan theek hai")
+    assert r["plan"]["proposed"] is False and r["start"] is False and r["messages"][-1]["kind"] == "plan_ready"
+    # later: the shown plan stays until the doctor says go, and the new one is shown at once
+    r = say("8 weeks please")
+    assert r["start"] is False and r["messages"][1]["kind"] == "ready" and r["plan"]["content"]["strategy"]["duration_weeks"] == 6
+    assert say("yes")["start"] is True
+    r = make()
+    assert r["plan"]["proposed"] is False and r["messages"][0]["kind"] == "plan_ready"
+    st = r["plan"]["content"]["strategy"]
+    assert (st["duration_weeks"], st["sessions_per_week"], st["estimated_sessions"]) == (8, 3, 24)
+
+
+def test_a_start_in_other_words_is_understood_by_the_model(setup, monkeypatch):
+    from app.treatment import llm
+    c, h, pid = setup
+    say, make = _ready(c, h, pid)
+    seen = []
+
+    def model(kind, clinic, system, prompt, schema, *a, **k):
+        seen.append(prompt)
+        return schema(reply="Fine.", ready=True, start=True, proposal_summary="", changes=[]), {"usd": 0}
+    monkeypatch.setattr(llm, "call", model)
+    r = say("have jaldi thi aa kaam patavi do")
+    assert r["start"] is True and "Gujarati" in seen[0] and "Asha" not in seen[0]
 
 
 def test_the_first_message_without_the_model(setup, monkeypatch):
@@ -151,7 +205,12 @@ def test_plan_from_instructions_to_approval(setup):
 
     body = c.post(base(pid, plan) + "/generate", headers=h, json={}).json()
     plan = body["plan"]
-    assert body["messages"][0]["kind"] == "plan_ready"
+    assert body["messages"][0]["kind"] == "confirm" and plan["proposed"] is True
+    assert "4 weeks, 2 sessions per week, 8 sessions in total" in body["messages"][0]["text"]
+    shown = c.post(base(pid, plan) + "/show", headers=h, json={}).json()
+    plan = shown["plan"]
+    assert plan["proposed"] is False and [m["kind"] for m in shown["messages"]] == ["plan_ready"]
+    assert c.post(base(pid, plan) + "/show", headers=h, json={}).json()["messages"] == []       # a second tap adds nothing
     assert plan["status"] == "draft" and plan["current_version_no"] == 1
     names = [e["name"] for e in plan["content"]["exercises"]]
     assert "Exercise using Resistance bands" in names and "Sit to stand" not in names

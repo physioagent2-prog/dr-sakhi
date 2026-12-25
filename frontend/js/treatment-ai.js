@@ -23,7 +23,9 @@
   const ic = (n, sz) => DS.icon(n, sz || 18);
   const errMsg = e => (e && e.message) || 'Something went wrong. Please try again.';
   const rupees = paise => '₹' + (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 });
-  const content = () => S.plan && S.plan.content;
+  /** The plan on the page. A new one waits in the chat until the doctor says yes to its weeks and sessions. */
+  const content = () => S.plan && !S.plan.proposed && S.plan.content;
+  const proposed = () => S.plan && S.plan.proposed && S.plan.content;
   const care = () => S.plan && S.plan.care;
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const day = iso => iso ? Slots.longDay(Slots.iso(new Date(iso))) : '';
@@ -333,7 +335,7 @@
     'Modify the home programme.', 'Review the safety precautions.', 'Suggest a suitable progression.'];
 
   /** Ready in the box when the talk about a new plan has not begun: the doctor only taps Send. */
-  const opener = () => S.session && !content() && !S.chat.length && !S.sending
+  const opener = () => S.session && !content() && !proposed() && !S.chat.length && !S.sending
     ? `Start creating a treatment plan for ${S.ctx.context.patient.full_name}.` : '';
   /** The answer, Proceed and the box to write in are on the screen, above the phone's menu. */
   const showAnswer = () => { const row = $('.txp-chat-in'); if (row) row.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'nearest' }); };
@@ -344,13 +346,17 @@
     if (!S.session) { box.innerHTML = ''; return; }
     const old = $('#txp-q') ? $('#txp-q').value : '', typed = !old || old === S.opener ? opener() : old, last = [...S.chat].reverse().find(m => m.role === 'assistant');
     const asking = last && ['ready', 'question'].includes(last.kind) && last === S.chat[S.chat.length - 1] && !S.making;
-    const flags = S.ctx.flags.red_flags.length, off = S.overview && !S.overview.ai_enabled;
+    const confirm = proposed() && !S.making && !(asking && last.kind === 'ready');
+    const known = ((S.plan || {}).last_generation || {}).red_flags_ok || [], flags = S.ctx.flags.red_flags.some(f => !known.includes(f)), off = S.overview && !S.overview.ai_enabled;
     box.innerHTML = `
       <div class="txp-card txp-chat" data-tour="plan-chat">
         <h3 class="txp-hic"><span class="txp-bot">${ic('message-square-text', 17)}</span>Treatment Assistant</h3>
         <div class="txp-msgs" id="txp-msgs" aria-live="polite">${S.chat.map(msgHtml).join('')
           || (S.sending ? '' : `<div class="txp-chat-empty">Tap Send to start. You can change the message first.</div>`)}${S.sending || S.chatBusy ? '<div class="txp-msg assistant"><div class="txp-bubble txp-dots"><i></i><i></i><i></i></div></div>' : ''}</div>
-        ${asking && !S.sending && !S.chatBusy ? `<div class="txp-proceed">
+        ${confirm && !S.sending && !S.chatBusy ? `<div class="txp-proceed">
+          <button class="btn btn-outline txp-big" onclick="TreatmentAI.wantChange()">Change</button>
+          <button class="btn btn-primary txp-big" id="txp-show" onclick="TreatmentAI.showPlan()">Proceed</button></div>` : ''}
+        ${asking && !confirm && !S.sending && !S.chatBusy ? `<div class="txp-proceed">
           ${flags ? `<label class="txp-ack"><input type="checkbox" id="txp-ack"> I have reviewed the red flags</label>` : ''}
           <button class="btn btn-primary txp-big" onclick="TreatmentAI.generate()" ${off ? 'disabled' : ''}>${last.kind === 'ready' ? 'Proceed' : 'Proceed without this'}</button></div>` : ''}
         ${content() && !asking ? `<div class="txp-quick">${EXAMPLES.map((q, i) => `<button type="button" class="txp-chip" onclick="TreatmentAI.ask(${i})">${esc(q)}</button>`).join('')}</div>` : ''}
@@ -366,7 +372,7 @@
   }
 
   function changeText(ch) {
-    const ex = ((content() || {}).exercises || []).find(e => e.id === ch.exercise_id), name = ex ? ex.name : (ch.exercise || {}).name || 'exercise';
+    const ex = ((content() || proposed() || {}).exercises || []).find(e => e.id === ch.exercise_id), name = ex ? ex.name : (ch.exercise || {}).name || 'exercise';
     if (ch.op === 'add_exercise') return `Add ${(ch.exercise || {}).name || 'an exercise'}`;
     if (ch.op === 'remove_exercise') return `Take out ${name}`;
     if (ch.op === 'set_text') return `${{ summary: 'Strategy', primary_goals: 'Main goals', key_priorities: 'Key priorities', short_term_goals: 'Short-term goals', long_term_goals: 'Long-term goals',
@@ -392,7 +398,7 @@
     if (!text) box.value = '';
     S.chat.push({ role: 'user', text: q, waiting: true });
     renderChat();
-    let start = false;
+    let start = false, shown = false;
     try {
       await ensurePlan();
       if (!content()) await keepInstructions();
@@ -400,6 +406,7 @@
       if (S.pid !== pid) return;
       S.chat = S.chat.filter(m => !m.waiting).concat(r.messages);
       start = r.start;
+      if (proposed()) { S.plan = r.plan; shown = !proposed(); }     // a plan on the page may have newer edits: it stays
     } catch (e) {
       if (S.pid !== pid) return;
       S.chat = S.chat.filter(m => !m.waiting);
@@ -407,9 +414,33 @@
       if ($('#txp-q') && !$('#txp-q').value) $('#txp-q').value = q;     // not lost: it can be sent again
     } finally {
       S.chatBusy = false;
-      if (S.pid === pid) { renderChat(); showAnswer(); }
+      if (S.pid === pid) { renderChat(); shown ? reveal() : showAnswer(); }
     }
     if (start) generate();      // "we can start": the same as Proceed
+  }
+
+  /** Yes to the strategy in the chat: the plan appears below. */
+  async function showPlan() {
+    const btn = $('#txp-show'), pid = S.pid;
+    if (btn) btn.disabled = true;
+    try {
+      const r = await api(pbase() + '/show', 'POST', {});
+      if (S.pid !== pid) return;
+      Object.assign(S, { plan: r.plan, chat: S.chat.concat(r.messages) });
+      renderChat();
+      reveal();
+    } catch (e) { if (btn) btn.disabled = false; e.status === 409 ? conflict() : toast(errMsg(e), 'error'); }
+  }
+  function reveal() {
+    S.tab = 'strategy';
+    renderContext(); renderPlan(); renderCare();
+    setTimeout(() => $('#txp-plan').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' }), 60);
+    refreshSoon();
+  }
+  function wantChange() {
+    const box = $('#txp-q');
+    box.placeholder = 'For example: 6 weeks, 3 sessions a week';
+    box.focus();
   }
 
   async function decide(id, decision) {
@@ -439,7 +470,7 @@
     const steps = setInterval(() => { if (S.making && S.making.step < STEPS.length - 1) { S.making.step++; paintSteps(); } }, 3500);
     try {
       await keepInstructions();
-      const r = await api(pbase() + '/generate', 'POST', { acknowledge_flags: Boolean(ack && ack.checked), force: chatBtn > 0 && Boolean(content()) });
+      const r = await api(pbase() + '/generate', 'POST', { acknowledge_flags: Boolean(ack && ack.checked), force: chatBtn > 0 && Boolean(S.plan.content) });
       clearInterval(steps);
       if (S.pid !== pid) return;
       S.making.step = STEPS.length; paintSteps();
@@ -447,7 +478,8 @@
       Object.assign(S, { plan: r.plan, chat: S.chat.concat(r.messages), making: null, tab: 'strategy' });
       S.openEx.clear();
       renderAll();
-      $('#txp-plan').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+      if (proposed()) showAnswer();
+      else $('#txp-plan').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
       refreshSoon();
     } catch (e) {
       clearInterval(steps);
@@ -987,7 +1019,7 @@
 
   window.TreatmentAI = {
     refresh: loadOverview, search: renderResults, searchKey, openPatient, openFromAssessment, openFor, change, newPlan,
-    mic, grow, submit, send: () => send(), ask: i => send(EXAMPLES[i]), decide, generate,
+    mic, grow, showPlan, wantChange, submit, send: () => send(), ask: i => send(EXAMPLES[i]), decide, generate,
     tabTo: t => { S.tab = t; rerenderTab(); }, leaveOut, addExercise, removeExercise, keep, view, restore,
     approve, approveNow, closeOverlay, staffList: on => { S.staffOpen = on; renderCare(); }, assign, schedule, openAppt,
     apptPdf, openDocument, saveDoc, pdf, closeDoc, closeModal,

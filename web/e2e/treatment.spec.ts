@@ -87,6 +87,13 @@ test("from choosing a patient to the appointment plan PDF", async ({ page }) => 
   await shot(page, "4-making", "#txp-making");
   await expect(page.locator("#txp-making.done h3")).toHaveText("Treatment plan ready");
   await shot(page, "5-ready", "#txp-making");
+  // the chat shows the strategy first; the plan appears after a yes
+  await expect(page.locator(".txp-msg.assistant").last()).toContainText("Treatment plan strategy: 4 weeks, 2 sessions per week, 8 sessions in total");
+  await expect(page.locator("#txp-editor")).toHaveCount(0);
+  await expect(page.locator("#txp-show")).toBeInViewport();
+  if (SHOTS) await page.waitForTimeout(700);
+  await shot(page, "5-confirm");
+  await page.click("#txp-show");
   await expect(page.locator("#txp-editor")).toBeVisible();
   await expect(page.locator(".txp-msg.assistant").last()).toContainText("Let me know if you have any question");
   await expect(page.locator(".txp-quick .txp-chip")).toHaveCount(6);
@@ -228,7 +235,16 @@ test("a change of an approved plan needs a new approval, and Plan History keeps 
   await expect(page.locator(".txp-proceed button")).toBeInViewport();
   if (SHOTS) await page.waitForTimeout(700);
   await shot(page, "3-chat-ready");
-  await page.fill("#txp-q", "ok we can start"); await page.keyboard.press("Enter");
+  await page.fill("#txp-q", "chalo sharu karo"); await page.keyboard.press("Enter");
+  await expect(page.locator(".txp-msg.assistant").last()).toContainText("4 weeks, 2 sessions per week", { timeout: 15_000 });
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await expect(page.locator("#txp-q")).toBeFocused();
+  await page.fill("#txp-q", "Make it 5 weeks and 3 sessions per week"); await page.keyboard.press("Enter");
+  await expect(page.locator(".txp-msg.assistant").last()).toContainText("5 weeks, 3 sessions per week, 15 sessions in total", { timeout: 15_000 });
+  await expect(page.locator("#txp-editor")).toHaveCount(0);
+  if (SHOTS) await page.waitForTimeout(700);
+  await shot(page, "5-changed");
+  await page.fill("#txp-q", "haan"); await page.keyboard.press("Enter");
   await expect(page.locator("#txp-editor")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("tab", { name: "Exercises" }).click();
   await expect(page.locator("#txp-tab")).not.toContainText("Bridging");
@@ -248,7 +264,7 @@ test("a change of an approved plan needs a new approval, and Plan History keeps 
   await expect(page.locator("#txp-state")).toHaveText("Changed since approval");
   await page.getByRole("tab", { name: "Plan History" }).click();
   const hist = page.locator(".txp-hrow");
-  await expect(hist).toHaveCount(3);
+  await expect(hist).toHaveCount(4);           // with the first one, which was changed in the chat
   await expect(hist.nth(1)).toContainText("Approved");
   await expect(page.locator("#txp-tab")).not.toContainText(/version|\bAI\b/i);
   await shot(page, "16-history", "#txp-editor");
@@ -300,6 +316,7 @@ test("voice, red flags and a patient without an assessment", async ({ page }) =>
   await expect(page.locator("#txp-editor")).toHaveCount(0);
   await page.check("#txp-ack");
   await page.locator(".txp-proceed button").click();
+  await page.click("#txp-show");
   await expect(page.locator("#txp-editor")).toBeVisible();
   expect(c.errors).toEqual([]);
 });

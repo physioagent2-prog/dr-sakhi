@@ -94,10 +94,13 @@ def plan_content_from_ai(ai: PlanAI) -> dict:
 def generate_plan(clinic_id: str, ctx: dict, resources: dict, fl: dict, instructions: str, ack: bool, history: List[dict]):
     ai_ctx = cx.for_ai(ctx, resources, fl)
     name = ctx["patient"].get("full_name", "")
+    wanted = wanted_numbers(history)
     parsed, usage = llm.call("gen", clinic_id, prompts.SYSTEM,
-                             prompts.plan_request(ai_ctx, cx.anonymous(instructions, name), ack, cx.anonymous(_said(history), name)),
+                             prompts.plan_request(ai_ctx, cx.anonymous(instructions, name), ack,
+                                                  cx.anonymous(_said(history), name), wanted),
                              PlanAI, get_settings().AI_MAX_TOKENS_PLAN, mock=lambda: mock_plan(ai_ctx, instructions))
     content = plan_content_from_ai(parsed)
+    content["strategy"].update(wanted)
     fit_sessions(content["strategy"])
     # Gaps in the record that the model may have missed are always listed too
     for m in fl["missing"]:
@@ -109,6 +112,21 @@ def generate_plan(clinic_id: str, ctx: dict, resources: dict, fl: dict, instruct
 
 def _said(history: List[dict]) -> List[dict]:
     return [{"role": m["role"], "text": m["text"]} for m in history if m.get("kind") != "plan_ready"]
+
+
+def wanted_numbers(history: List[dict]) -> dict:
+    """The weeks and sessions a week the doctor asked for in the chat; the last word counts."""
+    wanted = {}
+    for m in history:
+        wanted.update(m.get("wanted") or {})
+    return wanted
+
+
+def strategy_line(content: dict) -> str:
+    s = content["strategy"]
+    say = lambda n, word: f"{n} {word}{'' if n == 1 else 's'}"  # noqa: E731
+    return (f"{say(s['duration_weeks'], 'week')}, {say(s['sessions_per_week'], 'session')} per week, "
+            f"{say(s['estimated_sessions'], 'session')} in total")
 
 
 # What the doctor writes when they want to go on. The model decides too; this only makes sure they are never held up.
@@ -128,10 +146,24 @@ YES = re.compile(r"^(ok(ay)?|yes|yeah|sure|fine|great|good|perfect|done|ready|pl
                  r"([\s,]+(ok(ay)?|please|sure|good|do it))*[\s.!]*$", re.I)
 
 
+# The same in Hindi, Gujarati and Marathi, for the usual words. Other ways to say it are understood by the model.
+_IN = r"(chalo|chala|haa?n?|ho|hoy|ji|ok(ay)?|theek|thik|hai|che|ahe|barabar|barobar|saru|bas|ab|have|ata|aata|tame|aap|tumhi|" \
+      r"treatment plan( no| ka| ko)?|plan( no| ka| ko)?|treatment|aa|ye|te|हाँ|हां|हा|हो|जी|चलो|चला|ठीक|है|आहे|अब|आता|प्लान|प्लॅन|"\
+      r"ट्रीटमेंट|का|को|હા|જી|ચાલો|ઠીક|બરાબર|સારું|છે|હવે|પ્લાન|" \
+      r"ટ્રીટમેન્ટ)"
+_GO = r"(shuru|sharu|suru|chalu|banao|banavo|banaavo|banavi|bana|banva|banwa|tayar|taiyar|aage|aagal|agal|pudhe|शुरू|शुरु|सुरू|चालू|" \
+      r"बनाओ|बना|बनाइए|बनवा|तैयार|तयार|आगे|पुढे|શરૂ|ચાલુ|બનાવો|બનાવી|તૈયાર|આગળ)"
+_DO = r"(karo|kar|kariye|karie|kariya|karu|kara|kari|na|do|de|dya|dyo|ja|jao|jaa|badho|badhao|vadho|vadharo|करो|कर|करें|कीजिए|करा|करू|" \
+      r"दो|दीजिए|द्या|दे|जा|जाओ|बढ़ो|बढ़ाओ|કરો|કરી|કરીએ|દો|આપો|વધો)"
+LOCAL_START = re.compile(rf"^({_IN}[\s,.!]+)*{_GO}([\s,]+{_DO})*[\s.!।]*$", re.I)
+LOCAL_YES = re.compile(r"^((haa?n?|ho|hoy|ji|theek( hai)?|thik( che| ahe| hai)?|barabar( che)?|barobar( ahe)?|saru|chalo|chala|"
+                       r"हाँ|हां|हा|हो|जी|ठीक( है| आहे)?|चलो|चला|હા|જી|ઠીક( છે)?|બરાબર( છે)?|સારું|ચાલો)([\s,.!।]+|$))+$", re.I)
+
+
 def wants_start(message: str, asked: str) -> bool:
     """`asked` is the kind of the assistant's last message: a plain "yes" starts only after "We can start"."""
     text = message.strip()
-    return bool(START.match(text) or asked == "ready" and YES.match(text))
+    return bool(START.match(text) or LOCAL_START.match(text) or asked == "ready" and (YES.match(text) or LOCAL_YES.match(text)))
 
 
 def chat(clinic_id: str, ctx: dict, resources: dict, fl: dict, instructions: str, plan: Optional[dict], approved: bool,
@@ -145,6 +177,11 @@ def chat(clinic_id: str, ctx: dict, resources: dict, fl: dict, instructions: str
     # "Make the plan" as the very first message still gets a look at what is missing
     if (AGAIN if plan else GO_ON).search(message) and (plan or any(m["role"] == "assistant" for m in history)):
         ans.ready = True
+    ans.duration_weeks, ans.sessions_per_week = max(0, min(ans.duration_weeks, 52)), max(0, min(ans.sessions_per_week, 7))
+    now = (plan or {}).get("strategy") or {}
+    if plan and (ans.duration_weeks or now["duration_weeks"], ans.sessions_per_week or now["sessions_per_week"]) != \
+            (now["duration_weeks"], now["sessions_per_week"]):
+        ans.ready = True            # other numbers need other phases: the plan is made again, not only its first line
     if ans.ready:
         ans.proposal_summary, ans.changes = "", []
     return ans, usage
@@ -317,7 +354,9 @@ def mock_plan(ai_ctx: dict, instructions: str = "") -> dict:
 
 
 def mock_chat(plan: Optional[dict], fl: dict, message: str, history: List[dict]) -> dict:
-    answer = {"reply": f"Mock answer to: {message}", "ready": False, "proposal_summary": "", "changes": []}
+    number = lambda word: int((re.search(rf"(\d+) {word}", message) or [0, 0])[1])  # noqa: E731
+    answer = {"reply": f"Mock answer to: {message}", "ready": False, "proposal_summary": "", "changes": [],
+              "duration_weeks": number("week"), "sessions_per_week": number("session")}
     if not plan:
         if not any(m["role"] == "assistant" for m in history) and fl["missing"]:
             return {**answer, "reply": f"{fl['missing'][0]} is not recorded. It decides how hard we can start. Can you add it?"}

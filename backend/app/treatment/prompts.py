@@ -53,7 +53,8 @@ EVIDENCE
 - Refer to evidence only in general terms (e.g. "clinical practice guidelines for chronic low back pain support \
 graded exercise"). Never invent authors, titles, years, journals or links. Say when evidence is limited.
 
-Write concise, professional clinical English."""
+Write concise, professional clinical English, also when the physiotherapist wrote in Hindi, Gujarati or Marathi (in its own \
+script or in English letters)."""
 
 
 def _json(value) -> str:
@@ -69,7 +70,7 @@ def _instructions(text: str) -> str:
     return "PHYSIOTHERAPIST'S INSTRUCTIONS (fixed clinical constraints, highest priority):\n" + text.strip() if text.strip() else ""
 
 
-def plan_request(ai_ctx: dict, doctor_instructions: str, ack_flags: bool, history: list) -> str:
+def plan_request(ai_ctx: dict, doctor_instructions: str, ack_flags: bool, history: list, wanted: dict) -> str:
     parts = [
         "TASK: Create this patient's individual treatment plan: strategy, phases, exercises, home programme and safety.",
         "Give exercise ids ex1, ex2, ... Phases list their exercise ids. Choose 5-9 exercises in total.",
@@ -79,6 +80,9 @@ def plan_request(ai_ctx: dict, doctor_instructions: str, ack_flags: bool, histor
         ("WHAT YOU AND THE PHYSIOTHERAPIST DISCUSSED (what they said counts as instructions too; if they said something is not "
          "needed, plan without it and don't ask again):\n" + _talk(history, 16, 300)) if history else "",
     ]
+    if wanted:
+        parts.append("The physiotherapist decided: " + ", ".join(f"{k} = {v}" for k, v in wanted.items())
+                     + ". Use exactly that, and fit the phases and the progression to it.")
     if ai_ctx["safety_flags"]["red_flags"] and ack_flags:
         parts.append("The physiotherapist has reviewed the red flags above and asked for a plan anyway; keep it "
                      "conservative and repeat the need for medical review in safety.precautions.")
@@ -92,6 +96,14 @@ def _plan_for_chat(plan: dict) -> dict:
             "exercises": [{k: e.get(k) for k in ("id", "name", "purpose", "phase", "setting", "sets", "reps", "hold_or_duration",
                                                  "frequency", "intensity", "equipment", "review")}
                           for e in plan.get("exercises", [])]}
+
+
+LANGUAGE = """The physiotherapist may write in English, Hindi, Gujarati or Marathi, in its own script or in English letters, mixed \
+and with spelling mistakes. Go by the meaning, not the exact words. Always reply in simple English.
+- start=true when the new message as a whole tells you to go ahead now: "we can start", "yes, do it", "chalo sharu karo", \
+"plan banavi do", "haan bana do", "suru kara", "pudhe ja" and anything else with that meaning. start=false for a question, a \
+refusal ("not yet", "abhi nahi", "nako") or a message that only gives details.
+- duration_weeks and sessions_per_week only when they ask for that number in the new message; otherwise 0."""
 
 
 def chat_request(ai_ctx: dict, instructions: str, plan: dict, approved: bool, history: list, message: str) -> str:
@@ -112,13 +124,14 @@ def chat_request(ai_ctx: dict, instructions: str, plan: dict, approved: bool, hi
                 "Use exercise ids of the plan. For update_exercise use 0 / \"\" / [] for anything that stays the same. Use set_text "
                 "with a field for goals, priorities, duration, the home programme, precautions or warning signs; the text replaces "
                 "that whole part, so repeat what stays.\n"
-                "- Set ready=true only if they ask to make the whole plan again, or give new information that changes the plan as a "
-                "whole. Then reply is one short sentence, and there are no changes.\n"
+                "- Set ready=true only if they ask to make the whole plan again, ask for another number of weeks or sessions a week, or "
+                "give new information that changes the plan as a whole. Then reply is one short sentence, and there are no changes.\n"
                 "- Otherwise ready=false, proposal_summary=\"\" and changes=[]. Never say that a change is already made.")
     if approved:
         task += "\nThis plan is approved. It only changes if the physiotherapist approves a change."
     return "\n\n".join(p for p in [
         task + "\nUse only the clinic's equipment. Never invent findings.",
+        LANGUAGE,
         "RECORD (de-identified): " + _json(ai_ctx),
         _instructions(instructions),
         "TREATMENT PLAN: " + _json(_plan_for_chat(plan)) if plan else "",

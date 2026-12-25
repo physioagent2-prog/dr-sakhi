@@ -137,6 +137,9 @@ class ChangeOp(_Answer):
 class ChatAI(_Answer):
     reply: str = Field(description="At most 60 words")
     ready: bool = Field(default=False, description="true = make the plan (again) now, false = still talking")
+    start: bool = Field(default=False, description="true = their new message tells you to go ahead now, in any language")
+    duration_weeks: int = Field(default=0, description="Weeks they ask for in their new message, 0 = not said")
+    sessions_per_week: int = Field(default=0, description="Sessions a week they ask for in their new message, 0 = not said")
     proposal_summary: str = Field(description='"" when no change to the plan is proposed')
     changes: List[ChangeOp]
 
