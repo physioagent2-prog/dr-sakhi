@@ -644,7 +644,6 @@
     var hours = c.opening_time ? fmtTime(c.opening_time) + ' – ' + fmtTime(c.closing_time) + (c.break_start ? ' (break ' + fmtTime(c.break_start) + ' – ' + fmtTime(c.break_end) + ')' : '') : '';
     var emg = [['first_aid_kit', 'First-aid kit'], ['fire_extinguisher', 'Fire extinguisher'], ['oxygen_cylinder', 'Oxygen cylinder'], ['aed', 'AED'], ['cpr_trained_staff', 'CPR trained staff']]
       .filter(function (x) { return d.emergency[x[0]]; }).map(function (x) { return x[1]; });
-    var initials = (c.name || 'Clinic').replace(/[^A-Za-z ]/g, '').split(/\s+/).filter(Boolean).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase() || 'DS';
     var canEdit = !p || p.my_role === 'owner' || p.my_role === 'admin';
     var pillList = function (arr) { return arr.length ? '<div class="cp-chips">' + arr.map(function (s) { return '<span class="cp-chip on" style="cursor:default">' + esc(s) + '</span>'; }).join('') + '</div>' : '<p class="cp-empty">Nothing added yet.</p>'; };
 
@@ -652,7 +651,7 @@
       '<div class="cp-top"><div class="cp-top-row"><div class="cp-logo ds-brand-tile"><img class="ds-logo-mark ds-brand-mark" src="img/logo-mark.svg?v=1" alt=""></div><div class="cp-top-title"><small>Clinic profile</small><b>' + esc(c.name || 'Your clinic') + '</b></div>' +
         '<button type="button" class="cp-top-btn" data-act="close">✕ Close</button></div></div>' +
       '<div class="cp-body"><div class="cp-wrap">' +
-        '<div class="cp-hero"><div class="av">' + esc(initials) + '</div><div class="info"><h2>' + esc(c.name) + '</h2><p>' + esc([c.type, c.city, c.state].filter(Boolean).join(' · ')) + '</p>' +
+        '<div class="cp-hero"><div class="av">' + esc(clinicInitials(c.name)) + '</div><div class="info"><h2>' + esc(c.name) + '</h2><p>' + esc([c.type, c.city, c.state].filter(Boolean).join(' · ')) + '</p>' +
           '<p><span class="cp-tag ' + (p && p.status === 'completed' ? 'ok">Profile complete' : 'draft">Draft') + '</span>' +
           (p && p.updated_at ? ' <span class="cp-hint">Updated ' + esc(new Date(p.updated_at).toLocaleDateString()) + '</span>' : '') + '</p></div>' +
           (canEdit ? '<button type="button" class="cp-btn primary" data-act="edit" data-step="1">✎ Edit Profile</button>' : '') + '</div>' +
@@ -723,7 +722,14 @@
       return c && c._uid === S.userId && c.status === 'completed' ? c : null;
     } catch (e) { return null; }
   }
-  function clinicName() { var p = S.profile || readCache(); return (p && p.clinic && p.clinic.name) || ''; }
+  function clinicName() { var p = S.profile || readCache(); return (p && p.clinic && p.clinic.name) || (currentUser() || {}).clinic_name || ''; }
+
+  /** One to three letters for the profile circle: the first letter of each word of the clinic's name. */
+  function clinicInitials(name) {
+    var words = String(name || '').replace(/['\u2019.]/g, '').match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) || [];
+    var main = words.filter(function (w) { return !/^(and|of|the|for)$/i.test(w); });
+    return (main.length ? main : words).slice(0, 3).map(function (w) { return Array.from(w)[0]; }).join('').toUpperCase() || 'MB';
+  }
 
   /** Show the clinic's name across the app: header, menu, and window.currentUser for other screens. */
   function applyBranding(p) {
@@ -794,6 +800,7 @@
     onSignedOut: onSignedOut,
     openProfile: openProfile,
     clinicName: clinicName,
+    clinicInitials: clinicInitials,
     get profile() { return S.profile; }
   };
 })();

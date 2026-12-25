@@ -207,3 +207,21 @@ test("a slow, older dashboard refresh never brings back a patient who was just b
   await expect(row(page, c.name)).toHaveCount(0);
   expect(c.errors).toEqual([]);
 });
+
+test("the profile circle shows the clinic's letters, not the person's", async ({ page }) => {
+  const { call } = await open(page);
+  await expect(page.locator("#a-avatar")).toHaveText("SP"); // Sakhi Physio
+  const profile = await call("/clinic/profile");
+  await call("/clinic/profile", "PUT", { ...profile, clinic: { ...profile.clinic, name: "Move Better" } });
+  await page.reload();
+  const letters = (name: string) => page.evaluate((n) => (window as any).ClinicProfile.clinicInitials(n), name);
+  expect(await letters("Move Better")).toBe("MB");
+  expect(await letters("Physiocare")).toBe("P");
+  expect(await letters("Move Better Physiotherapy Clinic")).toBe("MBP");
+  expect(await letters("Smith's Centre of Rehab & Sports")).toBe("SCR");
+  expect(await letters("")).toBe("MB");
+  await expect(page.locator("#a-avatar")).toHaveText("MB");
+  await page.locator("#a-avatar").click();
+  await expect(page.locator("#a-sheet .who .av")).toHaveText("MB");
+  if (process.env.REG_SHOTS) await page.screenshot({ path: `${process.env.REG_SHOTS}/${test.info().project.name}-circle.png` });
+});

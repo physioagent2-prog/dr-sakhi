@@ -105,15 +105,6 @@ function setupAuthenticatedUI() {
         const displayName = user.full_name || (user.email ? user.email.split('@')[0] : 'Admin');
         const nameEl = document.getElementById('current-user-name');
         if (nameEl) nameEl.textContent = displayName;
-        // Dynamically set top-right avatar initials from account holder's name
-        const avatarEl = document.querySelector('.user-avatar');
-        if (avatarEl) {
-            const parts = displayName.replace(/^(Dr\.?\s+)/i, '').trim().split(/\s+/);
-            const initials = parts.length >= 2
-                ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-                : displayName.slice(0, 2).toUpperCase();
-            avatarEl.textContent = initials || 'DS';
-        }
         currentUser = user;
     }
 

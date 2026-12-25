@@ -65,7 +65,7 @@
 
     function clinicLabel() { return (window.ClinicProfile && window.ClinicProfile.clinicName()) || 'Move Better'; }
     function userName() { var e = $('#current-user-name'); return (e && e.textContent.trim()) || 'Clinic user'; }
-    function initials() { return userName().replace(/^Dr\.?\s*/i, '').split(/\s+/).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase() || 'MB'; }
+    function initials() { return window.ClinicProfile ? window.ClinicProfile.clinicInitials(clinicLabel()) : 'MB'; }
     function adminVisible() { var a = $('#admin-nav-tab'); return !!a && getComputedStyle(a).display !== 'none'; }
     function activeId() { var s = $('#app-section .section.active'); return s ? s.id : 'dashboard'; }
 
