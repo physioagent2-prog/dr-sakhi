@@ -201,7 +201,7 @@ async function openAuthReturn(params) {
   // E. Looks
   await check('E1 the Dr. Sakhi symbol is on the sign-in screen and the page is light in the app', async () => {
     const mark = await p.$eval('.auth-mobile-logo img', (e) => e.src + ' ' + e.naturalWidth);
-    if (!/dr-sakhi\.svg [1-9]/.test(mark)) throw new Error(mark);
+    if (!/dr-sakhi-mark\.svg [1-9]/.test(mark)) throw new Error(mark);
   });
 
   await global.stopRecording();
