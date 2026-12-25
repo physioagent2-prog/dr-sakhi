@@ -223,10 +223,27 @@ def notes_text(fields: Dict) -> str:
     return "\n".join(lines)
 
 
+# Words that say nothing by themselves, so a sentence is not called "left out" because of them.
+FILLER = {w[:5] for w in ("patient this that these those there their they them with from have been were will would also then than "
+                          "when what which about okay yeah very just some said says like please thank thanks good morning hello").split()}
+
+
+def _stems(text: str) -> set:
+    return {w[:5] for w in re.findall(r"[a-z]{4,}", text.lower())} - FILLER
+
+
 def left_out(transcript: str, fields: Dict) -> List[str]:
-    """Sentences with a number (an angle, a dose, a date) that is nowhere in the notes, so it can't get lost unseen."""
-    noted = set(re.findall(r"\d+", notes_text(fields)))
-    return [s.strip() for s in re.split(r"(?<=[.?!।])\s+|\n+", transcript) if set(re.findall(r"\d+", s)) - noted]
+    """Sentences that did not make it into the notes: a number (an angle, a dose, a date) that is nowhere in them, or
+    hardly any of the sentence's words. The notes are in English, so other scripts are checked by their numbers only."""
+    notes = notes_text(fields)
+    numbers, words = set(re.findall(r"\d+", notes)), _stems(notes)
+    missed = []
+    for sentence in re.split(r"(?<=[.?!।])\s+|\n+", transcript):
+        said = _stems(sentence)
+        noted = [w for w in said if any(w.startswith(x) or x.startswith(w) for x in words)]      # limps / limp
+        if set(re.findall(r"\d+", sentence)) - numbers or (said and len(noted) * 3 < len(said)):
+            missed.append(sentence.strip())
+    return missed
 
 
 def clinical_notes(transcript: str) -> Dict:
@@ -260,18 +277,25 @@ def clinical_notes(transcript: str) -> Dict:
             req.pop("response_format")
             data = _request("chat/completions", json.dumps(req).encode(), "application/json", 15)
         return form_fields(data["choices"][0]["message"]["content"] or "")
-    except (VoiceFailed, VoiceBusy, KeyError, IndexError) as exc:
+    except (VoiceFailed, VoiceBusy, VoiceUnavailable, KeyError, IndexError) as exc:
         logger.warning("Clinical notes skipped: %s", exc)
         return {}
 
 
-def process(audio: bytes, ext: str) -> Tuple[str, str, Dict]:
-    """(transcript, notes, form fields)"""
-    transcript = transcribe(audio, ext)
-    if not transcript:
-        raise VoiceFailed("No speech was heard in this recording. Please try again closer to the microphone.")
+def organise(transcript: str) -> Dict:
+    """Everything that was said, under the form's headings. What the model left out is added to the doctor's notes in
+    the speaker's own words. {} if it could not be done now."""
     fields = clinical_notes(transcript)
     missed = left_out(transcript, fields) if fields else []
     if missed:
         fields["doctor_notes"] = "\n".join(x for x in (fields.get("doctor_notes"), "Also said:", *missed) if x)
+    return fields
+
+
+def process(audio: bytes, ext: str, sort: bool = True) -> Tuple[str, str, Dict]:
+    """(transcript, notes, form fields). With sort=False only the words: the app sorts all recordings together later."""
+    transcript = transcribe(audio, ext)
+    if not transcript:
+        raise VoiceFailed("No speech was heard in this recording. Please try again closer to the microphone.")
+    fields = organise(transcript) if sort else {}
     return transcript, notes_text(fields), fields

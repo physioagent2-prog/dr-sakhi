@@ -98,28 +98,26 @@ test("camera: two pages are captured by themselves, read, checked, saved, and th
 
   await page.click("#scan-go");
   await shot(page, "5-reading");
-  // The notes open by themselves, under the form's headings; the form is not filled
-  await expect(page.locator("#as-note-body .an-section")).toHaveCount(10, { timeout: 60_000 });
-  const row = (k: string) => page.locator(`#as-note-body .an-row[data-key=${k}]`);
-  await expect(row("chief_complaint")).toContainText("Right shoulder pain while lifting");
-  await expect(row("pain_intensity")).toContainText("7/10");
-  await expect(row("associated_symptoms")).toContainText("Tingling, no numbness");
-  await expect(row("rom")).toContainText("Shoulder: active 110, passive 130, pain severe");
-  await expect(row("mmt")).toContainText("Deltoid: grade 3+/5");
+  // The text opens by itself in the box; the form is not filled
+  const box = page.locator("#an-text"), missing = page.locator("#an-missing");
+  await expect(box).toHaveValue(/Chief complaint: Right shoulder pain while lifting/, { timeout: 60_000 });
+  const text = await box.inputValue();
+  for (const l of ["Pain intensity now: 7/10", "Associated symptoms: Tingling, no numbness", "Shoulder: active 110, passive 130, pain severe", "Deltoid: grade 3+/5"]) expect(text).toContain(l);
+  await expect(page.locator("#an-voice")).toBeHidden();
   await expect(page.locator("#as-scan-panel")).toContainText("2 scanned pages", { timeout: 20_000 });
-  await page.waitForTimeout(900); await shot(page, "6-notes");
-  await row("chief_complaint").click();                                       // the doctor compares with the paper and corrects
-  await expect(page.locator(".an-strip")).toBeVisible();
-  await expect.poll(() => page.locator(".an-strip").evaluate((e: HTMLCanvasElement) => e.width)).toBeGreaterThan(400);
-  await shot(page, "7-correct");
-  await page.fill("#an-text", "Right shoulder pain while lifting overhead"); await page.click(".an-done");
-  await page.evaluate(() => (window as any).saveAssessment());
+  await page.waitForTimeout(900); await shot(page, "6-text");
+  await box.fill(text.replace("while lifting", "while lifting overhead") + "\n\nLives alone");
+  await page.click("#an-proceed");
+  await expect(missing).toContainText("Not mentioned yet"); await expect(missing).toContainText("Diagnosis"); await expect(missing).not.toContainText("Onset");
+  await page.waitForTimeout(500); await shot(page, "7-reminder");
+  await missing.getByRole("button", { name: "Continue" }).click();
   await expect(page.locator("#as-existing-banner")).toContainText("completed", { timeout: 10_000 });
   await expect(page.locator("#as-existing-banner")).toContainText("scanned sheet");
   const a = await latest(page, c);
   expect(a).toMatchObject({ entry_mode: "scan", status: "completed", chief_complaint: "", pain_score: null });
   expect(a.extra.note).toMatchObject({ source: "scan", rows: { chief_complaint: "Right shoulder pain while lifting overhead", onset: "Gradual", special_tests: "Hawkins positive", pain_types: "Sharp, Radiating" } });
-  expect(a.extra.note.rows.rom).toContain("Elbow: active 135, passive 140");
+  expect(a.extra.note.rows.rom).toContain("Elbow: active 135, passive 140"); expect(a.extra.note.rows.doctor_notes).toContain("Lives alone");
+  await expect(box).toHaveValue(/lifting overhead/);
   expect(JSON.stringify({ ...a.extra.note, paper: "" })).not.toContain("Patient Name"); expect(a.extra.note.paper).toContain("Patient Name");   // sorted without it, but every line is kept
 
   const scans = await (await page.request.get(`${c.api}/patients/${c.patient.id}/scans`, { headers: c.auth })).json();
@@ -210,15 +208,14 @@ test("upload: PDF without the camera, wrong patient warning, and a missing pain 
   await expect(page.locator(".scan-ask")).toContainText("The paper says Asha Mehta. You chose Ravi Shah.", { timeout: 60_000 });
   await shot(page, "12-wrong-patient");
   await page.locator(".scan-ask button", { hasText: "Yes, continue" }).click();
-  const pain = page.locator(".an-pending button", { hasText: "Pain intensity now" });
-  await expect(pain).toBeVisible();
+  await expect(page.locator("#scan-ui")).toBeHidden();
+  await page.click("#an-proceed");
+  await expect(page.locator("#an-missing")).toContainText("Pain intensity now");
   await page.evaluate(() => (window as any).saveAssessment("draft"));
   await expect(page.locator("#as-existing-banner")).toContainText("draft", { timeout: 10_000 });
   const draft = await latest(page, c);
   expect(draft).toMatchObject({ status: "draft", pain_score: null }); expect(draft.extra.note.rows.pain_intensity).toBeUndefined();   // not recorded, never 0 or 5
-  await expect(page.locator("#scan-ui")).toBeHidden();
-  await pain.click();
-  await page.getByRole("button", { name: "4/10", exact: true }).click();
+  await page.locator("#an-text").press("Control+Home"); await page.locator("#an-text").pressSequentially("Pain intensity now: 4/10\n");
   await page.evaluate(() => (window as any).saveAssessment());
   await expect(page.locator("#as-existing-banner")).toContainText("completed", { timeout: 10_000 });
   expect((await latest(page, c)).extra.note.rows.pain_intensity).toBe("4/10");
@@ -244,11 +241,11 @@ test("a scan never changes the form, and a second one adds to the notes", async 
   };
   await page.evaluate((l) => (window as any).lay(l), PAGE1);
   await scan();
-  await expect(page.locator(".an-row[data-key=onset]")).toContainText("Gradual");
+  await expect(page.locator("#an-text")).toHaveValue(/Onset: Gradual/);
   await page.evaluate((l) => (window as any).lay(l), PAGE2);
   await scan();
-  await expect(page.locator(".an-row[data-key=special_tests]")).toContainText("Hawkins positive");
-  await expect(page.locator(".an-row[data-key=onset]")).toContainText("Gradual");
+  await expect(page.locator("#an-text")).toHaveValue(/Special tests: Hawkins positive/);
+  await expect(page.locator("#an-text")).toHaveValue(/Onset: Gradual/);
   await page.evaluate(() => (window as any).saveAssessment());
   await expect(page.locator("#as-existing-banner")).toContainText("scanned sheet", { timeout: 10_000 });
   const a = await latest(page, c);

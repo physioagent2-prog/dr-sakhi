@@ -383,6 +383,14 @@ class VoiceNote(BaseModel):
     created_by: str = ""
 
 
+class SpokenText(BaseModel):
+    text: str = Field(min_length=1, max_length=60000)
+
+
+class OrganisedText(BaseModel):
+    fields: dict = Field(description="Everything in the text under the assessment form's keys; empty if it could not be sorted now")
+
+
 # ---------- scanned assessment sheets ----------
 
 class ScanPageText(BaseModel):

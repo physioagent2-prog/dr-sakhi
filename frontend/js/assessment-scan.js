@@ -1,7 +1,7 @@
-/* Dr. Sakhi: "Scan paper" in Assess. Camera or upload -> pages -> text -> notes under the form's headings.
+/* Dr. Sakhi: "Scan paper" in Assess. Camera or upload -> pages -> text -> the text box on Assess.
  *
  * js/scan-worker.js finds the sheet and reads it, on this device. js/scan-parse.js places the text into fields.
- * This file is the camera, and the hand-over to the notes (js/assessment-note.js): the doctor checks them there and saves.
+ * This file is the camera, and the hand-over to the text box (js/assessment-note.js): the doctor checks it there and saves.
  * The original pages are kept with the patient's session (backend/app/routes/scans.py).
  */
 (function () {
@@ -573,7 +573,7 @@
     check(failed);
   }
 
-  /** Two things worth stopping for; otherwise the notes open right away. */
+  /** Two things worth stopping for; otherwise the text opens right away. */
   function check(failed) {
     var on = S.checked.patientName, onward = function () { apply(false); };
     var unread = failed.length && !S.unreadOk, wrong = window.ScanParse.sameName(on, S.name) === false && !S.nameOk;
@@ -589,29 +589,24 @@
     readNext(); review();
   }
 
-  /* ---------- into the notes ---------- */
+  /* ---------- into the text box ---------- */
 
-  /** What was read, as rows for the notes. What could not be read clearly is marked, with its part of the page. */
+  /** What was read, as rows of text, and the keys of what could not be read clearly. */
   function rowsFrom(r) {
-    var rows = {}, check = [], paper = {};
-    var put = function (key, text, x, unsure) {
-      var page = S.pages[x.page], at = (x.at || []).filter(function (l) { return l.y != null; });
+    var rows = {}, check = [];
+    var put = function (key, text, unsure) {
       if (text) rows[key] = rows[key] ? rows[key] + '\n' + text : text;
       if (text && unsure && check.indexOf(key) < 0) check.push(key);
-      if (page && page.result && at.length) {
-        if (paper[key] && paper[key].blob === page.blob) paper[key].at = paper[key].at.concat(at);
-        else if (!paper[key]) paper[key] = { blob: page.blob, height: page.result.height, at: at, why: x.why || '' };
-      }
     };
     r.fields.forEach(function (f) {
       var text = AssessmentNote.toText(f.key, f.value == null ? '' : f.value);
       if (!text && AF.field(f.key).type === 'score') text = f.source;       // not one clear number: the paper's own words
-      put(f.key, text, f, f.check);
+      put(f.key, text, f.check);
     });
-    r.rom.forEach(function (x) { put('rom', AssessmentNote.toText('rom', [x]), x, x.check); });
-    r.mmt.forEach(function (x) { put('mmt', AssessmentNote.toText('mmt', [x]), x, x.check); });
-    r.notes.forEach(function (x) { put('doctor_notes', x.text, x, x.check); });
-    return { rows: rows, check: check, paper: paper };
+    r.rom.forEach(function (x) { put('rom', AssessmentNote.toText('rom', [x]), x.check); });
+    r.mmt.forEach(function (x) { put('mmt', AssessmentNote.toText('mmt', [x]), x.check); });
+    r.notes.forEach(function (x) { put('doctor_notes', x.text, x.check); });
+    return { rows: rows, check: check };
   }
 
   function apply(blank) {
@@ -621,9 +616,9 @@
     }
     if (!blank) {
       var got = rowsFrom(S.checked);
-      AssessmentNote.add({ source: 'scan', rows: got.rows, check: got.check, paper: got.paper,
-        pages: S.pages.map(function (p) { return p.result ? p.result.lines.map(function (l) { return l.text.replace(/\t/g, '   '); }).join('\n') : ''; }).filter(Boolean).join('\n\n'),
-        alerts: S.checked.plan ? '<p class="an-info">' + icon('info', 16) + 'The treatment plan is left out. You can read it under Everything on the paper.</p>' : '' });
+      AssessmentNote.addSheet({ rows: got.rows, check: got.check,
+        pages: S.pages.map(function (p) { return p.result ? p.result.lines.map(function (l) { return l.text.replace(/\t/g, '   '); }).join('\n') : ''; }).filter(Boolean).join('\n\n') });
+      if (S.checked.plan) voiceStatus('The treatment plan on the paper is kept with the scan, not in this box.');
     }
     applied = keyOf(S.patientId, S.session);
     selectAssessmentMode(blank ? 'manual' : 'scan');
@@ -632,7 +627,7 @@
       return { blob: p.blob, text: lines.map(function (l) { return l.text; }).join('\n').slice(0, 8000), confidence: lines.length ? lines.reduce(function (s, l) { return s + l.conf; }, 0) / lines.length : 0 };
     }));
     leave();
-    showToast(blank ? 'Pages kept. Fill in the form below.' : 'Your notes are ready. Check them, then save.', blank ? 'info' : 'success');
+    showToast(blank ? 'Pages kept. Fill in the form below.' : 'Your text is ready.', blank ? 'info' : 'success');
     setTimeout(function () { $('as-main-content-area').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450);
   }
 

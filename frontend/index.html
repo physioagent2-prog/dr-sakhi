@@ -681,7 +681,7 @@
                             <!-- Scanning the paper sheet is the main way; the form and voice stay one tap away. -->
                             <button type="button" id="mode-btn-scan" class="scan-primary" onclick="AssessmentScan.open()">
                                 <span class="scan-primary-ic" data-ds-icon="scan-text" data-size="26"></span>
-                                <span class="scan-primary-t"><b>Scan paper assessment</b><small>Take a photo or upload. You get neat notes.</small></span>
+                                <span class="scan-primary-t"><b>Scan paper assessment</b><small>Take a photo or upload. The text appears by itself.</small></span>
                                 <span class="scan-primary-go" data-ds-icon="chevron-right" data-size="20"></span>
                             </button>
                             <div class="scan-other" style="display: flex; gap: 15px; margin-top: 10px;">
@@ -693,7 +693,7 @@
                                 <div id="mode-btn-audio" class="mode-option-v2" role="button" tabindex="0" onclick="selectAssessmentMode('audio'); document.getElementById('an-voice').scrollIntoView({ behavior: 'smooth', block: 'center' })" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
                                     <span id="dot-audio" class="status-dot"></span>
                                     <span class="ds-mode-ic" data-ds-icon="mic" data-size="20"></span>
-                                    <span class="ds-mode-t"><b>Voice notes</b><small>Speak. You get neat notes.</small></span>
+                                    <span class="ds-mode-t"><b>Voice notes</b><small>Speak, and your words appear</small></span>
                                 </div>
                             </div>
                             <!-- Saved assessment for this session (draft or completed) and the patient's other sessions -->
@@ -737,26 +737,31 @@
                     <!-- Sections 2 to 9 of the paper form, drawn by js/assessment-form.js -->
                     <div id="as-form"></div>
 
-                    <!-- Notes from a recording or a scanned sheet (js/assessment-note.js). The form is not filled from them. -->
+                    <!-- One box for a recording or a scanned sheet: all the words, and more can be added (js/assessment-note.js).
+                         The form is not filled from it. -->
                     <div id="as-note" hidden>
-                        <div id="an-voice" class="an-voice" hidden>
-                            <button type="button" id="inline-record-btn" onclick="toggleInlineRecording()" aria-label="Record"><span data-ds-icon="mic" data-size="28"></span><i></i></button>
-                            <div class="an-voice-t">
-                                <b id="an-voice-title">Tap to record</b>
-                                <div id="pt-record-status" hidden><span id="inline-record-timer">00:00</span><canvas id="waveform-canvas" height="24"></canvas></div>
-                                <button type="button" id="an-upload" class="an-link" onclick="document.getElementById('pt-audio-file').click()">or upload a recording</button>
+                        <div class="an-box">
+                            <textarea id="an-text" rows="7" maxlength="60000" aria-label="Notes"></textarea>
+                            <div id="an-voice" class="an-voice" hidden>
+                                <button type="button" id="an-upload" class="an-link" onclick="document.getElementById('pt-audio-file').click()">Upload a recording</button>
                                 <input type="file" id="pt-audio-file" accept="audio/*,.mp3,.m4a,.wav,.webm,.ogg" hidden onchange="handlePTAudioUpload(this)">
+                                <div id="pt-record-status" hidden><span id="inline-record-timer">00:00</span><canvas id="waveform-canvas" height="24"></canvas></div>
+                                <b id="an-voice-title">Tap to record</b>
+                                <button type="button" id="inline-record-btn" onclick="toggleInlineRecording()" aria-label="Record"><span data-ds-icon="mic" data-size="26"></span><i></i></button>
                             </div>
                         </div>
                         <p id="pt-audio-status" class="an-status" role="status" hidden></p>
-                        <div id="as-note-body"></div>
                     </div>
 
                     <div class="assessment-footer ds-as-footer" style="display:flex; align-items:center; gap: 20px;">
-                        <button class="btn btn-primary" onclick="saveAssessment()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save assessment</button>
+                        <button type="button" id="an-proceed" class="btn btn-primary" onclick="proceedWithNotes()" hidden>Proceed</button>
+                        <button type="button" id="as-save" class="btn btn-primary" onclick="saveAssessment()" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save assessment</button>
                         <button type="button" class="btn btn-primary btn-draft" onclick="saveAssessment('draft')" style="padding: 14px 30px; font-size: 14px; font-weight: 700;">Save as draft</button>
                         <button type="button" id="as-generate-plan" class="btn btn-primary txp-gen-btn" style="display:none; padding: 14px 30px; font-size: 14px; font-weight: 700;" onclick="openTreatmentPlanFromAssessment()"><span data-ds-icon="sparkles" data-size="18"></span> Generate Treatment Plan</button>
                     </div>
+
+                    <!-- After Proceed: what was not mentioned. Only a reminder, nothing here is required. -->
+                    <div id="an-missing" class="an-missing" tabindex="-1" hidden></div>
                 </div>
             </div>
 

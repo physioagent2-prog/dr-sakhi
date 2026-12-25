@@ -87,7 +87,7 @@ async function call(method, path, data, token) {
     await p.waitForFunction(() => document.querySelectorAll('#scan-strip .scan-thumb').length > 0, null, { timeout: 40000 }); await shot('S4-captured');
   });
 
-  await check('S4 an uploaded sheet is read on the phone itself, and becomes notes', async () => {
+  await check('S4 an uploaded sheet is read on the phone itself, and shown as text', async () => {
     await p.evaluate(async () => {                       // put one written sheet in the upload box, as the file picker would
       const c = document.createElement('canvas'); c.width = 1240; c.height = 1754; const g = c.getContext('2d');
       g.fillStyle = '#fff'; g.fillRect(0, 0, 1240, 1754); g.fillStyle = '#111'; g.font = '38px sans-serif';
@@ -98,10 +98,10 @@ async function call(method, path, data, token) {
     await p.waitForFunction(() => document.querySelectorAll('#scan-strip .scan-thumb').length > 1, null, { timeout: 60000 });
     const t = Date.now();
     await p.evaluate(() => document.getElementById('scan-go').click());
-    await p.waitForSelector('#as-note-body .an-row[data-key=chief_complaint]', { state: 'visible', timeout: 240000 });
-    say('   read in ' + Math.round((Date.now() - t) / 1000) + ' s on the emulator'); await shot('S5-notes');
-    const got = await p.evaluate(() => ['chief_complaint', 'pain_intensity'].map((k) => document.querySelector(`#as-note-body .an-row[data-key=${k}] .an-text`)?.textContent).join('|'));
-    if (got !== 'Low back pain|6/10') throw new Error('read: ' + got);
+    await p.waitForFunction(() => /Chief complaint:/.test(document.getElementById('an-text').value), null, { timeout: 240000 });
+    say('   read in ' + Math.round((Date.now() - t) / 1000) + ' s on the emulator'); await shot('S5-text');
+    const got = await p.evaluate(() => document.getElementById('an-text').value);
+    if (!/^Chief complaint: Low back pain$/m.test(got) || !/^Pain intensity now: 6\/10$/m.test(got)) throw new Error('read: ' + got);
     await p.waitForFunction(() => /2 scanned pages/.test(document.getElementById('as-scan-panel').textContent), null, { timeout: 40000 }); await shot('S6-pages-kept');
   });
 

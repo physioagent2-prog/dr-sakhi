@@ -1517,6 +1517,18 @@
               "default": "",
               "title": "File Name"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "false = only write the words down; sort them later with /voice-notes/organise",
+              "default": true,
+              "title": "Sort"
+            },
+            "description": "false = only write the words down; sort them later with /voice-notes/organise"
           }
         ],
         "responses": {
@@ -1604,6 +1616,64 @@
                     "$ref": "#/components/schemas/VoiceNote"
                   },
                   "title": "Response List Voice Notes Api Patients  Patient Id  Voice Notes Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/patients/{patient_id}/voice-notes/organise": {
+      "post": {
+        "tags": [
+          "Voice assessments"
+        ],
+        "summary": "Organise Voice Notes",
+        "description": "All that was recorded for an assessment, sorted under the form's headings. Nothing is saved here.",
+        "operationId": "organise_voice_notes_api_patients__patient_id__voice_notes_organise_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpokenText"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganisedText"
                 }
               }
             }
@@ -8059,6 +8129,21 @@
         "title": "OnboardingState",
         "description": "Where this user is in the in-app guided tour. UI state only, never patient data."
       },
+      "OrganisedText": {
+        "properties": {
+          "fields": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Fields",
+            "description": "Everything in the text under the assessment form's keys; empty if it could not be sorted now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fields"
+        ],
+        "title": "OrganisedText"
+      },
       "PasswordCheck": {
         "properties": {
           "password": {
@@ -9475,6 +9560,21 @@
           "full_name"
         ],
         "title": "SignupRequest"
+      },
+      "SpokenText": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 60000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "SpokenText"
       },
       "StaffCounts": {
         "properties": {

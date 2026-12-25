@@ -145,6 +145,32 @@ def test_a_refused_json_answer_is_asked_for_once_more(client, auth, patient, gro
 
 def test_a_number_that_was_said_is_never_lost():
     fields = {"rom": [{"joint": "Knee", "active": "100", "passive": "", "pain": "", "limitation": ""}], "pain_intensity": 6}
-    said = "Knee bends to 100 degrees. Pain is 6 out of 10. She takes amlodipine 5 mg daily. She is a teacher."
+    said = "Knee bends to 100 degrees. Pain is 6 out of 10. She takes amlodipine 5 mg daily. Okay."
     assert voice.left_out(said, fields) == ["She takes amlodipine 5 mg daily."]
-    assert voice.left_out("No numbers here.", {}) == []
+    assert voice.left_out("Okay, thank you.", {}) == []
+
+
+def test_a_sentence_the_notes_leave_out_is_added_in_the_speakers_words(monkeypatch):
+    monkeypatch.setattr(voice, "clinical_notes", lambda t: {"chief_complaint": "Right knee pain", "functional_limitations": ["Sleeping"]})
+    said = "Patient has pain in the right knee. She can not sleep at night. Her son lives abroad. घुटने में दर्द है।"
+    assert voice.organise(said)["doctor_notes"] == "Also said:\nHer son lives abroad."
+    monkeypatch.setattr(voice, "clinical_notes", lambda t: {})
+    assert voice.organise(said) == {}
+
+
+def test_all_recordings_are_sorted_together(client, auth, patient, groq):
+    url = f"/api/patients/{patient['id']}/voice-notes"
+    r = client.post(f"{url}?sort=false", headers={**auth, "Content-Type": "audio/webm"}, content=AUDIO)
+    assert r.status_code == 201 and r.json()["fields"] == {} and r.json()["transcript"].startswith("Patient has")
+    assert [c["path"] for c in groq] == ["audio/transcriptions"]
+    r = client.post(f"{url}/organise", headers=auth, json={"text": "Right knee pain.\nShe lives alone."})
+    assert r.status_code == 200 and r.json()["fields"]["chief_complaint"] == "Right knee pain, 3 weeks"
+    assert "She lives alone." in r.json()["fields"]["doctor_notes"]
+    assert "She lives alone." in json.loads(groq[1]["body"])["messages"][1]["content"]
+    assert client.post(f"{url}/organise", headers=auth, json={"text": ""}).status_code == 422
+    assert client.post("/api/patients/nope/voice-notes/organise", headers=auth, json={"text": "x"}).status_code == 404
+
+
+def test_without_a_key_the_words_are_kept_unsorted(client, auth, patient):
+    r = client.post(f"/api/patients/{patient['id']}/voice-notes/organise", headers=auth, json={"text": "Knee pain"})
+    assert r.status_code == 200 and r.json() == {"fields": {}}

@@ -179,7 +179,10 @@ HISTORY_ROWS = {"conditions": "Known conditions", "allergies": "Allergies", "med
 def _note_rows(a: dict) -> Dict[str, str]:
     note = _assessment_extra(a).get("note")
     rows = note.get("rows") if isinstance(note, dict) else None
-    return {k: v.strip() for k, v in rows.items() if isinstance(v, str) and v.strip()} if isinstance(rows, dict) else {}
+    out = {k: v.strip() for k, v in rows.items() if isinstance(v, str) and v.strip()} if isinstance(rows, dict) else {}
+    if not out and a.get("entry_mode") == "voice" and (a.get("transcript") or "").strip():
+        return {"doctor_notes": a["transcript"].strip()}     # could not be sorted when it was saved: the words themselves
+    return out
 
 
 def with_note(a: dict) -> dict:
@@ -441,7 +444,8 @@ def for_ai(ctx: dict, resources: dict, fl: dict) -> dict:
     if ae:
         for k in FORM_ANSWERS:
             if ae.get(k) not in (None, "", []):
-                out["assessment"][k] = _clip(ae[k], 600)
+                # What a recording or a sheet says beside the form's boxes is all in the doctor's notes
+                out["assessment"][k] = _clip(ae[k], 6000 if k == "doctor_notes" and _note_rows(a) else 600)
         strength = _strength(ae)
         if strength:
             out["assessment"]["muscle_strength"] = strength

@@ -296,9 +296,9 @@
     { id: 'assessment', icon: 'clipboard-list', t: 'Recording an assessment', s: 'Scan paper, fill the form or use voice notes', clinical: true, steps: [
       'Open Assess and search the patient by name or phone. Pick Assessment for the first visit, or the session at which you assess again.',
       'Tap Scan paper assessment and hold the phone over the sheet. Each page is captured by itself when it is clear, or tap the round button. You can also upload a PDF or photo.',
-      'Tap Continue. The text appears as notes under the form\'s headings. Check marks what was hard to read: tap it to see the paper. The original pages are kept.',
+      'Tap Continue. The text from the paper appears in a box, where you can change it. The original pages are kept.',
       'Or choose Fill the form: it has every section of the paper evaluation form, from diagnosis and medical history to the problem list, plus Reports and Doctor\'s notes. Leave what you did not check empty; tap a chosen answer again to take it back.',
-      'Or choose Voice notes, tap the microphone and speak. You get notes under the same headings. A warning sign shows what is pending: tap to add it, or tap Not needed.',
+      'Or choose Voice notes, tap the microphone and speak. Your words appear in the box; record again to add more. Tap Proceed to see what was not mentioned yet, then Continue, or Add more.',
       'Medical history is saved in the patient\'s record, so it is already filled next time. The treatment plan is made on the Plan page.',
       'Save as draft to finish later, or Save assessment to complete it. Chips show which sessions already have one.',
       'Once completed, Generate Treatment Plan takes you straight to AI planning for that assessment.'] },
@@ -338,7 +338,7 @@
     ['Can I change how long cancelled appointments are kept?', 'Yes. The owner or an admin opens More → Clinic Profile → Edit and picks a time under "Delete cancelled appointments after". It applies to appointments cancelled from then on.'],
     ['Who can see my patients?', 'Only people in your clinic\'s team. Each clinic\'s data is kept separate, and you can sign out any device from Devices & security.'],
     ['What can front-desk staff do?', 'Register patients, manage appointments, make invoices and record payments. Assessments, treatment plans and AI chat are for owners, admins and doctors.'],
-    ['Can I use voice instead of typing?', 'Yes. In Assess choose Voice notes, record or upload audio, and you get notes under the form\'s headings to check and save.'],
+    ['Can I use voice instead of typing?', 'Yes. In Assess choose Voice notes, record or upload audio, and your words appear in a box. Proceed shows what was not mentioned yet; you can add it or just continue.'],
     ['Can I edit an invoice after generating it?', 'No, so your records stay correct for tax. The owner or an admin can cancel it, which makes a credit note, and then make a corrected invoice.'],
     ['How do I see the tour again?', 'Open Help & guides and tap Restart the tour.']
   ];

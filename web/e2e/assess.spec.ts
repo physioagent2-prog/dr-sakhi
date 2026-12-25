@@ -116,88 +116,89 @@ test("every section of the paper form is on the page, saved, and shown in the pa
   expect(c.errors).toEqual([]);
 });
 
-test("a recording becomes notes under the same headings; the form stays as it is and nothing said is lost", async ({ page }) => {
+test("recordings are added to one box; Proceed only reminds, and everything is organised behind it", async ({ page }) => {
   const c = await open(page);
-  const said = ["Knee pain three months, gradual, aching. Takes amlodipine.", "Reflexes are normal. Pain is eight on stairs."];
-  const heard = [{ chief_complaint: "Right knee pain", onset: "Gradual", duration: "3 months", pain_types: ["Sharp", "aching"], pain_intensity: 6, medications: "Amlodipine", rom: [{ joint: "Knee", active: "100", passive: "", pain: "Mild", limitation: "" }], reports: "<b>MRI</b> normal" },
-    { reflexes: "Normal", pain_intensity: 8, duration: "3 months" }];
-  let n = 0;
-  await page.route("**/voice-notes?**", (r) => { const i = n++; return r.fulfill({ status: 201, json: { id: `n${i}`, patient_id: c.patient.id, session_number: 1, created_at: "", transcript: said[i] ?? "just words", clinical_notes: "", fields: heard[i] ?? {} } }); });
+  const said = ["Knee pain three months, gradual, aching. Takes amlodipine.", "Reflexes are normal. <b>MRI</b> normal."];
+  const first = { chief_complaint: "Right knee pain", onset: "Gradual", duration: "3 months", pain_types: ["Sharp", "aching"], medications: "Amlodipine", rom: [{ joint: "Knee", active: "100", passive: "", pain: "Mild", limitation: "" }] };
+  let n = 0; const sorted: string[] = []; let answer: object = first;
+  await page.route("**/voice-notes?**", (r) => { const i = n++; expect(r.request().url()).toContain("sort=false"); return r.fulfill({ status: 201, json: { id: `n${i}`, patient_id: c.patient.id, session_number: 1, created_at: "", transcript: said[i], clinical_notes: "", fields: {} } }); });
+  await page.route("**/voice-notes/organise", (r) => { sorted.push(r.request().postDataJSON().text); return r.fulfill({ json: { fields: answer } }); });
   const record = () => page.setInputFiles("#pt-audio-file", { name: "visit.m4a", mimeType: "audio/mp4", buffer: Buffer.from("x".repeat(3000)) });
-  const row = (key: string) => page.locator(`#as-note-body .an-row[data-key=${key}]`), part = (id: string) => page.locator(`.an-section[data-section=${id}]`);
+  const box = page.locator("#an-text"), missing = page.locator("#an-missing"), proceed = page.getByRole("button", { name: "Proceed" });
 
   await page.click("#mode-btn-audio");
   await expect(page.locator("#an-voice-title")).toHaveText("Tap to record");
-  await expect(page.locator("#as-form")).toBeHidden();
+  await expect(page.locator("#as-form")).toBeHidden(); await expect(page.locator("#as-save")).toBeHidden();
+  await proceed.click();                                                                 // an empty box: nothing happens
+  await expect(missing).toBeHidden();
   await shot(page, "5-voice-start");
-  await record();
-  await expect(page.locator(".an-section h4")).toHaveCount(10);
-  await expect(row("chief_complaint")).toContainText("Right knee pain");
-  await expect(row("pain_types")).toContainText("Sharp, aching");
-  await expect(row("rom")).toContainText("Knee: active 100, pain mild");
-  await expect(row("reports")).toContainText("<b>MRI</b> normal");
-  await expect(part("history")).toContainText("Diabetes");                               // already in the patient's record, so not pending
-  await expect(part("history").locator(".an-pending")).toHaveText(/^\s*Allergies\s+Previous injuries or surgeries$/);
-  await page.locator("#as-note-body").scrollIntoViewIfNeeded(); await shot(page, "6-voice-notes", true);
+  await record(); await expect(box).toHaveValue(said[0]);
+  expect(sorted).toEqual([]);
+  await proceed.click();
+  await expect(missing).toContainText("Not mentioned yet");
+  await expect(missing.locator("li", { hasText: "Present complaint" })).toHaveText(/^Present complaintPain intensity now, What makes it worse, What makes it better, Associated symptoms$/);
+  await expect(missing.locator("li", { hasText: "Medical history" })).toHaveText(/^Medical historyAllergies, Previous injuries or surgeries$/);     // diabetes is already in the record
+  await expect(missing).toContainText("Reflexes"); await expect(missing).not.toContainText("Range of motion");
+  await page.waitForTimeout(600); await shot(page, "6-voice-reminder", true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
-  // A second recording adds to the first one
-  await record();
-  await expect(row("reflexes")).toContainText("Normal");
-  await expect(row("pain_intensity").locator(".an-text")).toHaveText("6/10\n8/10");
-  await expect(row("duration").locator(".an-text")).toHaveText("3 months");
-
-  // Pending: tap to add, or not needed. A note of its own in every section.
-  await part("complaint").getByRole("button", { name: "What makes it worse" }).click();
-  await page.fill("#an-text", "Stairs"); await page.click(".an-done");
-  await expect(row("aggravating_factors")).toContainText("Stairs");
-  await part("tests").getByRole("button", { name: "Sensation" }).click();
-  await page.locator(".an-options button", { hasText: "Decreased" }).click(); await shot(page, "7-voice-add"); await page.click(".an-done");
-  await part("strength").getByRole("button", { name: "Not needed" }).click();
-  await expect(part("strength").locator(".an-pending")).toHaveCount(0);
-  await expect(part("strength").locator(".an-state")).toHaveText("Not needed");
-  await part("function").getByRole("button", { name: "Add note" }).click();
-  await page.fill("#an-text", "Lives on the third floor");                                // saved without pressing Done
-  await page.evaluate(() => (window as any).saveAssessment());
+  // Back to the box: the next recording is added below, and all of it is organised together
+  await missing.getByRole("button", { name: "Add more" }).click();
+  await expect(missing).toBeHidden();
+  await record(); await expect(box).toHaveValue(said.join("\n"));
+  await box.press("Control+End"); await box.pressSequentially(" Lives alone.");
+  answer = { ...first, reflexes: "Normal", reports: "<b>MRI</b> normal", doctor_notes: "Lives alone" };
+  await proceed.click();
+  await expect(missing).toBeVisible(); await expect(missing).not.toContainText("Reflexes");
+  const all = said.join("\n") + " Lives alone.";
+  expect(sorted).toEqual([said[0], all]);
+  await missing.getByRole("button", { name: "Continue" }).click();
   await expect(page.locator("#as-existing-banner")).toContainText("from a recording", { timeout: 10_000 });
+  expect(sorted).toHaveLength(2);                                                         // not asked twice for the same words
   const a = await c.latest();
-  expect(a).toMatchObject({ entry_mode: "voice", status: "completed", chief_complaint: "", pain_score: null, onset: "", transcript: said.join("\n\n") });   // the form was not filled
-  expect(a.extra.note).toMatchObject({ source: "voice", skip: ["strength"], rows: { chief_complaint: "Right knee pain", aggravating_factors: "Stairs", sensations: "Decreased", note_function: "Lives on the third floor" } });
+  expect(a).toMatchObject({ entry_mode: "voice", status: "completed", chief_complaint: "", pain_score: null, onset: "", transcript: all });   // the form was not filled
+  expect(a.extra.note).toMatchObject({ source: "voice", rows: { chief_complaint: "Right knee pain", pain_types: "Sharp, aching", rom: "Knee: active 100, pain mild", reflexes: "Normal", doctor_notes: "Lives alone" } });
   expect((await c.savedHistory())["Current medications"]).toBe("Metformin");
-  await expect(row("note_function")).toContainText("Lives on the third floor");           // opens as notes again
-  await page.locator(".an-words summary").click();
-  await expect(page.locator("#as-note-body .an-words")).toContainText("Takes amlodipine.");
+  await expect(box).toHaveValue(all); await expect(missing).toBeHidden();                 // opens as it was
+  await expect(page.locator("#as-generate-plan")).toBeVisible();
 
   // The form is there for typing, and is empty
   await page.click("#mode-btn-manual");
-  await expect(page.locator("#as-note")).toBeHidden();
+  await expect(page.locator("#as-note")).toBeHidden(); await expect(page.locator("#as-save")).toBeVisible(); await expect(proceed).toBeHidden();
   await expect(page.locator("#as-duration")).toHaveValue("");
   await page.click("#mode-btn-audio");
 
-  // A recording that could not be sorted is kept word for word
-  await record();
-  await expect(row("doctor_notes")).toContainText("just words");
-  await expect(page.locator("#pt-audio-status")).toContainText("could not be sorted");
+  // Words that can't be sorted now are safe, and continuing still works
+  answer = {};
+  await box.fill(all + " Just words.");
+  await proceed.click();
+  await expect(missing).toContainText("Your words are safe");
+  await missing.getByRole("button", { name: "Continue" }).click();
+  await expect.poll(async () => (await c.latest()).transcript).toBe(all + " Just words.");
+  expect((await c.latest()).extra.note).toBeNull();
+  answer = first;                                                                         // saved without tapping Proceed: organised all the same
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => (window as any).saveAssessment());
+  expect((await c.latest()).extra.note.rows.onset).toBe("Gradual");
 
   await page.evaluate((id) => (window as any).openViewPanel(id), c.patient.id);
   const card = page.locator("#vp-as-1");
   await expect(card.locator(".vp-as-head")).toContainText("Right knee pain");
   await card.locator(".vp-as-head").click();
-  await expect(card).toContainText("Lives on the third floor"); await expect(card.locator(".an-left").first()).toContainText("Pending: Diagnosis");
-  await expect(card).not.toContainText("Pending: Muscle strength");
+  await expect(card).toContainText("Knee: active 100, pain mild"); await expect(card).toContainText("Everything that was said");
   await card.scrollIntoViewIfNeeded(); await shot(page, "8-voice-record");
   expect(c.errors).toEqual([]);
 });
 
-test("the microphone: stop writes the notes, and nothing can be saved or switched while it runs", async ({ page }) => {
+test("the microphone: stop shows the words, and nothing can be saved or switched while it runs", async ({ page }) => {
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => { const x = new AudioContext(), o = x.createOscillator(), d = x.createMediaStreamDestination(); o.connect(d); o.start(); return d.stream; };
   });
   const c = await open(page);
-  await page.route("**/voice-notes?**", (r) => r.fulfill({ status: 201, json: { id: "n", patient_id: c.patient.id, session_number: 1, created_at: "", transcript: "Limps", clinical_notes: "", fields: { gait: "Limp" } } }));
+  await page.route("**/voice-notes?**", (r) => r.fulfill({ status: 201, json: { id: "n", patient_id: c.patient.id, session_number: 1, created_at: "", transcript: "Limps", clinical_notes: "", fields: {} } }));
   await page.click("#mode-btn-audio");
   await page.click("#inline-record-btn");
-  await expect(page.locator("#an-voice-title")).toHaveText("Listening. Tap to stop");
+  await expect(page.locator("#an-voice-title")).toHaveText("Tap to stop");
   await expect(page.locator("#inline-record-timer")).toHaveText("00:01");
   await shot(page, "9-recording");
   await expect(page.locator("#assessment-session-select")).toBeDisabled();
@@ -205,7 +206,7 @@ test("the microphone: stop writes the notes, and nothing can be saved or switche
   await page.click("#mode-btn-manual");
   await expect(page.locator("#as-note")).toBeVisible();
   await page.click("#inline-record-btn");
-  await expect(page.locator(".an-row[data-key=gait]")).toContainText("Limp");
+  await expect(page.locator("#an-text")).toHaveValue("Limps");
   await expect(page.locator("#assessment-session-select")).toBeEnabled();
   expect(c.errors).toEqual([]);
 });

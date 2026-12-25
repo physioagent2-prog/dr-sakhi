@@ -404,7 +404,7 @@ function clearAssessmentForm() {
     voiceStatus('');
 }
 
-/** Shows an assessment: the form, and the notes from a recording or a scan. Medical history and the referring doctor come from the patient's record. */
+/** Shows an assessment: the form, and the text of a recording or a scan. Medical history and the referring doctor come from the patient's record. */
 function fillAssessmentForm(a) {
     asForm().fill({ ...(a || {}), extra: undefined });
     AssessmentNote.load(a, AssessmentNote.known(asForm().read()));
@@ -949,12 +949,12 @@ function recordingLook(on) {
     holdPatient(on);
     document.getElementById('an-voice').classList.toggle('recording', on);
     document.getElementById('inline-record-btn').setAttribute('aria-label', on ? 'Stop' : 'Record');
-    document.getElementById('an-voice-title').textContent = on ? 'Listening. Tap to stop' : 'Tap to record';
+    document.getElementById('an-voice-title').textContent = on ? 'Tap to stop' : 'Tap to record';
     document.getElementById('pt-record-status').hidden = !on;
     document.getElementById('an-upload').hidden = on;
 }
 
-/** One line under the microphone: what is happening now, or what went wrong. */
+/** One line under the box: what is happening now, or what went wrong. */
 function voiceStatus(text, kind = '') {
     const el = document.getElementById('pt-audio-status');
     document.getElementById('as-note').classList.toggle('busy', kind === 'busy');
@@ -962,13 +962,14 @@ function voiceStatus(text, kind = '') {
     el.className = 'an-status ' + kind;
     el.textContent = text;
     el.hidden = !text;
+    document.getElementById('an-text').readOnly = kind === 'busy';
 }
 
 /** True, with a message, while a recording is running or being written down: leaving or saving now would lose it. */
 function stopRecordingFirst() {
     const recording = mediaRecorder && mediaRecorder.state === 'recording' && currentAudioTarget === 'notes';
     const busy = document.getElementById('as-note').classList.contains('busy');
-    if (recording || busy) showToast(recording ? 'Stop the recording first.' : 'Please wait, your notes are being written.', 'warning');
+    if (recording || busy) showToast(recording ? 'Stop the recording first.' : 'One moment, your words are being written down.', 'warning');
     return recording || busy;
 }
 
@@ -1091,7 +1092,7 @@ async function processAudioTranscription(file, target) {
         return;
     }
 
-    if (target === 'notes') voiceStatus('Writing your notes…', 'busy');
+    if (target === 'notes') voiceStatus('Writing down what you said…', 'busy');
     else showToast('Transcribing audio...', 'info');
     
     try {
@@ -1196,7 +1197,7 @@ function setupWaveformVisualizer(stream) {
     draw();
 }
 
-/** A recording was turned into text: puts it in the notes, under the form's headings. */
+/** A recording was turned into text: adds it to the box, below what is already there. */
 function receiveRecording(result, patientId, sessionNumber) {
     voiceStatus('');
     const session = document.getElementById('assessment-session-select').value;
@@ -1204,13 +1205,24 @@ function receiveRecording(result, patientId, sessionNumber) {
         showToast('The recording belongs to the patient or session you had open before, so it was not added here.', 'warning');
         return;
     }
-    const rows = {};
-    Object.entries(result.fields || {}).forEach(([key, value]) => { if (AssessmentFields.field(key)) rows[key] = AssessmentNote.toText(key, value); });
-    const sorted = Object.keys(rows).length > 0;
-    if (!sorted) rows.doctor_notes = result.transcript;
-    AssessmentNote.add({ source: 'voice', rows, words: result.transcript });
-    if (!sorted) voiceStatus('This could not be sorted under headings. Every word is under Doctor\'s notes.', 'bad');
-    showToast('Your notes are ready. Check them, then save.', 'success');
+    AssessmentNote.addWords(result.transcript);
+}
+
+/** Proceed: sorts everything in the box out of sight, then shows what was not mentioned. Nothing is required. */
+async function proceedWithNotes() {
+    if (stopRecordingFirst()) return;
+    if (!AssessmentNote.filled()) {
+        showToast(currentAssessmentMode === 'scan' ? 'Scan the paper first.' : 'Record or type something first.', 'info');
+        return;
+    }
+    AssessmentNote.showMissing(await organiseNotes());
+}
+
+/** False when the words could not be sorted now. They are saved word for word either way. */
+async function organiseNotes() {
+    voiceStatus('Organising your words…', 'busy');
+    try { return await AssessmentNote.organise(document.getElementById('assessment-patient-id').value); }
+    finally { voiceStatus(''); }
 }
 
 async function handlePTAudioUpload(input) {
@@ -1224,7 +1236,7 @@ async function handlePTAudioUpload(input) {
  * EXCLUSIVITY MODE LOGIC (Restructured for Explicit Toggle)
  */
 
-let currentAssessmentMode = null; // null, 'scan' or 'audio' (notes, js/assessment-note.js), or 'manual' (the form)
+let currentAssessmentMode = null; // null, 'scan' or 'audio' (the text box, js/assessment-note.js), or 'manual' (the form)
 
 function selectAssessmentMode(mode) {
     if (mode !== currentAssessmentMode && currentAssessmentMode === 'audio' && stopRecordingFirst()) return;
@@ -1257,12 +1269,16 @@ function applyAssessmentModeUI() {
     const masterArea = document.getElementById('as-main-content-area');
     if (!masterArea) return;
 
-    // Locked until a way of recording is chosen. Voice and scan show the notes; the form is for typing.
+    // Locked until a way of recording is chosen. Voice and scan show one text box; the form is for typing.
     const notes = currentAssessmentMode === 'audio' || currentAssessmentMode === 'scan';
     masterArea.classList.toggle('is-locked', !currentAssessmentMode);
     document.getElementById('as-form').hidden = notes;
     document.getElementById('as-note').hidden = !notes;
     document.getElementById('an-voice').hidden = currentAssessmentMode !== 'audio';
+    document.getElementById('an-proceed').hidden = !notes;
+    document.getElementById('as-save').hidden = notes;       // Proceed comes first, then Continue saves
+    document.getElementById('an-missing').hidden = true;
+    if (notes) AssessmentNote.show(currentAssessmentMode === 'scan' ? 'scan' : 'voice');
 }
 
 function initAssessmentUI() {
@@ -1349,6 +1365,8 @@ async function saveAssessment(status = 'completed') {
         return false;
     }
     if (stopRecordingFirst()) return false;
+    // A finished assessment is always organised, also when Proceed was not tapped
+    if (status !== 'draft' && (currentAssessmentMode === 'audio' || AssessmentNote.changed())) await organiseNotes();
     const form = collectAssessmentForm();
     const { note, transcript } = AssessmentNote.read();
     const noted = !!note && Object.keys(note.rows).length > 0;
@@ -2046,7 +2064,7 @@ function vpAssessmentCard(a, open = false) {
                 ${a.transcript ? `<details class="an-words"><summary>${a.note ? 'Everything that was said' : 'Voice notes'}</summary><div>${escapeHtml(a.transcript)}</div></details>` : ''}
                 <div class="vp-as-actions">
                     ${a.note ? '' : `<button class="a-btn" onclick="editVpAssessment(${a.session_number})">✏️ Edit here</button>`}
-                    <button class="a-btn" onclick="addAssessmentFor('${a.patient_id}', ${a.session_number})">${a.note ? '✏️ Edit notes' : 'Open full form'}</button>
+                    <button class="a-btn" onclick="addAssessmentFor('${a.patient_id}', ${a.session_number})">${a.note ? '✏️ Open the text' : 'Open full form'}</button>
                     ${a.entry_mode === 'scan' ? `<button class="a-btn" onclick="AssessmentScan.viewSaved('${a.patient_id}', ${a.session_number})">📄 Scanned pages</button>` : ''}
                     ${draft ? '' : `<button class="a-btn txp-gen-btn" onclick="openTreatmentPlanFromAssessment('${a.patient_id}', ${a.session_number})">✨ Generate Treatment Plan</button>`}
                 </div>

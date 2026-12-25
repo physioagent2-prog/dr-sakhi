@@ -403,8 +403,9 @@ const API = {
     },
 
     // AUDIO UPLOADS
-    // Sends the recording to the server, which transcribes it (Whisper) and writes clinical notes.
+    // Sends the recording to the server, which writes down what was said (Whisper).
     // Each recording is saved in DynamoDB under the patient and session (GET /patients/{id}/voice-notes).
+    // Only the words come back; organiseNotes sorts all recordings of an assessment together.
     async uploadAudio(file, patientId, sessionNumber = 1) {
         const MAX_MB = 4;
         if (!file || !file.size) throw new Error('The recording is empty. Please record again.');
@@ -415,7 +416,7 @@ const API = {
         const headers = { 'Accept': 'application/json', 'Content-Type': file.type || 'application/octet-stream' };
         const token = await this.getAccessToken();
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        const q = `session_number=${session}&file_name=${encodeURIComponent((file.name || '').slice(0, 200))}`;
+        const q = `sort=false&session_number=${session}&file_name=${encodeURIComponent((file.name || '').slice(0, 200))}`;
 
         let response;
         try {
@@ -430,11 +431,12 @@ const API = {
             err.status = response.status;
             throw err;
         }
-        const transcript = (result.transcript || '').trim();
-        const summary = (result.clinical_notes || '').trim();
-        // Text for the notes box: AI clinical notes first, then the full transcript (as the old server stored it).
-        const notes_text = summary ? `CLINICAL NOTES:\n${summary}\n\nFULL TRANSCRIPT:\n${transcript}` : transcript;
-        return { ...result, transcript, summary, notes_text, transcription: notes_text };
+        return { ...result, transcript: (result.transcript || '').trim() };
+    },
+
+    // Everything that was said, under the keys of the assessment form. {} when it could not be sorted now.
+    async organiseNotes(patientId, text) {
+        return (await this._fetch(`/patients/${patientId}/voice-notes/organise`, 'POST', { text })).fields || {};
     },
 
     async listVoiceNotes(patientId, sessionNumber = null) {

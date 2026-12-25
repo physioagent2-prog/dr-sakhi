@@ -321,6 +321,7 @@ def test_notes_from_a_recording_reach_the_plan_without_changing_the_form():
     a = cx.with_note(saved)
     assert saved["pain_score"] is None and saved["chief_complaint"] == "Knee pain"
     assert cx.with_note({"chief_complaint": "x"}) == {"chief_complaint": "x"}
+    assert cx.with_note({"entry_mode": "voice", "transcript": "Knee pain"})["extra"]["doctor_notes"] == "Knee pain"      # not sorted
     ctx = {"patient": {"age": 55, "full_name": "Asha Mehta"}, "assessment": a, "goals": None}
     res = {"configured": True, "equipment": [], "services": [], "facilities": [], "treatment_rooms": 1, "staff_counts": {},
            "session_minutes": 45, "session_minutes_from_profile": True, "home_visit": False}
