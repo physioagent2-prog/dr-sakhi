@@ -168,6 +168,11 @@ def _invoke(model: str, region: str, kind: str, system: str, user: str, schema: 
                 _mode += 1
                 continue
             raise
+        except ValidationError as exc:
+            if kind != "chat":
+                raise           # a whole plan is long: asking again is left to the doctor
+            logger.warning("ai answer failed validation: %s", str(exc)[:500])
+            return None, _Usage((len(system) + len(user)) // 3, 150), "invalid"     # the SDK gives no usage here: estimated
 
 
 def _inline_refs(schema: dict) -> dict:

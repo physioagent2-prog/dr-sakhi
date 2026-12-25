@@ -18,6 +18,10 @@ First structured version.
   history. Order, texts, fonts, colours, paper, tables, watermark, English, Hindi or Marathi, own logo version, signatures,
   stamp, and pictures and video codes of exercises. What must be on a bill or a plan can't be hidden, and amounts always come
   from Billing. Owner and admins change designs. See [docs/DOCUMENTS.md](docs/DOCUMENTS.md).
+- Treatment Assistant: every question it asks before the plan is a line of its own. An answer that only announces questions
+  ("Please provide the following information:") is refused and asked for once more; after that the gaps in the record are listed.
+- Assess, via voice: at least 100 characters before Proceed or Save assessment, with a counter under the text. A draft can
+  always be saved; scanned sheets, the form and assessments that were finished before are not affected.
 - Patient registration: only personal information now, with a Save patient button; the Medical history section is gone
   from this page (it is still in the patient's record under Edit Profile, and nothing saved before is removed). New:
   age (required; from the date of birth, or typed), a short description of the problem, the referring doctor (optional), and a fixed +91 with exactly ten

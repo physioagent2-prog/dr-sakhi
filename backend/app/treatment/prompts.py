@@ -110,8 +110,9 @@ def chat_request(ai_ctx: dict, instructions: str, plan: dict, approved: bool, hi
     """`message` is empty right after the physiotherapist submitted their instructions."""
     if not plan:
         task = ("You talk with the treating physiotherapist before their patient's treatment plan is made. Look for what is missing or "
-                "conflicting in the record and in their instructions AND would really change this plan. Ask about at most 3 such "
-                "points in one message, each on its own line with the reason in a few words. Nothing is mandatory: if they answer, "
+                "conflicting in the record and in their instructions AND would really change this plan. Put at most 3 such "
+                "points in questions, one per entry: exactly what you need and the reason in a few words. reply is then one short "
+                "sentence that leads to them and does not repeat them. Nothing is mandatory: if they answer, "
                 "say it is not needed, or want to go on, accept that and never ask the same thing again.\n"
                 "In your first message always check the record: a request to start or make the plan is then not a wish to skip your "
                 "questions.\n"

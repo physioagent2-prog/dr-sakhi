@@ -504,7 +504,9 @@ def chat(patient_id: str, plan_id: str, body: ChatIn, ctx: Context = Depends(cli
         reply = "" if content or history else service.first_message(fl)       # the gaps the record itself shows
         if reply:
             return {"messages": answer("question", reply), "start": False, "plan": plan}
-        if (content or history) and not (service.AGAIN if content else service.GO_ON).search(body.message):
+        # No usable answer to what the doctor told: it is kept, and the plan can be made with it
+        told = not content and e.code in ("ai_invalid", "ai_incomplete") and "?" not in body.message
+        if (content or history) and not told and not (service.AGAIN if content else service.GO_ON).search(body.message):
             raise _ai_err(e) from None
         return {"messages": answer("ready", MAKE_AGAIN if content else READY), "start": False, "plan": plan}
     ctx.audit("treatment.chat", "patient", patient_id, plan_id=plan_id, usd=str(usage.get("usd")),

@@ -1245,7 +1245,15 @@ async function proceedWithNotes() {
         showToast(currentAssessmentMode === 'scan' ? 'Scan the paper first.' : 'Record or type something first.', 'info');
         return;
     }
+    if (tooShort()) return;
     AssessmentNote.showMissing(await organiseNotes());
+}
+
+/** True, with a message, while a recording has too few words to finish the assessment. A draft can always be saved. */
+function tooShort() {
+    const more = AssessmentNote.missingCharacters();
+    if (more) showToast(`Please say or type a little more: ${more} more character${more === 1 ? '' : 's'} needed. You can also save it as a draft.`, 'warning');
+    return more > 0;
 }
 
 /** False when the words could not be sorted now. They are saved word for word either way. */
@@ -1392,6 +1400,7 @@ async function saveAssessment(status = 'completed') {
         return false;
     }
     if (stopRecordingFirst()) return false;
+    if (status !== 'draft' && currentAssessmentMode === 'audio' && AssessmentNote.filled() && tooShort()) return false;
     // A finished assessment is always organised, also when Proceed was not tapped
     if (status !== 'draft' && (currentAssessmentMode === 'audio' || AssessmentNote.changed())) await organiseNotes();
     const form = collectAssessmentForm();

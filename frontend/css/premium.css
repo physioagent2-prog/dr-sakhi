@@ -1036,6 +1036,7 @@ body.ds-touring #trash-fab { visibility: hidden; }
 html body.in-app #as-form[hidden], html body.in-app #as-note [hidden], #as-note[hidden], .assessment-footer [hidden], #an-missing[hidden] { display: none !important; }
 .an-box { background: #fff; border: 1px solid var(--ds-line-2); border-radius: 20px; box-shadow: var(--ds-sh-1); overflow: hidden; } .an-box:focus-within { border-color: var(--ds-p-500); box-shadow: var(--ds-ring); }
 html body.in-app #an-text { display: block; width: 100%; box-sizing: border-box; min-height: 190px; margin: 0; padding: 18px; border: 0 !important; border-radius: 0; outline: 0; box-shadow: none !important; background: transparent !important; resize: none; overflow-y: auto; font: inherit; font-size: 16px; line-height: 1.6; color: var(--ds-ink); }
+#an-count { padding: 4px 18px 0; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ds-ink-3); } #an-count.ok { color: var(--ds-ok); }
 .an-voice { display: flex; align-items: center; gap: 12px; padding: 10px 14px 14px 18px; }
 #an-voice-title { margin-left: auto; font-size: 14px; font-weight: 600; color: var(--ds-ink-2); white-space: nowrap; }
 #inline-record-btn { width: 58px; height: 58px; flex-shrink: 0; padding: 0; border: 0; border-radius: 50%; background: var(--ds-p-700); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; }
