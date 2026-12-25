@@ -77,10 +77,7 @@ test("a clinic's logo, name and letterpad become the look of the app", async ({ 
   await expect(page).toHaveTitle(/^Dr\. Sakhi/);
   await expect(page.locator("#auth-page")).not.toContainText("Sunrise");
   expect(await page.evaluate(() => localStorage.getItem("mb_brand"))).toBeNull();
-  // Only the colours stay on the device, so the sign-in screen goes with the clinic's pages
-  const kept = await page.evaluate(() => [localStorage.getItem("last_colours"), getComputedStyle(document.querySelector("#auth-page")!).getPropertyValue("--ds-p-700").trim()]);
-  expect(JSON.parse(kept[0]!)["ds-p-700"]).toBe(kept[1]);
-  expect(kept[0]).not.toContain("Sunrise");
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector("#auth-page")!).getPropertyValue("--ds-p-700").trim())).toBe("#333D4B");
   await page.fill("#login-email", "demo@example.com"); await page.fill("#login-password", "Demo1234");
   await page.click("#login-btn");
 

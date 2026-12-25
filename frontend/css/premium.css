@@ -1134,17 +1134,16 @@ html body.in-app #dashboard-welcome.ds-hero-msg, .ds-hero .ds-hero-msg { color: 
 .ds-kpi[data-tone=coral] { --acc: #F58A73; --acc-2: #CF4A3B; }
 html body.in-app .ds-kpi .ds-kpi-ic { background: linear-gradient(140deg, var(--acc), var(--acc-2)) !important; color: #fff !important; }
 
-/* Sign in, sign up and sign out carry the app's own name and symbol, Dr. Sakhi, in the colours of the clinic that used this
-   device last (html.has-look, js/brand.js). On a new device they are ink and paper, which go with every logo. */
-html:not(.has-look) .auth-page {
+/* Sign in, sign up and sign out carry the app's own name, symbol and look: Dr. Sakhi in charcoal, the same for every clinic. It
+   has no colour of its own, so it goes with every clinic's colours. The pattern is the curve of the symbol. */
+.auth-page {
   --ds-p-50: #F5F6F8; --ds-p-75: #EEF0F3; --ds-p-100: #E6E9ED; --ds-p-150: #DADEE4; --ds-p-200: #CBD1D9; --ds-p-300: #A3ACB9; --ds-p-400: #7C8797;
   --ds-p-500: #5B6676; --ds-p-600: #465161; --ds-p-700: #333D4B; --ds-p-800: #232B37; --ds-p-900: #161C25;
-  --ds-c400: 124, 135, 151; --ds-c700: 51, 61, 75; --ds-c800: 35, 43, 55; --ds-bg: #F7F8F9; --ds-line: #E3E6EA;
-  --wash-1: #E9ECF1; --wash-2: #EFEDF3; --wash-3: #F7F1EC; --ds-ring: 0 0 0 3px rgba(91, 102, 118, .25);
-}
-.auth-page {
+  --ds-c400: 124, 135, 151; --ds-c700: 51, 61, 75; --ds-c800: 35, 43, 55; --ds-bg: #F6F7F8; --ds-line: #E3E6EA; --ds-ring: 0 0 0 3px rgba(91, 102, 118, .25);
   --mb-navy: var(--ds-p-800); --mb-cyan: var(--ds-p-500); --mb-light: var(--ds-p-50); --mb-mid: var(--ds-p-700);
   --color-primary: var(--ds-p-700); --color-primary-dark: var(--ds-p-800);
+  --curve: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='%23232B37' stroke-opacity='.055' stroke-width='9' stroke-linecap='round'%3E%3Cpath d='M20 96A58 58 0 0 0 118 134M150 20A58 58 0 0 0 206 92M126 214A58 58 0 0 1 206 168'/%3E%3C/svg%3E");
+  background: var(--curve) 0 0 / 220px, radial-gradient(900px 620px at 50% 0, #fff, transparent 75%), #ECEEF1 !important;
 }
 .auth-page .ds-auth-logo.ds-brand-tile { background: linear-gradient(145deg, var(--ds-p-600), var(--ds-p-900)) !important; }
 .auth-brand-panel .ds-auth-logo.ds-brand-tile { background: rgba(255, 255, 255, .14) !important; }
