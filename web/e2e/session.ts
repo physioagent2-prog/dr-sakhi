@@ -27,3 +27,12 @@ export function demoSession(api: string, { closeWelcome = true } = {}) {
     return { Authorization: `Bearer ${(await answer.json()).access_token}` };
   };
 }
+
+/** pdf.js and the text reader come from a CDN. SCAN_CDN_DIR = a folder with the same npm packages, for machines that can't reach it. */
+export async function localCdn(page: Page) {
+  const dir = process.env.SCAN_CDN_DIR;
+  if (dir) await page.context().route("https://cdn.jsdelivr.net/npm/**", (r) => {
+    const f = join(dir, new URL(r.request().url()).pathname.replace("/npm/", "").replace(/^(@?[^@]+)@[^/]+\//, "$1/"));
+    return existsSync(f) ? r.fulfill({ body: readFileSync(f), headers: { "access-control-allow-origin": "*", "content-type": f.endsWith(".wasm") ? "application/wasm" : "text/javascript" } }) : r.abort();
+  });
+}

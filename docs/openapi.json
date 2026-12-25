@@ -10561,9 +10561,24 @@
       "PreviewIn": {
         "properties": {
           "design": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Design"
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design",
+            "description": "Empty = the design of `template`"
+          },
+          "template": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[a-z0-9]+$",
+            "title": "Template",
+            "default": "standard"
           },
           "branding": {
             "anyOf": [
@@ -10578,9 +10593,6 @@
           }
         },
         "type": "object",
-        "required": [
-          "design"
-        ],
         "title": "PreviewIn"
       },
       "PreviewOut": {

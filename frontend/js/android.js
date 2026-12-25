@@ -81,6 +81,7 @@
           return item('data-go="' + m.id + '"', m.ic, m.label, m.sub, cur === m.id ? 'on' : '');
         }).join('') +
         item('data-clinic-profile="1" data-tour="menu-clinic"', 'building-2', 'Clinic Profile', 'Hours, services, equipment') +
+        item('data-designer="1"', 'layout-template', 'PDF and Invoice Design', 'Look of plans, invoices and receipts') +
         item('data-team="1"', 'users', 'Team', 'Invite staff and set roles') +
         item('data-security="1"', 'monitor-smartphone', 'Devices &amp; security', 'Signed-in devices, password') +
         item('data-help="1"', 'circle-help', 'Help &amp; guides', 'Quick guides, FAQ, restart tour') +
@@ -131,6 +132,8 @@
       } else if (b.dataset.team || b.dataset.security) {
         closeSheet();
         if (window.AccountScreens) b.dataset.team ? window.AccountScreens.openTeam() : window.AccountScreens.openSecurity();
+      } else if (b.dataset.designer) {
+        closeSheet(); if (window.DocDesigner) window.DocDesigner.open();
       } else if (b.dataset.clinicProfile) {
         closeSheet();
         if (window.ClinicProfile) window.ClinicProfile.openProfile();

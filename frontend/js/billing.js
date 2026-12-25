@@ -693,6 +693,13 @@
     try { if (window.DSShell) window.DSShell.go('billing'); else window.show('billing', null); } finally { opening = false; }
     what === 'invoice' ? startDraft(id) : openPatient(id);
   }
+  /** From PDF and Invoice Design: GSTIN, UPI ID, bank details, numbers. */
+  function settings() {
+    guard(); shell();
+    if (S.view === 'edit' && S.ed && S.ed.dirty) return window.DSShell.go('billing');
+    opening = true; try { window.DSShell.go('billing'); } finally { opening = false; }
+    showList('settings');
+  }
   let opening = false;
   const origShow = window.show;
   if (typeof origShow === 'function') {
@@ -702,5 +709,5 @@
       return r;
     };
   }
-  window.Billing = { open, forPatient, toPaise: paise, rupees: rs };
+  window.Billing = { open, forPatient, settings, toPaise: paise, rupees: rs };
 })();

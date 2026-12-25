@@ -942,6 +942,7 @@
     openProfile: openProfile,
     clinicName: clinicName,
     clinicInitials: clinicInitials,
+    smaller: smaller,
     get profile() { return S.profile; }
   };
 })();

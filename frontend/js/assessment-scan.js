@@ -846,5 +846,5 @@
     }
   }
   document.addEventListener('keydown', function (e) { if (S && e.key === 'Escape') { e.preventDefault(); back(); } });
-  window.AssessmentScan = { open: open, sheet: sheet, onSession: onSession, beforeSave: beforeSave, viewSaved: viewSaved };
+  window.AssessmentScan = { open: open, sheet: sheet, onSession: onSession, beforeSave: beforeSave, viewSaved: viewSaved, loadPdf: loadPdf };
 })();

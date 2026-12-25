@@ -161,5 +161,6 @@ web/
   src/components/    shared UI
   src/api.ts         API client
   e2e/               Playwright tests
+docs/DOCUMENTS.md    PDF and Invoice Design: how the documents are made and changed
 docs/openapi.json    API contract (regenerate: python -m scripts.export_openapi in backend/)
 ```

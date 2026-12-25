@@ -294,6 +294,8 @@ def test_bad_designs_are_refused_with_a_reason(ready):  # noqa: F811
     refused(lambda d: d["sections"].append({"id": "nothing"}))
     refused(lambda d: d["sections"].append({"id": "sign"}))
     out = put(c, h, "/receipt/preview", {"design": good}, "POST").json()
+    ready = put(c, h, "/receipt/preview", {"template": "mono"}, "POST").json()  # a picture of a template, without its design
+    assert ready["pages"] and ready["pdf"] != out["pdf"] and put(c, h, "/receipt/preview", {"template": "gone"}, "POST").status_code == 404
     assert (
         base64.b64decode(out["pdf"])[:5] == b"%PDF-"
         and out["pages"] == 1

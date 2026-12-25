@@ -328,6 +328,7 @@
       'A mistake? The owner or an admin cancels the invoice, which makes a credit note, then makes a corrected one.'] },
     { id: 'admin', icon: 'building-2', t: 'Clinic profile and settings', s: 'Clinic details, team, security', steps: [
       'More → Clinic Profile: hours, services, rooms, equipment and how long cancelled appointments are kept. Plans only use equipment you have.',
+      'More → PDF and Invoice Design: how your treatment plans, invoices and receipts look, with a live preview. Your signature is there too.',
       'More → Team: invite colleagues by email and set their role (Admin, Doctor, Front desk).',
       'More → Devices & security: see signed-in devices, sign them out, change your password.'] }
   ];
@@ -340,6 +341,7 @@
     ['What can front-desk staff do?', 'Register patients, manage appointments, make invoices and record payments. Assessments and treatment plans are for owners, admins and doctors.'],
     ['Can I use voice instead of typing?', 'Yes. In Assess choose Voice notes, record or upload audio, and your words appear in a box. Proceed shows a few details you may want to add; you can add them or just continue.'],
     ['Can I edit an invoice after generating it?', 'No, so your records stay correct for tax. The owner or an admin can cancel it, which makes a credit note, and then make a corrected invoice.'],
+    ['Can I change how invoices and treatment plans look?', 'Yes. The owner or an admin opens More → PDF and Invoice Design, picks a ready-made design or changes sections, colours, fonts and texts, and presses Save Changes. New PDFs are printed with it. Reset to Standard goes back at any time.'],
     ['How do I see the tour again?', 'Open Help & guides and tap Restart the tour.']
   ];
   var helpRoot = null;

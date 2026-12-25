@@ -23,7 +23,8 @@ TemplateId = Field(default="", max_length=40, pattern=r"^[a-z0-9]*$")
 
 
 class PreviewIn(BaseModel):
-    design: Dict
+    design: Optional[Dict] = Field(default=None, description="Empty = the design of `template`")
+    template: str = Field(default="standard", max_length=40, pattern=r"^[a-z0-9]+$")
     branding: Optional[model.Branding] = Field(default=None, description="Branding that isn't saved yet")
 
 
@@ -229,7 +230,8 @@ def _sample_page(ctx: Context, kind: str, design: dict, branding: Optional[model
 @router.post("/{kind}/preview", response_model=PreviewOut)
 def preview(kind: Kind, body: PreviewIn, ctx: Context = Depends(get_context)):
     """The PDF of made-up records in a design that doesn't have to be saved. Saves nothing."""
-    page = _sample_page(ctx, kind, _design(kind, body.design), body.branding)
+    design = body.design if body.design is not None else _guard(lambda: _store(ctx).template(kind, body.template)["design"])
+    page = _sample_page(ctx, kind, _design(kind, design), body.branding)
     data = bytes(page.output())
     return {"pdf": base64.b64encode(data).decode(), "pages": len(page.pages), "boxes": page.boxes, "header": page.head}
 
