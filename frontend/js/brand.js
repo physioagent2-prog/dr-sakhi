@@ -2,11 +2,13 @@
  * backend/app/brand.py). Dr. Sakhi, the app's own name and symbol, is on the sign in, sign up and sign out screens only.
  *
  * Colours are CSS variables on <html>; the logo is the variable --brand-logo, which every .ds-brand-tile draws.
- * The last look is kept on the device, so the app opens in it at once. Signing out removes it.
+ * The last look is kept on the device, so the app opens in it at once. After signing out only its colours stay, so the sign-in
+ * screen goes with the clinic's pages; a device no clinic has used shows it in neutral ink.
  */
 (function () {
   'use strict';
-  var KEY = 'mb_brand', APP_NAME = 'Dr. Sakhi', ROOT = document.documentElement;
+  var KEY = 'mb_brand', TONE = 'last_colours', APP_NAME = 'Dr. Sakhi', ROOT = document.documentElement;
+  var INK = '#232B37';                        // the sign-in screen's dark colour on a new device (css/premium.css)
   var OWN_MARK = 'img/logo-mark.svg?v=1';     // Move Better's mark, until the clinic uploads its logo
   var cur = null, set = [], pageIcon = '', pageTitle = '', pageColor = '', ribbon = '';
 
@@ -31,8 +33,17 @@
     if (ribbon) { ROOT.style.setProperty('--mb-ribbon', ribbon.replace(/%2330B6DA/gi, '%23' + theme['ds-p-400'].slice(1))); set.push('--mb-ribbon'); }
   }
 
+  /** The colours of the clinic that used this device last, for the sign-in screen. Never its name or logo. */
+  function lastColours() {
+    var theme = null;
+    try { theme = JSON.parse(localStorage.getItem(TONE) || 'null'); } catch (e) {}
+    paint(theme); ROOT.classList.toggle('has-look', !!theme);
+    var meta = document.querySelector('meta[name=theme-color]');
+    if (meta) meta.content = theme ? theme['ds-p-800'] || pageColor || meta.content : INK;
+  }
+
   function show(b) {
-    paint(b.theme);
+    paint(b.theme); ROOT.classList.add('has-look');
     var logo = logoOf(b), url = new URL(logo, document.baseURI).href;   // a variable used in a style sheet resolves from there
     ROOT.style.setProperty('--brand-logo', 'url("' + url.replace(/"/g, '%22') + '")');
     ROOT.style.setProperty('--brand-wide', String(Math.max(1, Math.min(2.4, b.wide || 1))));
@@ -75,7 +86,7 @@
     b.name = b.name || window.currentUser && window.currentUser.clinic_name || "";
     if (!me || me !== (window.currentUser && window.currentUser.id)) return b;   // signed out meanwhile
     b.uid = me; cur = b;
-    try { localStorage.setItem(KEY, JSON.stringify(b)); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify(b)); localStorage.setItem(TONE, JSON.stringify(b.theme || {})); } catch (e) {}
     show(b);
     return b;
   }
@@ -90,9 +101,10 @@
     return load().catch(function () { return cur; });
   }
   function onSignedOut() {
-    cur = null; paint(null);
+    cur = null;
     ROOT.style.removeProperty('--brand-logo');
     if (pageIcon) page(pageTitle, pageIcon, pageColor);
+    lastColours();
   }
 
   /* ---------- "please sign in again" and the welcome ---------- */
@@ -153,5 +165,5 @@
   };
 
   var first = readCache();
-  if (first) { cur = first; paint(first.theme); }
+  if (first) { cur = first; paint(first.theme); ROOT.classList.add('has-look'); } else lastColours();
 })();
