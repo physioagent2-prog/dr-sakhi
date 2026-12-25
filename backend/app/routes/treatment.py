@@ -96,17 +96,27 @@ def _approved(ctx: Context, patient_id: str, plan_id: str) -> dict:
     return plan
 
 
+EARLIER_PLAN = "Brought back an earlier plan"
+
+
 def _save_version(ctx: Context, plan: dict, version: int, content: dict, source: str, note: str, usage: Optional[dict] = None,
                   state: str = "draft", **changes) -> dict:
-    """Saves new plan content together with its entry in the plan history: both, or none if someone saved in between."""
-    st = _store(ctx)
+    """Saves new plan content together with its entry in the plan history: both, or none if someone saved in between.
+    Content that takes the place of the doctor's own changes (a new plan, or one from the history) keeps those too."""
+    st, ops = _store(ctx), []
+    if source == "ai" or note == EARLIER_PLAN:
+        last = st.get_plan_version(plan["patient_id"], plan["id"], plan["current_version_no"]) if plan["current_version_no"] else None
+        if last and last["content"] != plan["content"]:
+            kept, item = st.plan_version(plan, plan["content"], "doctor", "draft", ctx.user_id, "Your changes")
+            ops.append(ctx.repo._put_op(item, "attribute_not_exists(PK)"))
+            plan = {**plan, "current_version_no": kept["no"]}
     ver, item = st.plan_version(plan, content, source, state, ctx.user_id, note, usage)
     plan = {**plan, "content": content, "content_source": source, "current_version_no": ver["no"], "status": state, **changes}
     if state == "approved":
         plan.update({"approved_version_no": ver["no"], "approved_by": ctx.user_id, "approved_at": ver["created_at"]})
-    plan, ops = st.next_plan(plan, version, ctx.user_id)
+    plan, plan_ops = st.next_plan(plan, version, ctx.user_id)
     try:
-        ctx.repo.save_together([*ops, ctx.repo._put_op(item, "attribute_not_exists(PK)")])
+        ctx.repo.save_together([*plan_ops, *ops, ctx.repo._put_op(item, "attribute_not_exists(PK)")])
     except StaleVersion as exc:
         raise stale(exc) from None
     return plan
@@ -421,7 +431,7 @@ def restore_version(patient_id: str, plan_id: str, no: int, body: RestoreIn, ctx
     v = st.get_plan_version(patient_id, plan_id, no)
     if not v:
         raise _err(404, "Version not found", err_code="version_not_found")
-    plan = _save_version(ctx, plan, body.version, v["content"], "doctor", "Brought back an earlier plan")
+    plan = _save_version(ctx, plan, body.version, v["content"], "doctor", EARLIER_PLAN)
     ctx.audit("treatment.plan.restore", "patient", patient_id, plan_id=plan_id, from_version=no, version=plan["current_version_no"])
     return {"plan": plan}
 

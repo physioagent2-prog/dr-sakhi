@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Dr. Sakhi Clinic API",
+    "title": "Move Better Clinic API",
     "version": "1.0.0"
   },
   "paths": {
@@ -2148,6 +2148,33 @@
         ]
       }
     },
+    "/api/appointments/options": {
+      "get": {
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Scheduling Options",
+        "description": "The clinic's hours and everyone who can take an appointment, for the scheduler.",
+        "operationId": "scheduling_options_api_appointments_options_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchedulingOptions"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/appointments/{appt_id}": {
       "get": {
         "tags": [
@@ -2424,6 +2451,37 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DashboardStats"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/dashboard/plans": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Plans",
+        "description": "Every approved treatment plan with how far its appointments are. Read from the same records as the Treatment Plan\npage and the scheduler, so a change made in one place shows here at once.",
+        "operationId": "plans_api_dashboard_plans_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlanOnDashboard"
+                  },
+                  "type": "array",
+                  "title": "Response Plans Api Dashboard Plans Get"
                 }
               }
             }
@@ -2935,7 +2993,7 @@
           "AI treatment planning"
         ],
         "summary": "Overview",
-        "description": "Every patient with their plans and sessions, for the sidebar (two queries for the whole clinic).",
+        "description": "Every patient for the search field, those with a plan first (two queries for the whole clinic).",
         "operationId": "overview_api_treatment_overview_get",
         "responses": {
           "200": {
@@ -3047,7 +3105,7 @@
           "AI treatment planning"
         ],
         "summary": "Open Plan",
-        "description": "Open (or create) the plan for one assessment. Calling it twice returns the same plan.",
+        "description": "Open (or create) the plan for one assessment. Calling it twice returns the same plan. `another` starts a new one\nonce the last one is approved; the old plan and its appointments stay.",
         "operationId": "open_plan_api_treatment_patients__patient_id__plans_post",
         "security": [
           {
@@ -3155,7 +3213,7 @@
           "AI treatment planning"
         ],
         "summary": "Save Plan",
-        "description": "Doctor edits. Autosave sends snapshot=false (no new version); 'Save version' sends snapshot=true.",
+        "description": "Doctor edits. Autosave sends snapshot=false; \"Save to history\" sends snapshot=true.",
         "operationId": "save_plan_api_treatment_patients__patient_id__plans__plan_id__put",
         "security": [
           {
@@ -3188,6 +3246,71 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SavePlanIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/treatment/patients/{patient_id}/plans/{plan_id}/instructions": {
+      "put": {
+        "tags": [
+          "AI treatment planning"
+        ],
+        "summary": "Save Instructions",
+        "description": "Saves the doctor's instructions. The Treatment Assistant then says what is missing, or that the plan can be made.",
+        "operationId": "save_instructions_api_treatment_patients__patient_id__plans__plan_id__instructions_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          },
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstructionsIn"
               }
             }
           }
@@ -3284,6 +3407,7 @@
           "AI treatment planning"
         ],
         "summary": "Approve Plan",
+        "description": "The doctor's approval: locks this version of the plan and keeps its duration, sessions, fee and doctor in `care`,\nwhich the appointments, the dashboard and the PDF use. A staff member chosen earlier stays.",
         "operationId": "approve_plan_api_treatment_patients__patient_id__plans__plan_id__approve_post",
         "security": [
           {
@@ -3322,6 +3446,136 @@
         },
         "responses": {
           "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/treatment/patients/{patient_id}/plans/{plan_id}/staff": {
+      "put": {
+        "tags": [
+          "AI treatment planning"
+        ],
+        "summary": "Assign Staff",
+        "description": "Who treats the patient. Coming appointments go to the new person too, all or none.",
+        "operationId": "assign_staff_api_treatment_patients__patient_id__plans__plan_id__staff_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          },
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/treatment/patients/{patient_id}/plans/{plan_id}/appointments": {
+      "post": {
+        "tags": [
+          "AI treatment planning"
+        ],
+        "summary": "Book All",
+        "description": "Books the sessions of an approved plan in one step: every one of them, or none.",
+        "operationId": "book_all_api_treatment_patients__patient_id__plans__plan_id__appointments_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          },
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookAllIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -3506,7 +3760,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ApproveIn"
+                "$ref": "#/components/schemas/RestoreIn"
               }
             }
           }
@@ -3533,585 +3787,13 @@
         }
       }
     },
-    "/api/treatment/patients/{patient_id}/plans/{plan_id}/sessions": {
-      "post": {
-        "tags": [
-          "AI treatment planning"
-        ],
-        "summary": "New Session",
-        "operationId": "new_session_api_treatment_patients__patient_id__plans__plan_id__sessions_post",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "patient_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Patient Id"
-            }
-          },
-          {
-            "name": "plan_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Plan Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewSessionIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/treatment/patients/{patient_id}/plans/{plan_id}/sessions/{number}": {
-      "get": {
-        "tags": [
-          "AI treatment planning"
-        ],
-        "summary": "Get Session",
-        "operationId": "get_session_api_treatment_patients__patient_id__plans__plan_id__sessions__number__get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "patient_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Patient Id"
-            }
-          },
-          {
-            "name": "plan_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Plan Id"
-            }
-          },
-          {
-            "name": "number",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "AI treatment planning"
-        ],
-        "summary": "Save Session",
-        "operationId": "save_session_api_treatment_patients__patient_id__plans__plan_id__sessions__number__put",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "patient_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Patient Id"
-            }
-          },
-          {
-            "name": "plan_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Plan Id"
-            }
-          },
-          {
-            "name": "number",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Number"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveSessionIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/treatment/patients/{patient_id}/plans/{plan_id}/sessions/{number}/generate": {
-      "post": {
-        "tags": [
-          "AI treatment planning"
-        ],
-        "summary": "Generate Session",
-        "operationId": "generate_session_api_treatment_patients__patient_id__plans__plan_id__sessions__number__generate_post",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "patient_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Patient Id"
-            }
-          },
-          {
-            "name": "plan_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Plan Id"
-            }
-          },
-          {
-            "name": "number",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Number"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GenerateIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/treatment/patients/{patient_id}/plans/{plan_id}/sessions/{number}/approve": {
-      "post": {
-        "tags": [
-          "AI treatment planning"
-        ],
-        "summary": "Approve Session",
-        "operationId": "approve_session_api_treatment_patients__patient_id__plans__plan_id__sessions__number__approve_post",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "patient_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Patient Id"
-            }
-          },
-          {
-            "name": "plan_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Plan Id"
-            }
-          },
-          {
-            "name": "number",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Number"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ApproveIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/treatment/patients/{patient_id}/plans/{plan_id}/sessions/{number}/progress": {
-      "put": {
-        "tags": [
-          "AI treatment planning"
-        ],
-        "summary": "Record Progress",
-        "description": "What actually happened: completion, pain, feedback, findings. This is what Session N+1 is planned from.",
-        "operationId": "record_progress_api_treatment_patients__patient_id__plans__plan_id__sessions__number__progress_put",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "patient_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Patient Id"
-            }
-          },
-          {
-            "name": "plan_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Plan Id"
-            }
-          },
-          {
-            "name": "number",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Number"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProgressIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/treatment/patients/{patient_id}/plans/{plan_id}/sessions/{number}/versions/{no}": {
-      "get": {
-        "tags": [
-          "AI treatment planning"
-        ],
-        "summary": "Session Version",
-        "operationId": "session_version_api_treatment_patients__patient_id__plans__plan_id__sessions__number__versions__no__get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "patient_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Patient Id"
-            }
-          },
-          {
-            "name": "plan_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Plan Id"
-            }
-          },
-          {
-            "name": "number",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Number"
-            }
-          },
-          {
-            "name": "no",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "No"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/treatment/patients/{patient_id}/plans/{plan_id}/sessions/{number}/versions/{no}/restore": {
-      "post": {
-        "tags": [
-          "AI treatment planning"
-        ],
-        "summary": "Restore Session Version",
-        "operationId": "restore_session_version_api_treatment_patients__patient_id__plans__plan_id__sessions__number__versions__no__restore_post",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "patient_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Patient Id"
-            }
-          },
-          {
-            "name": "plan_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Plan Id"
-            }
-          },
-          {
-            "name": "number",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Number"
-            }
-          },
-          {
-            "name": "no",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "No"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ApproveIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/treatment/patients/{patient_id}/plans/{plan_id}/sessions/{number}/chat": {
+    "/api/treatment/patients/{patient_id}/plans/{plan_id}/chat": {
       "post": {
         "tags": [
           "AI treatment planning"
         ],
         "summary": "Chat",
-        "operationId": "chat_api_treatment_patients__patient_id__plans__plan_id__sessions__number__chat_post",
+        "operationId": "chat_api_treatment_patients__patient_id__plans__plan_id__chat_post",
         "security": [
           {
             "HTTPBearer": []
@@ -4134,15 +3816,6 @@
             "schema": {
               "type": "string",
               "title": "Plan Id"
-            }
-          },
-          {
-            "name": "number",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Number"
             }
           }
         ],
@@ -4178,14 +3851,14 @@
         }
       }
     },
-    "/api/treatment/patients/{patient_id}/plans/{plan_id}/sessions/{number}/chat/{message_id}/decision": {
+    "/api/treatment/patients/{patient_id}/plans/{plan_id}/chat/{message_id}/decision": {
       "post": {
         "tags": [
           "AI treatment planning"
         ],
         "summary": "Chat Decision",
-        "description": "The doctor approves or rejects a change the chat proposed. Approving makes a new session version\n(doctor-approved source \"chat\"); it never silently replaces an approved plan.",
-        "operationId": "chat_decision_api_treatment_patients__patient_id__plans__plan_id__sessions__number__chat__message_id__decision_post",
+        "description": "The doctor approves or rejects a change the assistant suggested. An approved change goes into the draft; an approved\nplan stays as it is in the history until the doctor approves the plan again.",
+        "operationId": "chat_decision_api_treatment_patients__patient_id__plans__plan_id__chat__message_id__decision_post",
         "security": [
           {
             "HTTPBearer": []
@@ -4208,15 +3881,6 @@
             "schema": {
               "type": "string",
               "title": "Plan Id"
-            }
-          },
-          {
-            "name": "number",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Number"
             }
           },
           {
@@ -4385,6 +4049,61 @@
         "summary": "Make Pdf",
         "description": "The final PDF, always from the latest approved plan (and the doctor's saved edits to that version).",
         "operationId": "make_pdf_api_treatment_patients__patient_id__plans__plan_id__pdf_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Patient Id"
+            }
+          },
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/treatment/patients/{patient_id}/plans/{plan_id}/appointments/pdf": {
+      "post": {
+        "tags": [
+          "AI treatment planning"
+        ],
+        "summary": "Make Appointment Pdf",
+        "description": "All dates and times of the plan as they are saved now, for the patient or the staff member.",
+        "operationId": "make_appointment_pdf_api_treatment_patients__patient_id__plans__plan_id__appointments_pdf_post",
         "security": [
           {
             "HTTPBearer": []
@@ -5785,6 +5504,28 @@
             ],
             "title": "Extra"
           },
+          "staff_id": {
+            "type": "string",
+            "title": "Staff Id",
+            "default": ""
+          },
+          "staff_name": {
+            "type": "string",
+            "title": "Staff Name",
+            "default": ""
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "title": "Duration Minutes",
+            "description": "0 = made before staff could be chosen",
+            "default": 0
+          },
+          "plan_id": {
+            "type": "string",
+            "title": "Plan Id",
+            "description": "The treatment plan it belongs to",
+            "default": ""
+          },
           "version": {
             "type": "integer",
             "title": "Version",
@@ -5875,6 +5616,13 @@
               }
             ],
             "title": "Extra"
+          },
+          "staff_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Staff Id",
+            "description": "Who takes it: an id from /appointments/options",
+            "default": ""
           }
         },
         "type": "object",
@@ -6020,6 +5768,19 @@
             ],
             "title": "Extra"
           },
+          "staff_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Id",
+            "description": "\"\" = nobody chosen"
+          },
           "version": {
             "anyOf": [
               {
@@ -6040,6 +5801,21 @@
           "version": {
             "type": "integer",
             "title": "Version"
+          },
+          "fee_paise": {
+            "type": "integer",
+            "maximum": 100000000.0,
+            "minimum": 0.0,
+            "title": "Fee Paise",
+            "description": "Fee for one session; an estimate, not a bill",
+            "default": 0
+          },
+          "doctor_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Doctor Id",
+            "description": "Assigned doctor; empty = who approves",
+            "default": ""
           },
           "note": {
             "type": "string",
@@ -6361,59 +6137,67 @@
         "type": "object",
         "title": "BillingSettingsIn"
       },
-      "Block": {
+      "BookAllIn": {
         "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "warm_up",
-              "therapeutic_exercise",
-              "manual_therapy",
-              "modality",
-              "functional_training",
-              "cool_down",
-              "education",
-              "home_programme_review"
-            ],
-            "title": "Kind"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "minutes": {
-            "type": "integer",
-            "title": "Minutes"
-          },
-          "details": {
-            "type": "string",
-            "title": "Details"
-          },
-          "exercise_ids": {
+          "items": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/BookingIn"
             },
             "type": "array",
-            "title": "Exercise Ids"
-          },
-          "equipment": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Equipment"
+            "maxItems": 45,
+            "minItems": 1,
+            "title": "Items"
           }
         },
         "type": "object",
         "required": [
-          "kind",
-          "title",
-          "minutes",
-          "details",
-          "exercise_ids",
-          "equipment"
+          "items"
         ],
-        "title": "Block"
+        "title": "BookAllIn"
+      },
+      "BookingIn": {
+        "properties": {
+          "session_number": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Session Number"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "time": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Time",
+            "description": "24h time, HH:MM"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Pending",
+              "Confirmed"
+            ],
+            "title": "Status",
+            "default": "Confirmed"
+          },
+          "staff_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Staff Id",
+            "description": "Empty = the plan's staff member",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_number",
+          "date",
+          "time"
+        ],
+        "title": "BookingIn"
       },
       "CancelIn": {
         "properties": {
@@ -6574,7 +6358,8 @@
               "opening_time": "",
               "closing_time": "",
               "break_start": "",
-              "break_end": ""
+              "break_end": "",
+              "holidays": []
             }
           },
           "services": {
@@ -6699,6 +6484,55 @@
         "type": "object",
         "title": "ClinicDraftIn"
       },
+      "ClinicHours": {
+        "properties": {
+          "opening_time": {
+            "type": "string",
+            "title": "Opening Time",
+            "default": ""
+          },
+          "closing_time": {
+            "type": "string",
+            "title": "Closing Time",
+            "default": ""
+          },
+          "break_start": {
+            "type": "string",
+            "title": "Break Start",
+            "default": ""
+          },
+          "break_end": {
+            "type": "string",
+            "title": "Break End",
+            "default": ""
+          },
+          "working_days": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Working Days",
+            "default": []
+          },
+          "holidays": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Holidays",
+            "default": []
+          },
+          "session_minutes": {
+            "type": "integer",
+            "title": "Session Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_minutes"
+        ],
+        "title": "ClinicHours"
+      },
       "ClinicInfo": {
         "properties": {
           "name": {
@@ -6795,6 +6629,16 @@
             "maxLength": 5,
             "title": "Break End",
             "default": ""
+          },
+          "holidays": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Holidays",
+            "description": "Dates the clinic is closed, YYYY-MM-DD",
+            "default": []
           }
         },
         "type": "object",
@@ -6818,7 +6662,8 @@
               "opening_time": "",
               "closing_time": "",
               "break_start": "",
-              "break_end": ""
+              "break_end": "",
+              "holidays": []
             }
           },
           "services": {
@@ -6999,7 +6844,8 @@
               "opening_time": "",
               "closing_time": "",
               "break_start": "",
-              "break_end": ""
+              "break_end": "",
+              "holidays": []
             }
           },
           "services": {
@@ -7163,6 +7009,12 @@
             "maximum": 999.0,
             "minimum": 1.0,
             "title": "Assessment Session"
+          },
+          "another": {
+            "type": "boolean",
+            "title": "Another",
+            "description": "Start a new plan although this assessment has an approved one",
+            "default": false
           }
         },
         "type": "object",
@@ -7537,15 +7389,10 @@
             "title": "Acknowledge Flags",
             "default": false
           },
-          "doctor_instructions": {
-            "type": "string",
-            "maxLength": 2000,
-            "title": "Doctor Instructions",
-            "default": ""
-          },
           "force": {
             "type": "boolean",
             "title": "Force",
+            "description": "Make it again even if nothing changed",
             "default": false
           }
         },
@@ -7716,6 +7563,18 @@
         },
         "type": "object",
         "title": "Infrastructure"
+      },
+      "InstructionsIn": {
+        "properties": {
+          "instructions": {
+            "type": "string",
+            "maxLength": 6000,
+            "title": "Instructions",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "InstructionsIn"
       },
       "InviteIn": {
         "properties": {
@@ -7976,6 +7835,50 @@
         ],
         "title": "Me"
       },
+      "Member": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "default": ""
+          },
+          "designation": {
+            "type": "string",
+            "title": "Designation",
+            "default": ""
+          },
+          "qualification": {
+            "type": "string",
+            "title": "Qualification",
+            "default": ""
+          },
+          "booked_this_week": {
+            "type": "integer",
+            "title": "Booked This Week",
+            "description": "Appointments in the next 7 days",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Member"
+      },
       "MessageResponse": {
         "properties": {
           "message": {
@@ -8070,24 +7973,6 @@
           "request_id"
         ],
         "title": "NewDraftIn"
-      },
-      "NewSessionIn": {
-        "properties": {
-          "appointment_id": {
-            "type": "string",
-            "maxLength": 64,
-            "title": "Appointment Id",
-            "default": ""
-          },
-          "date": {
-            "type": "string",
-            "maxLength": 10,
-            "title": "Date",
-            "default": ""
-          }
-        },
-        "type": "object",
-        "title": "NewSessionIn"
       },
       "OnboardingState": {
         "properties": {
@@ -8712,119 +8597,111 @@
         "title": "PlanContent",
         "description": "The editable overall plan saved on the plan and in each version."
       },
-      "Progress": {
+      "PlanOnDashboard": {
         "properties": {
-          "attended": {
-            "type": "boolean",
-            "title": "Attended",
-            "default": true
-          },
-          "completed_exercise_ids": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Completed Exercise Ids",
-            "default": []
-          },
-          "modified": {
+          "patient_id": {
             "type": "string",
-            "maxLength": 2000,
-            "title": "Modified",
-            "default": ""
+            "title": "Patient Id"
           },
-          "discontinued": {
+          "patient_name": {
             "type": "string",
-            "maxLength": 2000,
-            "title": "Discontinued",
-            "default": ""
+            "title": "Patient Name"
           },
-          "pain_before": {
+          "age": {
             "anyOf": [
               {
-                "type": "integer",
-                "maximum": 10.0,
-                "minimum": 0.0
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Pain Before"
+            "title": "Age"
           },
-          "pain_after": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 10.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pain After"
-          },
-          "patient_feedback": {
+          "plan_id": {
             "type": "string",
-            "maxLength": 3000,
-            "title": "Patient Feedback",
+            "title": "Plan Id"
+          },
+          "approved_at": {
+            "type": "string",
+            "title": "Approved At",
             "default": ""
           },
-          "findings": {
+          "doctor_name": {
             "type": "string",
-            "maxLength": 4000,
-            "title": "Findings",
+            "title": "Doctor Name",
             "default": ""
           },
-          "improvements": {
+          "staff_name": {
             "type": "string",
-            "maxLength": 2000,
-            "title": "Improvements",
+            "title": "Staff Name",
             "default": ""
           },
-          "objectives_met": {
+          "duration_weeks": {
+            "type": "integer",
+            "title": "Duration Weeks",
+            "default": 0
+          },
+          "sessions_per_week": {
+            "type": "integer",
+            "title": "Sessions Per Week",
+            "default": 0
+          },
+          "total_sessions": {
+            "type": "integer",
+            "title": "Total Sessions",
+            "default": 0
+          },
+          "status": {
             "type": "string",
             "enum": [
-              "",
-              "yes",
-              "partly",
-              "no"
+              "Not scheduled",
+              "Scheduled",
+              "In progress",
+              "Completed"
             ],
-            "title": "Objectives Met",
-            "default": ""
+            "title": "Status"
           },
-          "adverse_events": {
-            "type": "string",
-            "maxLength": 2000,
-            "title": "Adverse Events",
-            "default": ""
-          }
-        },
-        "type": "object",
-        "title": "Progress"
-      },
-      "ProgressIn": {
-        "properties": {
-          "version": {
+          "upcoming": {
             "type": "integer",
-            "title": "Version"
+            "title": "Upcoming",
+            "default": 0
           },
-          "progress": {
-            "$ref": "#/components/schemas/Progress"
+          "pending": {
+            "type": "integer",
+            "title": "Pending",
+            "default": 0
           },
           "completed": {
-            "type": "boolean",
+            "type": "integer",
             "title": "Completed",
-            "default": true
+            "default": 0
+          },
+          "cancelled": {
+            "type": "integer",
+            "title": "Cancelled",
+            "default": 0
+          },
+          "next": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Appointment"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
-          "version",
-          "progress"
+          "patient_id",
+          "patient_name",
+          "plan_id",
+          "status"
         ],
-        "title": "ProgressIn"
+        "title": "PlanOnDashboard",
+        "description": "An approved treatment plan with its appointments. No clinical notes: the front desk sees the dashboard too."
       },
       "ProposalDecisionIn": {
         "properties": {
@@ -8952,6 +8829,19 @@
         ],
         "title": "ResetPasswordRequest"
       },
+      "RestoreIn": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "RestoreIn"
+      },
       "ReverseIn": {
         "properties": {
           "reason": {
@@ -9078,34 +8968,6 @@
         ],
         "title": "SavePlanIn"
       },
-      "SaveSessionIn": {
-        "properties": {
-          "version": {
-            "type": "integer",
-            "title": "Version"
-          },
-          "content": {
-            "$ref": "#/components/schemas/SessionContent"
-          },
-          "snapshot": {
-            "type": "boolean",
-            "title": "Snapshot",
-            "default": false
-          },
-          "note": {
-            "type": "string",
-            "maxLength": 500,
-            "title": "Note",
-            "default": ""
-          }
-        },
-        "type": "object",
-        "required": [
-          "version",
-          "content"
-        ],
-        "title": "SaveSessionIn"
-      },
       "Scan": {
         "properties": {
           "id": {
@@ -9197,6 +9059,26 @@
         },
         "type": "object",
         "title": "ScanPageText"
+      },
+      "SchedulingOptions": {
+        "properties": {
+          "hours": {
+            "$ref": "#/components/schemas/ClinicHours"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "type": "array",
+            "title": "Members"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hours",
+          "members"
+        ],
+        "title": "SchedulingOptions"
       },
       "ServiceIn": {
         "properties": {
@@ -9304,87 +9186,6 @@
         },
         "type": "object",
         "title": "Services"
-      },
-      "SessionContent": {
-        "properties": {
-          "objectives": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Objectives",
-            "default": []
-          },
-          "total_minutes": {
-            "type": "integer",
-            "title": "Total Minutes",
-            "default": 0
-          },
-          "blocks": {
-            "items": {
-              "$ref": "#/components/schemas/Block"
-            },
-            "type": "array",
-            "title": "Blocks",
-            "default": []
-          },
-          "exercises": {
-            "items": {
-              "$ref": "#/components/schemas/StoredExercise"
-            },
-            "type": "array",
-            "title": "Exercises",
-            "description": "This session's own prescription",
-            "default": []
-          },
-          "education": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Education",
-            "default": []
-          },
-          "home_programme_notes": {
-            "type": "string",
-            "title": "Home Programme Notes",
-            "default": ""
-          },
-          "expected_outcome": {
-            "type": "string",
-            "title": "Expected Outcome",
-            "default": ""
-          },
-          "recommendation": {
-            "type": "string",
-            "enum": [
-              "start",
-              "continue",
-              "progress",
-              "regress",
-              "reassess"
-            ],
-            "title": "Recommendation",
-            "default": "start"
-          },
-          "recommendation_reason": {
-            "type": "string",
-            "title": "Recommendation Reason",
-            "default": ""
-          },
-          "progress_summary": {
-            "type": "string",
-            "title": "Progress Summary",
-            "default": ""
-          },
-          "clinical_notes": {
-            "type": "string",
-            "title": "Clinical Notes",
-            "default": ""
-          }
-        },
-        "type": "object",
-        "title": "SessionContent"
       },
       "SessionInfo": {
         "properties": {
@@ -9633,6 +9434,27 @@
         "type": "object",
         "title": "StaffCounts"
       },
+      "StaffIn": {
+        "properties": {
+          "staff_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Staff Id"
+          },
+          "move_appointments": {
+            "type": "boolean",
+            "title": "Move Appointments",
+            "description": "Give the coming appointments to this person too",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "staff_id"
+        ],
+        "title": "StaffIn"
+      },
       "StaffList": {
         "properties": {
           "members": {
@@ -9878,16 +9700,6 @@
             "type": "array",
             "title": "Flags",
             "default": []
-          },
-          "session_change": {
-            "type": "string",
-            "title": "Session Change",
-            "default": ""
-          },
-          "session_note": {
-            "type": "string",
-            "title": "Session Note",
-            "default": ""
           }
         },
         "type": "object",
@@ -9942,9 +9754,19 @@
             "type": "array",
             "title": "Long Term Goals"
           },
+          "key_priorities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Key Priorities",
+            "description": "What matters most for THIS patient, 2-4 short points",
+            "default": []
+          },
           "duration_weeks": {
             "type": "integer",
-            "title": "Duration Weeks"
+            "title": "Duration Weeks",
+            "description": "For THIS patient's condition, severity and goals; never a standard number"
           },
           "sessions_per_week": {
             "type": "integer",
@@ -9952,7 +9774,14 @@
           },
           "estimated_sessions": {
             "type": "integer",
-            "title": "Estimated Sessions"
+            "title": "Estimated Sessions",
+            "description": "duration_weeks x sessions_per_week"
+          },
+          "duration_reason": {
+            "type": "string",
+            "title": "Duration Reason",
+            "description": "One short sentence: the findings that decided this duration",
+            "default": ""
           },
           "outcome_measures": {
             "items": {
@@ -9990,9 +9819,11 @@
           "primary_goals",
           "short_term_goals",
           "long_term_goals",
+          "key_priorities",
           "duration_weeks",
           "sessions_per_week",
           "estimated_sessions",
+          "duration_reason",
           "outcome_measures",
           "progression_criteria",
           "modification_criteria",

@@ -47,14 +47,14 @@ const pickTime = async (page: Page) => {
 };
 const toast = (page: Page) => page.locator("#toast-container");
 
-test("only Scheduled and Cancelled, and the session starts at Assessment", async ({ page }) => {
+test("Scheduled, Pending or Cancelled, and the session starts at Assessment", async ({ page }) => {
   const c = await open(page);
   await c.book({ session_type: "Initial Assessment" });
   await c.go();
-  await expect(page.locator(".b-mini-stats .m-stat-lbl")).toHaveText(["Total", "Scheduled", "Completed"]);
+  await expect(page.locator(".b-mini-stats .m-stat-lbl")).toHaveText(["Total", "Scheduled", "Pending", "Completed"]);
   await row(page, c.name).locator('[data-np="schedule"]').click();
   await expect(page.locator("#sched-header-title")).toHaveText("Schedule appointment");
-  await expect(pills(page)).toHaveText([/Scheduled/, /Cancelled/]);
+  await expect(pills(page)).toHaveText([/Scheduled/, /Pending/, /Cancelled/]);
   await expect(page.locator("#status-pill-row .active")).toContainText("Scheduled");
   await expect(page.locator("#sched-done-btn")).toBeDisabled();
   const session = page.locator("#sched-session-number");
@@ -91,21 +91,26 @@ test("only Scheduled and Cancelled, and the session starts at Assessment", async
   expect(c.errors).toEqual([]);
 });
 
-test("an older appointment without a confirmed time waits under New patients, with its time ready", async ({ page }) => {
+test("a pending appointment is on its day until it is confirmed; one whose day has passed waits under New patients", async ({ page }) => {
   const c = await open(page), date = inDays(40), time = test.info().project.name === "mobile" ? "14:30" : "15:30";
-  await c.book({ date, time, session_type: "Session 3", session_number: 3 });
+  const a = await c.book({ date, time, session_type: "Session 3", session_number: 3 });
   await c.go();
-  await expect(row(page, c.name)).toContainText("Waiting for Session 3");
-  await expect(row(page, c.name)).toContainText("Asked for");
+  await expect(row(page, c.name)).toHaveCount(0);
   await page.evaluate((d) => (window as any).setBoardFilterDate(d), date);
-  await expect(onBoard(page, c.name)).toHaveCount(0);
-  await expect(page.locator("#dashboard")).not.toContainText("Pending");
-  await row(page, c.name).locator('[data-np="schedule"]').click();
-  await expect(page.locator("#s-datetime")).toContainText(date);
+  await expect(onBoard(page, c.name).locator(".a-badge")).toHaveText("Pending");
+  await expect(page.locator("#ms-pending")).toHaveText("1");
+  await onBoard(page, c.name).getByText("Reschedule").click();
+  await expect(page.locator("#s-datetime")).toContainText(String(Number(date.slice(8))));
   await expect(page.locator("#time-slot-grid .selected")).toHaveCount(1);
   await expect(page.locator("#sched-session-number option:checked")).toHaveText("Session 3");
+  await expect(page.locator("#status-pill-row .active")).toContainText("Pending");
+  await page.locator("#status-pill-row [data-status=Confirmed]").click();
   await page.click("#sched-done-btn");
   await expect(onBoard(page, c.name).locator(".a-badge")).toHaveText("Scheduled");
+
+  await c.call(`/appointments/${a.id}`, "PATCH", { date: inDays(-3), time, status: "Pending" });
+  await page.evaluate(() => (window as any).loadDashboard());
+  await expect(row(page, c.name)).toContainText("Waiting for Session 3");
   expect(c.errors).toEqual([]);
 });
 
@@ -167,7 +172,7 @@ test("restoring when the old time is taken: a new time, or no time", async ({ pa
     await expect(page.locator("#sched-header-title")).toHaveText("Restore: pick a new time");
   };
   await restore();
-  await expect(pills(page)).toHaveText([/Scheduled/, /Restore without a time/]);
+  await expect(pills(page)).toHaveText([/Scheduled/, /Pending/, /Restore without a time/]);
   await shot(page, "5-restore");
   await page.getByRole("button", { name: "Back", exact: true }).click();  // changed their mind: it stays in the trash
   expect((await c.call(`/appointments/${first.id}`)).status).toBe("Cancelled");
@@ -179,7 +184,7 @@ test("restoring when the old time is taken: a new time, or no time", async ({ pa
 
   // The next scheduling is a normal one again
   await row(page, c.name).locator('[data-np="schedule"]').click();
-  await expect(pills(page)).toHaveText([/Scheduled/, /Cancelled/]);
+  await expect(pills(page)).toHaveText([/Scheduled/, /Pending/, /Cancelled/]);
   await pickTime(page);
   await page.click("#sched-done-btn");
   await expect(row(page, c.name)).toHaveCount(0);

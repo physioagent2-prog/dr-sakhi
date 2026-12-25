@@ -176,7 +176,17 @@ def test_the_assistant_never_changes_a_plan_by_itself(approved):
     assert a["kind"] == "answer" and a["proposal_status"] == "none"
     # bring the approved content back
     r = c.post(base(pid, plan) + f"/versions/{plan['approved_version_no']}/restore", headers=h, json={"version": new["version"]})
-    assert r.json()["plan"]["content"]["exercises"][0]["sets"] == 2
+    plan = r.json()["plan"]
+    assert plan["content"]["exercises"][0]["sets"] == 2
+    # changes that were only saved in passing are kept in the history when a new plan takes their place
+    plan["content"]["doctor_notes"] = "My own note"
+    plan = c.put(base(pid, plan), headers=h, json={"version": plan["version"], "content": plan["content"]}).json()["plan"]
+    count = len(c.get(base(pid, plan) + "/versions", headers=h).json())
+    plan = c.post(base(pid, plan) + "/generate", headers=h, json={}).json()["plan"]
+    assert plan["content"]["doctor_notes"] == ""
+    vs = c.get(base(pid, plan) + "/versions", headers=h).json()
+    assert len(vs) == count + 2 and vs[1]["note"] == "Your changes"
+    assert c.get(base(pid, plan) + f"/versions/{vs[1]['no']}", headers=h).json()["content"]["doctor_notes"] == "My own note"
 
 
 def test_a_worse_patient_gets_a_longer_plan(setup):
