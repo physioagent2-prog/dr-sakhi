@@ -12,7 +12,7 @@ from typing import Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
 
-from .. import letterhead, repository, scheduling
+from .. import letterhead, notices, people, repository, scheduling
 from ..billing.calc import today_ist
 from ..repository import Conflict, SlotTaken, StaleVersion
 from ..security import Context, require
@@ -70,7 +70,8 @@ def _appointments(ctx: Context, plan: dict) -> list:
     """The plan's appointments in the order of the sessions, with the cancelled ones that are still in the trash."""
     mine = [a for a in ctx.repo.list_patient_appointments(plan["patient_id"], include_cancelled=True)
             if a.get("plan_id") == plan["id"]]
-    return sorted(mine, key=lambda a: (a["session_number"], a["status"] == "Cancelled", a["date"], a["time"]))
+    rank = {"Cancelled": 2, "Missed": 1}        # of a session that was booked again, the new appointment comes first
+    return sorted(mine, key=lambda a: (a["session_number"], rank.get(a["status"], 0), a["date"], a["time"]))
 
 
 def _save(ctx: Context, plan: dict, version: int) -> dict:
@@ -396,7 +397,12 @@ def assign_staff(patient_id: str, plan_id: str, body: StaffIn, ctx: Context = De
     plan["care"].update({**changes, "staff_designation": designation})
     plan, ops = _store(ctx).next_plan(plan, plan["version"], ctx.user_id)
     _save_booking(ctx, moved, ops)
-    ctx.audit("treatment.staff", "patient", patient_id, plan_id=plan_id, staff=who["staff_name"], moved=len(moved))
+    ctx.audit("treatment.staff", "patient", patient_id, plan_id=plan_id, staff=who["staff_name"], staff_id=who["staff_id"],
+              moved=len(moved))
+    if before != who["staff_id"]:
+        to = people.user_of(ctx, who["staff_id"])
+        notices.send(ctx, [to], "assigned", f"New patient for you: {require_patient(ctx, patient_id)['full_name']}",
+                     f"{plan['care'].get('total_sessions') or 0} sessions. Plan by {plan['care'].get('doctor_name')}", patient_id)
     return {"plan": plan, "appointments": _appointments(ctx, plan)}
 
 
@@ -422,7 +428,8 @@ def book_all(patient_id: str, plan_id: str, body: BookAllIn, ctx: Context = Depe
     if not plan["care"].get("staff_id"):
         raise _err(422, "Choose the staff member first.", err_code="staff_missing")
     patient = require_patient(ctx, patient_id)
-    has = {a["session_number"] for a in _appointments(ctx, plan) if a["status"] != "Cancelled"}
+    # A missed session can be booked again; the missed one stays in the history
+    has = {a["session_number"] for a in _appointments(ctx, plan) if a["status"] not in ("Cancelled", "Missed")}
     numbers = [i.session_number for i in body.items]
     again = sorted(has & set(numbers))
     if again or len(set(numbers)) < len(numbers):

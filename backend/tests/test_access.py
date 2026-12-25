@@ -16,6 +16,7 @@ OPEN = {
     "POST /api/clinic/invites/accept",
     "GET /api/staff/me", "PUT /api/staff/me", "PUT /api/staff/me/photo", "DELETE /api/staff/me/photo",     # their own
     "GET /api/staff/{user_id}/photo",                                   # staff.view, checked inside
+    "GET /api/notifications", "GET /api/notifications/summary", "POST /api/notifications/seen",             # their own
     "GET /api/clinic/brand", "GET /api/clinic/brand/logo", "GET /api/clinic/brand/letterpad",
 }
 

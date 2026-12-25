@@ -407,6 +407,7 @@ class PlanOnDashboard(BaseModel):
     upcoming: int = 0
     pending: int = 0
     completed: int = 0
+    missed: int = 0
     cancelled: int = 0
     next: Optional[Appointment] = None
 

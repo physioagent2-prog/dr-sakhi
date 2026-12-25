@@ -81,6 +81,7 @@ GROUPS: Tuple[Group, ...] = (
         P("recovery.view", "See recovery updates and the timeline", "", "patients.history"),
         P("recovery.submit", "Write recovery updates", "After a session of a patient they treat", "recovery.view"),
         P("recovery.correct", "Correct their own update", "The first text always stays in the history", "recovery.submit"),
+        P("feedback.ask", "Ask patients for feedback", "Send the feedback link. They can't see or change the answers", "patients.view"),
     )),
     Group("billing", "Billing", "receipt-indian-rupee", (
         P("billing.view", "Open billing", "Invoices, payments and open amounts", "patients.view"),
@@ -154,9 +155,10 @@ class Designation:
     defaults: FrozenSet[str]
 
 
-_DESK = _group("registration", "appointments") | {"patients.all", "clinic.view", "staff.view"}
+_DESK = _group("registration", "appointments") | {"patients.all", "clinic.view", "staff.view", "feedback.ask"}
 _TREATS = {"patients.view", "patients.contact", "patients.history", "patients.history_edit", "appointments.view", "appointments.reschedule",
-           "appointments.status", "clinic.view", "staff.view", "recovery.view", "recovery.submit", "recovery.correct"}
+           "appointments.status", "clinic.view", "staff.view", "recovery.view", "recovery.submit", "recovery.correct",
+           "feedback.ask"}
 _BILLS = {"billing.view", "billing.create", "billing.payments", "documents.bills", "documents.email"}
 _CLINICAL = _group("registration", "records", "appointments", "assessments", "plans", "assistant", "recovery")
 
