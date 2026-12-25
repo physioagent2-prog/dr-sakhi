@@ -154,6 +154,17 @@ class BillingStore:
         rec = {**data, "id": service_id or new_id(), "version": (expected or 0) + 1, "updated_at": now_iso(), "updated_by": user_id}
         return self._save({"PK": self.clinic_pk, "SK": f"SERVICE#{rec['id']}", "type": "billing_service"}, rec, expected)
 
+    # ---------- family plans ----------
+    def family_item(self, plan: dict) -> dict:
+        return {"PK": self.clinic_pk, "SK": f"FAMILY#{plan['id']}", "type": "family_plan", **plan}
+
+    def family_plan(self, plan_id: str) -> Optional[dict]:
+        return self.get(self.clinic_pk, f"FAMILY#{plan_id}") if tenancy.valid_id(plan_id) else None
+
+    def family_plans(self) -> List[dict]:
+        # All of the clinic's plans in one read: a few hundred small records at most.
+        return [_clean(i) for i in self.t.query_partition("PK", self.clinic_pk, Key("SK").begins_with("FAMILY#"))]
+
     # ---------- numbering ----------
     def number_ops(self, kind: str, prefix: str, fy: str, first: int, target: str) -> Tuple[str, List[Tuple[str, dict]]]:
         """The next number, and the operations that claim it. Put them in the transaction that uses the number."""
@@ -262,6 +273,13 @@ class BillingStore:
                                        ProjectionExpression="id, plan_id, #n, #d, #s, appointment_id, completed_at",
                                        ExpressionAttributeNames=names)
         return [_clean(i) for i in items]
+
+    def agreed_fee(self, patient_id: str) -> int:
+        """The fee per session of the patient's newest approved treatment plan. Nothing else of the plan is read."""
+        items = self.t.query_partition("PK", self.patient_pk(patient_id), Key("SK").begins_with("TXPLAN#"),
+                                       ProjectionExpression="care")
+        care = [c for c in ((_clean(i) or {}).get("care") for i in items) if c and c.get("fee_paise")]
+        return max(care, key=lambda c: c.get("approved_at") or "")["fee_paise"] if care else 0
 
     # ---------- emails ----------
     def email(self, invoice_id: str, email_id: str) -> Optional[dict]:

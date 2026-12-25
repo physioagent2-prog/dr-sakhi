@@ -4676,6 +4676,97 @@
         }
       }
     },
+    "/api/billing/family-plans": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "List Family Plans",
+        "description": "Yearly family plans that are running now or start later, the first to end first",
+        "operationId": "list_family_plans_api_billing_family_plans_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response List Family Plans Api Billing Family Plans Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/billing/family-plans/{plan_id}/members": {
+      "put": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Save Family",
+        "operationId": "save_family_api_billing_family_plans__plan_id__members_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FamilyIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Save Family Api Billing Family Plans  Plan Id  Members Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/billing/patients/{patient_id}": {
       "get": {
         "tags": [
@@ -6177,6 +6268,19 @@
             ],
             "title": "Reply To"
           },
+          "review_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Url",
+            "description": "Google review link, printed as a QR code at the end of every PDF and email. Empty = none; null = never chosen"
+          },
           "version": {
             "anyOf": [
               {
@@ -7436,6 +7540,29 @@
           "name"
         ],
         "title": "EquipmentItem"
+      },
+      "FamilyIn": {
+        "properties": {
+          "members": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Members",
+            "description": "Patient ids. The person who bought the plan is always on it"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "members",
+          "version"
+        ],
+        "title": "FamilyIn"
       },
       "GenerateIn": {
         "properties": {
@@ -9203,6 +9330,17 @@
             "type": "boolean",
             "title": "Active",
             "default": true
+          },
+          "covers": {
+            "type": "string",
+            "enum": [
+              "",
+              "assessment",
+              "all"
+            ],
+            "title": "Covers",
+            "description": "Only for the yearly family plan: the visits it pays for",
+            "default": ""
           },
           "version": {
             "anyOf": [

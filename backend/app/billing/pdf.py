@@ -2,11 +2,14 @@
 Fonts are embedded, so the rupee sign and Hindi or Gujarati names print correctly on any device. Input is what
 service.document() returns."""
 
+import io
+import math
 import re
 from datetime import date
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
+import segno
 from fpdf import FPDF
 
 from .. import letterhead
@@ -19,7 +22,9 @@ BRAND, INK, GREY, LINE, TINT = (16, 63, 99), (14, 35, 56), (91, 111, 130), (214,
 OK, WARN, BAD = (19, 128, 61), (166, 90, 0), (190, 50, 40)
 STATUS = {"paid": ("PAID", OK), "partially_paid": ("PARTIALLY PAID", WARN), "unpaid": ("UNPAID", BAD),
           "cancelled": ("CANCELLED", BAD)}
+STAR, BLUE = (245, 176, 20), (26, 95, 180)
 MARGIN, WIDTH = 14.0, 182.0
+REVIEW = 32.0   # height of the review block, with the space above it
 SCRIPTS = (("NotoSansDevanagari", re.compile("[\u0900-\u097f]")), ("NotoSansGujarati", re.compile("[\u0a80-\u0aff]")))
 
 
@@ -151,6 +156,39 @@ class Page(FPDF):
             self.line(MARGIN, top + height, MARGIN + sum(widths), top + height)
             self.set_xy(MARGIN, top + height)
 
+    def review_room(self) -> float:
+        return REVIEW if (self._pad or {}).get("review_url") else 0
+
+    def review(self) -> None:
+        """The end of every PDF: the clinic's Google review link as a QR code to scan and as a link to press."""
+        url = (self._pad or {}).get("review_url")
+        if not url:
+            return
+        self.room(REVIEW)
+        self.ln(3)
+        top = self.get_y()
+        self.set_fill_color(*TINT)
+        self.rect(MARGIN, top, WIDTH, 28, "F", round_corners=True, corner_radius=3)
+        self.image(io.BytesIO(qr_png(url)), x=MARGIN + 1.5, y=top + 1.5, w=25, h=25, link=url, alt_text="QR code of our Google review page")
+        x = MARGIN + 32
+        self.set_fill_color(*STAR)
+        for n in range(5):
+            self.star(x + 2.3 + n * 5.4, top + 5.4, 2.3, style="F")
+        self.set_xy(x, top + 9)
+        self.style(12, True, BRAND)
+        self.cell(140, 6, "Rate us on Google", new_x="LEFT", new_y="NEXT")
+        self.style(8.5, False, INK)
+        self.cell(140, 5, "Your feedback helps us and other patients. Scan the code with your phone camera, or open:",
+                  new_x="LEFT", new_y="NEXT")
+        self.style(8.5, True, BLUE)
+        self.multi_cell(140, 4.2, url, align="L", link=url, max_line_height=4.2, new_x="LMARGIN", new_y="NEXT")
+        self.set_y(top + 28)
+
+    def star(self, x: float, y: float, r: float, style: str = "F") -> None:
+        points = [(x + math.sin(math.pi * i / 5) * (r if i % 2 == 0 else r * 0.42),
+                   y - math.cos(math.pi * i / 5) * (r if i % 2 == 0 else r * 0.42)) for i in range(10)]
+        self.polygon(points, style=style)
+
     def pill(self, text: str, color: Sequence[int], right: float, y: float) -> None:
         self.style(8, True, (255, 255, 255))
         w = self.get_string_width(text) + 7
@@ -158,6 +196,12 @@ class Page(FPDF):
         self.rect(right - w, y, w, 6, "F", round_corners=True, corner_radius=3)
         self.set_xy(right - w, y)
         self.cell(w, 6, text, align="C")
+
+
+def qr_png(url: str, scale: int = 8) -> bytes:
+    out = io.BytesIO()
+    segno.make(url, error="m", micro=False).save(out, kind="png", scale=scale, border=4)
+    return out.getvalue()
 
 
 def _all_text(value) -> str:
@@ -239,14 +283,16 @@ def _sum_rows(pdf: Page, rows: Sequence[Tuple[str, str, str]], beside: Sequence[
 
 
 def _finish(pdf: Page, seller: dict, signatory: str) -> bytes:
-    pdf.room(23)
+    pdf.room(24 + pdf.review_room())
     pdf.ln(3)
     y = pdf.get_y()
     pdf.block(MARGIN + 112, 70, [(f"For {seller['legal_name'] or seller['name']}", 8, True, INK)])
     pdf.set_draw_color(*GREY)
     pdf.line(MARGIN + 112, y + 15, MARGIN + WIDTH, y + 15)
     pdf.set_xy(MARGIN, y + 16)
-    pdf.block(MARGIN + 112, 70, [(f"{signatory}, authorised signatory" if signatory else "Authorised signatory", 7.5, False, GREY)])
+    who = f"{signatory}, authorised signatory" if signatory else "Authorised signatory"
+    pdf.set_y(pdf.block(MARGIN + 112, 70, [(who, 7.5, False, GREY)]))
+    pdf.review()
     return bytes(pdf.output())
 
 

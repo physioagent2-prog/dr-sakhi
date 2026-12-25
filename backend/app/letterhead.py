@@ -1,5 +1,6 @@
 """The clinic's letterhead, at the top of every page of every PDF: logo in a box, doctor and qualification, clinic, address
-and phone. All of it comes from the clinic profile, so a change there is on the next PDF."""
+and phone. All of it comes from the clinic profile, so a change there is on the next PDF. Also the Google review link that
+ends every PDF and every email to a patient."""
 
 import io
 from pathlib import Path
@@ -12,6 +13,17 @@ NAVY, SKY, BLUE, INK, GREY = (30, 65, 95), (79, 183, 217), (68, 114, 196), (30, 
 TOP, LEFT, RIGHT = 7.0, 7.0, 204.0
 BOX_W, BOX_H = 40.0, 35.0
 BELOW = 48.0   # where the document itself starts
+MOVE_BETTER_REVIEW = "https://q.me-qr.com/X6662k3y"   # the QR code on the clinic's own review poster
+
+
+def is_move_better(name: Optional[str]) -> bool:
+    return "move better" in (name or "").lower()
+
+
+def review_url(settings: dict, clinic_name: Optional[str]) -> str:
+    """The Google review link from Billing settings. Move Better's own is used until someone changes or empties it there."""
+    saved = settings.get("review_url")
+    return saved if saved is not None else MOVE_BETTER_REVIEW if is_move_better(clinic_name) else ""
 
 
 def pad(repo) -> dict:
@@ -23,10 +35,11 @@ def pad(repo) -> dict:
     clinic, credentials = profile.get("clinic") or {}, profile.get("credentials") or {}
     owner = next((m for m in repo.list_staff() if m.get("role") == "owner" and m.get("status", "active") == "active"), {})
     name = clinic.get("name") or "Physiotherapy clinic"
-    logo = BillingStore(repo).logo()
+    billing = BillingStore(repo)
+    logo = billing.logo()
     return {"doctor": owner.get("full_name") or "", "qualification": credentials.get("owner_qualification") or "",
             "clinic": name, "address": address(clinic), "phone": clinic.get("phone") or "", "logo": logo,
-            "own_mark": logo is None and "move better" in name.lower()}
+            "own_mark": logo is None and is_move_better(name), "review_url": review_url(billing.settings(), clinic.get("name"))}
 
 
 def address(c: dict) -> str:

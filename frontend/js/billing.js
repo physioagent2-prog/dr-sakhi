@@ -22,6 +22,8 @@
   const STATUS = { draft: ['Draft', 'info'], unpaid: ['Unpaid', 'err'], partially_paid: ['Partially paid', 'warn'], paid: ['Paid', 'ok'], cancelled: ['Cancelled', 'err'] };
   const EMAIL = { sending: ['Sending', 'info'], sent: ['Sent', 'info'], delivered: ['Delivered', 'ok'], delayed: ['Delayed', 'warn'], bounced: ['Not delivered', 'err'], complained: ['Marked as spam', 'err'], failed: ['Failed', 'err'], unconfirmed: ['Not confirmed', 'warn'] };
   const LOG = { draft_created: 'Draft created', draft_saved: 'Draft saved', issued: 'Invoice generated', payment_recorded: 'Payment recorded', payment_reversed: 'Payment reversed', cancelled: 'Invoice cancelled', email_sent: 'Email sent', email_failed: 'Email failed', email_unconfirmed: 'Email not confirmed', email_delivered: 'Email delivered', email_delayed: 'Email delayed', email_bounced: 'Email not delivered', email_complained: 'Email marked as spam' };
+  const FEE = { assessment: 'fee-assessment', session: 'fee-session', year: 'fee-family-year' };   // the standard fees (backend/app/billing/family.py)
+  const COVERS = { assessment: 'Assessments only', all: 'Assessments and all sessions' };
   const FILTERS = [['', 'All invoices'], ['draft', 'Drafts'], ['unpaid', 'Unpaid'], ['partially_paid', 'Partially paid'], ['overdue', 'Overdue'], ['paid', 'Paid'], ['cancelled', 'Cancelled']];
 
   const fresh = () => ({ uid: '', view: 'list', tab: 'invoices', q: '', state: '', set: null, services: null, inv: null, ed: null, patients: null, busy: false });
@@ -109,7 +111,7 @@
     return `<div class="ds-page-head bil-head"><span class="ds-ph-ic">${I('receipt-indian-rupee', 22)}</span><div class="bil-grow"><h2>${title}</h2><p>${text}</p></div>${actions || ''}</div>`;
   }
   function tabs() {
-    const t = [['invoices', 'Invoices'], ['payments', 'Payments'], ['services', 'Prices'], ['settings', 'Settings']];
+    const t = [['invoices', 'Invoices'], ['payments', 'Payments'], ['family', 'Family plans'], ['services', 'Prices'], ['settings', 'Settings']];
     return `<div class="bil-tabs" role="tablist">${t.map(([k, l]) => `<button type="button" role="tab" aria-selected="${S.tab === k}" class="${S.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${l}</button>`).join('')}</div>`;
   }
   function frame(inner) {
@@ -128,6 +130,7 @@
       return () => frame(invoicesHtml(list, sum));
     });
     if (S.tab === 'payments') return load(async () => { const p = await api('/payments'); return () => frame(paymentsHtml(p)); });
+    if (S.tab === 'family') return load(async () => { const p = await api('/family-plans'); return () => frame(familyListHtml(p)); });
     return load(async () => { await basics(true); return () => { frame(S.tab === 'services' ? servicesHtml() : settingsHtml()); if (S.tab === 'settings') showLogo(); }; });
   }
   const fetchInvoices = () => api(`/invoices?q=${encodeURIComponent(S.q)}&state=${S.state}`);
@@ -165,29 +168,68 @@
       <small>${E(p.patient_name)} · ${E(p.invoice_number)} · ${E(p.receipt_number)} · ${day(p.paid_on)}</small></div>${p.status === 'reversed' ? '<span class="ds-pill err">Reversed</span>' : ''}${btn('view', 'Invoice', '', '', `data-id="${E(p.invoice_id)}"`)}</div>`).join('')}</div>`;
   }
 
+  // ------------------------------------------------------------------ yearly family plans
+  const service = id => (S.services || []).find(s => s.id === id && s.active);
+  function familyListHtml(plans) {
+    const fee = service(FEE.year);
+    return `<div class="card-white"><div class="bil-row"><div><h3>Yearly family plans</h3><p class="bil-muted">${fee ? `${rs(fee.rate_paise)} for 12 months. ` : ''}Any family member on the plan can use it. The first to end is on top.</p></div>${fee ? btn('new-family', 'New plan', 'plus', 'ds-btn-primary') : ''}</div>
+      ${plans.map(p => `<div class="bil-item"><div class="bil-grow"><b>${E(p.holder_name)}</b><small>${p.members.length} ${p.members.length === 1 ? 'person' : 'people'} · ${day(p.starts_on)} to ${day(p.ends_on)} · ${E(COVERS[p.covers])}</small></div>${btn('open-patient', 'Open', '', '', `data-id="${E(p.holder_id)}"`)}</div>`).join('') || DS.empty({ icon: 'users', title: 'No family plans yet', text: 'A plan starts when you generate the invoice for it.' })}</div>`;
+  }
+  function familyHtml(d) {
+    const fee = service(FEE.year), id = E(d.patient.id), plans = d.family_plans;
+    if (!plans.some(p => p.running) && !fee) return '';
+    const sell = label => (fee ? btn('sell-family', `${label} (${rs(fee.rate_paise)})`, 'plus', 'ds-btn-soft', `data-id="${id}"`) : '');
+    return `<div class="card-white" id="bil-family"><h3>Yearly family plan</h3>${plans.filter(p => p.running).map(p => {
+      const own = p.holder_id === d.patient.id;
+      return `<div class="bil-plan"><p><span class="ds-pill ok">${p.starts_on > S.set.today ? 'Starts later' : 'Active'}</span> <b>${day(p.starts_on)} to ${day(p.ends_on)}</b></p>
+        <p class="bil-muted">${E(COVERS[p.covers])}, free for everyone below.${own ? '' : ` Bought by ${E(p.holder_name)}.`}</p>
+        ${p.members.map(m => `<div class="bil-item"><div class="bil-grow"><b>${E(m.full_name)}</b><small>${m.id === p.holder_id ? 'Bought the plan' : E(m.phone || 'Family member')}</small></div>${m.id === p.holder_id ? '' : btn('family-off', 'Remove', '', 'ds-btn-ghost', `data-plan="${E(p.id)}" data-id="${E(m.id)}"`)}</div>`).join('')}
+        ${btn('family-add', 'Add family member', 'plus', 'ds-btn-soft', `data-plan="${E(p.id)}"`)}</div>`;
+    }).join('') || `<p class="bil-muted">One yearly fee for the whole family: ${E(COVERS[fee.covers] || COVERS.assessment).toLowerCase()}, for 12 months.</p>${sell('Start the plan')}`}
+      ${plans.some(p => p.running && p.holder_id === d.patient.id) && plans.filter(p => p.running).length === 1 ? sell('Renew') : ''}</div>`;
+  }
+  const familyPlan = id => S.pat.family_plans.find(p => p.id === id);
+  async function saveFamily(plan, members, done) {
+    await api(`/family-plans/${plan.id}/members`, 'PUT', { members, version: plan.version });
+    closeModal(); toast(done); await openPatient(S.pat.patient.id);
+  }
+  function familyModal(plan) {
+    const on = new Set(plan.members.map(m => m.id));
+    modal('Add a family member', `<p class="bil-muted">The person must be registered as a patient first.</p><label class="bil-search">${I('search')}<input type="search" id="fm-q" placeholder="Search by name or phone" aria-label="Search patients" autocomplete="off"></label><div id="fm-list" class="bil-sessions"></div>`);
+    const list = () => { if ($('#fm-list')) $('#fm-list').innerHTML = S.patients ? pickHtml($('#fm-q').value, 'family-pick', p => !on.has(p.id), 8) : DS.skeleton(2, 'card'); };
+    $('#fm-q').addEventListener('input', list); list();
+    S.famPlan = plan;
+    API.getPatients().then(p => { S.patients = p; list(); }, e => modalError(e.message));
+  }
+
   // ------------------------------------------------------------------ prices
   function taxLabel(s) { return s.tax_treatment === 'taxable' ? `GST ${s.tax_rate_bp / 100}%` : s.tax_treatment === 'not_set' ? 'GST not chosen' : TAX[s.tax_treatment]; }
+  const FEE_IDS = Object.values(FEE), FEE_USE = { [FEE.assessment]: 'Each assessment visit', [FEE.session]: 'Each treatment session', [FEE.year]: '12 months, whole family' };
   function servicesHtml() {
+    const fees = S.services.filter(s => FEE_IDS.includes(s.id)), others = S.services.filter(s => !FEE_IDS.includes(s.id));
     const known = new Set(S.services.map(s => s.name.toLowerCase())), ideas = (S.set.clinic.services || []).filter(n => !known.has(n.toLowerCase()));
-    return `<div class="card-white"><div class="bil-row"><div><h3>Services and charges</h3><p class="bil-muted">Your prices for sessions and extra charges. Changing a price never changes invoices already made.</p></div>${canEdit() ? btn('service', 'Add', 'plus', 'ds-btn-primary') : ''}</div>
-      ${S.services.map(s => `<div class="bil-item ${s.active ? '' : 'off'}"><div class="bil-grow"><b>${E(s.name)}</b><small>${s.kind === 'charge' ? 'Extra charge' : 'Session'}${s.category ? ' · ' + E(s.category) : ''}${s.sac ? ' · SAC/HSN ' + E(s.sac) : ''} · ${E(taxLabel(s))}${s.active ? '' : ' · Not offered now'}</small></div><b>${rs(s.rate_paise)}</b>${canEdit() ? btn('service', 'Edit', '', '', `data-id="${E(s.id)}"`) : ''}</div>`).join('') || DS.empty({ icon: 'indian-rupee', title: 'No prices yet', text: canEdit() ? 'Add what you charge for a session, then any extra charges.' : 'The clinic owner or an admin can add prices.' })}
+    return `<div class="card-white" id="bil-fees"><h3>Clinic fees</h3><p class="bil-muted">Filled in by themselves when you bill a visit. You can still change the amount on any invoice.</p>
+      ${fees.map(s => `<div class="bil-item ${s.active ? '' : 'off'}"><div class="bil-grow"><b>${E(s.name)}</b><small>${FEE_USE[s.id]}${s.id === FEE.year ? ' · ' + E(COVERS[s.covers] || COVERS.assessment) : ''}${mode() === 'registered' ? ' · ' + E(taxLabel(s)) : ''}${s.active ? '' : ' · Not offered now'}</small></div><b>${s.rate_paise || s.active ? rs(s.rate_paise) : 'Not set'}</b>${canEdit() ? btn('service', 'Edit', '', '', `data-id="${E(s.id)}"`) : ''}</div>`).join('')}</div>
+      <div class="card-white"><div class="bil-row"><div><h3>Other services and charges</h3><p class="bil-muted">Anything else you charge for. Changing a price never changes invoices already made.</p></div>${canEdit() ? btn('service', 'Add', 'plus', 'ds-btn-primary') : ''}</div>
+      ${others.map(s => `<div class="bil-item ${s.active ? '' : 'off'}"><div class="bil-grow"><b>${E(s.name)}</b><small>${s.kind === 'charge' ? 'Extra charge' : 'Session'}${s.category ? ' · ' + E(s.category) : ''}${s.sac ? ' · SAC/HSN ' + E(s.sac) : ''} · ${E(taxLabel(s))}${s.active ? '' : ' · Not offered now'}</small></div><b>${rs(s.rate_paise)}</b>${canEdit() ? btn('service', 'Edit', '', '', `data-id="${E(s.id)}"`) : ''}</div>`).join('') || DS.empty({ icon: 'indian-rupee', title: 'Nothing else yet', text: canEdit() ? 'Add other treatments, products or a home visit charge.' : 'The clinic owner or an admin can add prices.' })}
       ${canEdit() && ideas.length ? `<div class="bil-ideas"><span class="bil-muted">From your clinic profile:</span>${ideas.map(n => btn('service', E(n), 'plus', '', `data-name="${E(n)}"`)).join('')}</div>` : ''}</div>`;
   }
   const TAX_HINT = 'Physiotherapy treatment by a qualified professional is usually GST exempt (SAC 999314). Wellness or fitness services and products you sell are often taxable. Confirm each one with your accountant.';
   function serviceModal(id, name) {
     const s = S.services.find(x => x.id === id) || { name: name || '', kind: 'service', category: '', sac: '', rate_paise: 0, tax_treatment: 'not_set', tax_rate_bp: 0, active: true };
+    const fee = FEE_IDS.includes(id), was = id && (s.rate_paise || s.active);
     modal(id ? 'Edit price' : 'Add a price', `
       ${field('Name', `<input id="sv-name" maxlength="120" value="${E(s.name)}">`)}
-      <div class="bil-2">${field('Type', select('sv-kind', [['service', 'Treatment session'], ['charge', 'Extra charge or product']], s.kind))}${field('Price (₹)', `<input id="sv-rate" inputmode="decimal" value="${id ? plain(s.rate_paise) || '0' : ''}">`)}</div>
+      <div class="bil-2">${id === FEE.year ? field('What it covers', select('sv-covers', Object.entries(COVERS), s.covers || 'assessment'), 'For new plans. Plans already sold stay as they are.') : ''}${fee ? '' : field('Type', select('sv-kind', [['service', 'Treatment session'], ['charge', 'Extra charge or product']], s.kind))}${field('Price (₹)', `<input id="sv-rate" inputmode="decimal" value="${was ? plain(s.rate_paise) || '0' : ''}">`)}</div>
       <div class="bil-2">${field('Category', `<input id="sv-cat" maxlength="60" value="${E(s.category)}">`, 'Optional')}${field('SAC or HSN code', `<input id="sv-sac" inputmode="numeric" maxlength="8" value="${E(s.sac)}">`)}</div>
       <div class="bil-2">${field('GST', select('sv-tax', Object.entries(TAX), s.tax_treatment))}<div id="sv-rate-box" ${s.tax_treatment === 'taxable' ? '' : 'hidden'}>${field('GST rate (%)', `<input id="sv-bp" inputmode="decimal" value="${plain(s.tax_rate_bp)}">`)}</div></div>
       <p class="bil-hint">${TAX_HINT}</p>
-      ${id ? check('sv-active', 'Offered now', s.active) : ''}`, 'Save price', b => run(b, async () => {
+      ${id ? check('sv-active', 'Offered now', s.active || (fee && !s.version)) : ''}`, 'Save price', b => run(b, async () => {
       const rate = paise($('#sv-rate').value), tax = $('#sv-tax').value, bp = paise($('#sv-bp').value);
       if (!$('#sv-name').value.trim()) return modalError('Enter a name.');
       if (rate === null) return modalError('Enter the price in rupees, for example 700.');
       if (tax === 'taxable' && !bp) return modalError('Enter the GST rate, for example 18.');
-      await api('/services' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', { name: $('#sv-name').value, kind: $('#sv-kind').value, category: $('#sv-cat').value, sac: $('#sv-sac').value, rate_paise: rate, tax_treatment: tax, tax_rate_bp: tax === 'taxable' ? bp : 0, active: id ? $('#sv-active').checked : true, version: s.version });
+      await api('/services' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', { name: $('#sv-name').value, kind: fee ? s.kind : $('#sv-kind').value, covers: $('#sv-covers') ? $('#sv-covers').value : '', category: $('#sv-cat').value, sac: $('#sv-sac').value, rate_paise: rate, tax_treatment: tax, tax_rate_bp: tax === 'taxable' ? bp : 0, active: id ? $('#sv-active').checked : true, version: s.version || null });
       closeModal(); toast('Price saved.'); showList('services');
     }, modalFail));
     $('#sv-tax').addEventListener('change', e => { $('#sv-rate-box').hidden = e.target.value !== 'taxable'; });
@@ -218,6 +260,8 @@
         ${field('Terms and conditions', area('st-terms', s.terms, 1500, 3))}${field('Authorised signatory', input('st-sign', s.signatory_name, 100))}</div>
       <div class="card-white"><h3>How patients pay</h3><div class="bil-2">${field('UPI ID', input('st-upi', s.upi_id, 100, 'autocapitalize="none"'))}</div>
         ${field('Bank details', area('st-bank', s.bank_details, 400, 2))}${field('Payment instructions', area('st-pay', s.payment_instructions, 600, 2))}</div>
+      <div class="card-white"><h3>Google review</h3><p class="bil-muted">A QR code and this link are added at the end of every PDF and every email to a patient.</p>
+        ${field('Google review link', input('st-review', s.review_url, 300, 'type="url" inputmode="url" autocapitalize="none" placeholder="https://"'), 'Leave it empty to add nothing.')}${s.review_url ? `<a class="bil-link" href="${E(s.review_url)}" target="_blank" rel="noopener">Open the link to check it</a>` : ''}</div>
       <div class="card-white"><h3>Logo</h3><div class="bil-logo"><div id="st-logo">${S.set.has_logo ? '' : '<span class="bil-muted">No logo yet</span>'}</div>
         <label class="ds-btn bil-file">${I('images', 16)}<span>Choose picture</span><input type="file" id="st-file" accept="image/png,image/jpeg"></label>${S.set.has_logo ? btn('logo-off', 'Remove', 'trash-2', 'ds-btn-ghost') : ''}</div></div>
       <div class="card-white"><h3>Email</h3>${emailState()}
@@ -240,7 +284,7 @@
     run(b, async () => {
       await api('/settings', 'PUT', { gst_mode: radio.value, gstin: v('st-gstin'), state_code: v('st-state'), legal_name: v('st-legal'), invoice_prefix: v('st-ip'), receipt_prefix: v('st-rp'), credit_note_prefix: v('st-cp'),
         first_invoice_number: first, due_days: due, round_to_rupee: $('#st-round').checked, terms: v('st-terms'), signatory_name: v('st-sign'), upi_id: v('st-upi'), bank_details: v('st-bank'), payment_instructions: v('st-pay'),
-        sender_name: v('st-sender'), reply_to: v('st-reply') || null, version: S.set.settings.version || null });
+        sender_name: v('st-sender'), reply_to: v('st-reply') || null, review_url: v('st-review'), version: S.set.settings.version || null });
       await showList('settings'); toast('Billing settings saved.');
     });
   }
@@ -276,15 +320,16 @@
   }
 
   // ------------------------------------------------------------------ patient -> new invoice
-  function newInvoice() {
-    S.view = 'pick'; S.inv = S.ed = null;
-    body(head('Create invoice', 'Choose the patient.', btn('home', 'Back', 'arrow-left')) + `<div class="card-white"><label class="bil-search">${I('search')}<input type="search" id="bil-pq" placeholder="Search by name or phone" aria-label="Search patients" autocomplete="off"></label><div id="bil-ps">${DS.skeleton(3, 'card')}</div></div>`);
+  function newInvoice(pickFor) {
+    S.view = 'pick'; S.pickFor = pickFor || 'patient'; S.inv = S.ed = null;
+    body(head(pickFor ? 'New yearly family plan' : 'Create invoice', pickFor ? 'Choose the patient who buys it. You add the family after the invoice.' : 'Choose the patient.', btn('home', 'Back', 'arrow-left')) + `<div class="card-white"><label class="bil-search">${I('search')}<input type="search" id="bil-pq" placeholder="Search by name or phone" aria-label="Search patients" autocomplete="off"></label><div id="bil-ps">${DS.skeleton(3, 'card')}</div></div>`);
     load(async () => { S.patients = await API.getPatients(); return () => { pickList($('#bil-pq').value); $('#bil-pq').focus(); }; });
   }
-  function pickList(q) {
+  const pickList = q => { $('#bil-ps').innerHTML = pickHtml(q, S.pickFor || 'patient'); };
+  function pickHtml(q, action, keep, max) {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const hits = (S.patients || []).filter(p => words.every(w => `${p.full_name} ${p.phone || ''}`.toLowerCase().includes(w)));
-    $('#bil-ps').innerHTML = hits.slice(0, 30).map(p => `<button type="button" class="bil-item bil-pick" data-act="patient" data-id="${E(p.id)}"><span class="bil-grow"><b>${E(p.full_name)}</b><small>${E(p.phone || 'No phone number')}</small></span>${I('chevron-right')}</button>`).join('') || DS.empty({ icon: 'search', title: 'No patient found', text: 'Check the spelling, or register the patient first.' });
+    const hits = (S.patients || []).filter(p => (!keep || keep(p)) && words.every(w => `${p.full_name} ${p.phone || ''}`.toLowerCase().includes(w)));
+    return hits.slice(0, max || 30).map(p => `<button type="button" class="bil-item bil-pick" data-act="${action}" data-id="${E(p.id)}"><span class="bil-grow"><b>${E(p.full_name)}</b><small>${E(p.phone || 'No phone number')}</small></span>${I('chevron-right')}</button>`).join('') || DS.empty({ icon: 'search', title: 'No patient found', text: 'Check the spelling, or register the patient first.' });
   }
   /** One patient's bills and balance, with "Create invoice". */
   function openPatient(id) {
@@ -292,17 +337,19 @@
     body(head('Patient billing', 'Loading…', btn('home', 'All invoices', 'arrow-left')) + DS.skeleton(3, 'card'));
     load(async () => {
       const d = await api('/patients/' + id), todo = d.sessions.filter(s => s.completed && !s.invoice_id).length;
+      S.pat = d;
       return () => body(head(E(d.patient.full_name), `Outstanding balance <b class="${d.due_paise ? 'bil-due' : ''}">${rs(d.due_paise)}</b>${todo ? ` · ${todo} completed session${todo === 1 ? '' : 's'} not billed yet` : ''}`,
-        btn('home', 'All invoices', 'arrow-left') + btn('patient', 'Create invoice', 'plus', 'ds-btn-primary', `data-id="${E(id)}"`)) + setupNote() + (d.invoices.map(card).join('') || `<div class="card-white">${DS.empty({ icon: 'receipt-indian-rupee', title: 'No invoices for this patient yet' })}</div>`));
+        btn('home', 'All invoices', 'arrow-left') + btn('patient', 'Create invoice', 'plus', 'ds-btn-primary', `data-id="${E(id)}"`)) + setupNote() + familyHtml(d) + (d.invoices.map(card).join('') || `<div class="card-white">${DS.empty({ icon: 'receipt-indian-rupee', title: 'No invoices for this patient yet' })}</div>`));
     });
   }
-  function startDraft(patientId) {
+  function startDraft(patientId, familyPlan) {
     S.view = 'edit'; S.inv = null; S.ed = null;
     body(head('New invoice', 'Loading the patient\'s sessions…') + DS.skeleton(4, 'card'));
     load(async () => {
       const p = await api('/patients/' + patientId);
       return () => {
         S.ed = { id: '', version: null, requestId: newId(), p, lines: [], discount: { type: 'amount', value: '', reason: '' }, supply: '', name: p.patient.full_name, address: clean(p.patient.address), gstin: '', notes: '', work: null, dirty: false };
+        if (familyPlan && service(FEE.year)) { S.ed.lines.push(fromService(service(FEE.year))); S.ed.dirty = true; }
         editor();
       };
     });
@@ -323,6 +370,15 @@
   }
 
   // ------------------------------------------------------------------ draft editor
+  /** The standard fee for a visit: the assessment fee, or the session fee (the one agreed in the treatment plan, if any). */
+  function visitFee(s) {
+    const fee = service(s.assessment ? FEE.assessment : FEE.session), agreed = s.assessment ? 0 : S.ed.p.agreed_fee_paise;
+    return fee && agreed ? { ...fee, rate_paise: agreed } : fee;
+  }
+  function feesLabel() {
+    const a = visitFee({ assessment: true }), b = visitFee({ assessment: false });
+    return 'Clinic fees: ' + [a && `assessment ${rs(a.rate_paise)}`, b && `session ${rs(b.rate_paise)}${S.ed.p.agreed_fee_paise ? ' (treatment plan)' : ''}`].filter(Boolean).join(', ');
+  }
   const sessionPrices = () => S.services.filter(s => s.active && s.kind === 'service');
   function fromService(s, more) {
     return { service_id: s ? s.id : '', description: s ? s.name : '', category: s ? s.category : '', kind: s ? s.kind : 'charge', date: null, session_ref: '', sac: s ? s.sac : '', quantity: 1, rate: s ? plain(s.rate_paise) || '0' : '', off: '', tax_treatment: s ? s.tax_treatment : 'not_set', bp: s ? plain(s.tax_rate_bp) : '', ...more };
@@ -342,16 +398,16 @@
           ${field('Notes on the invoice', `<textarea id="ed-notes" maxlength="600" rows="2">${E(ed.notes)}</textarea>`)}</details>
       </div><aside class="bil-side"><div class="card-white bil-sticky"><h3>Summary</h3><div id="ed-sum"></div>
         <div class="bil-stack">${btn('review', 'Review invoice', 'arrow-right', 'ds-btn-primary')}${btn('save-draft', 'Save draft', '', '')}</div></div></aside></form>`);
-    ed.price = ed.price && prices.some(s => s.id === ed.price) ? ed.price : (prices[0] || {}).id || '';
+    ed.price = ed.price && prices.some(s => s.id === ed.price) ? ed.price : service(FEE.session) || service(FEE.assessment) ? 'fees' : (prices[0] || {}).id || '';
     sessionsHtml(); linesHtml(); preview(true);
   }
   function sessionsHtml() {
     const ed = S.ed, on = new Set(ed.lines.map(l => l.session_ref).filter(Boolean)), prices = sessionPrices();
     const open = ed.p.sessions.filter(s => !s.invoice_id), billed = ed.p.sessions.length - open.length, todo = open.filter(s => s.completed && !on.has(s.ref));
     $('#ed-sessions').innerHTML = (open.length ? `
-      ${prices.length ? field('Price for the sessions you add', select('ed-price', prices.map(s => [s.id, `${s.name} (${rs(s.rate_paise)})`]), ed.price)) : `<p class="bil-hint">No session price in your price list yet, so type the rate on each line${canEdit() ? ', or add one under Prices' : ''}.</p>`}
+      ${prices.length ? field('Price for the sessions you add', select('ed-price', (service(FEE.session) || service(FEE.assessment) ? [['fees', feesLabel()]] : []).concat(prices.map(s => [s.id, `${s.name} (${rs(s.rate_paise)})`])), ed.price)) : `<p class="bil-hint">No session price in your price list yet, so type the rate on each line${canEdit() ? ', or add one under Prices' : ''}.</p>`}
       ${todo.length ? btn('all-sessions', `Add ${todo.length} completed session${todo.length === 1 ? '' : 's'}`, 'check', 'ds-btn-soft') : ''}
-      <div class="bil-sessions">${open.slice().reverse().map(s => `<label class="bil-check"><input type="checkbox" data-ref="${E(s.ref)}" ${on.has(s.ref) ? 'checked' : ''}><span><b>${day(s.date)}</b> ${E(s.title)}${s.session_number && !/^(Session \d|Assessment)/.test(s.title) ? ` (session ${E(s.session_number)})` : ''}<small>${s.completed ? 'Completed' : 'Booked, not marked completed'}</small></span></label>`).join('')}</div>`
+      <div class="bil-sessions">${open.slice().reverse().map(s => `<label class="bil-check"><input type="checkbox" data-ref="${E(s.ref)}" ${on.has(s.ref) ? 'checked' : ''}><span><b>${day(s.date)}</b> ${E(s.title)}${s.session_number && !/^(Session \d|Assessment)/.test(s.title) ? ` (session ${E(s.session_number)})` : ''}<small>${s.completed ? 'Completed' : 'Booked, not marked completed'}${s.covered ? ' · <b class="bil-free">Free with the family plan</b>' : ''}</small></span></label>`).join('')}</div>`
       : '<p class="bil-muted">No sessions waiting to be billed. You can still add charges below.</p>') + (billed ? `<p class="bil-muted">${billed} session${billed === 1 ? ' is' : 's are'} already on an invoice.</p>` : '');
   }
   function linesHtml() {
@@ -572,6 +628,15 @@
     new: () => newInvoice(),
     patient: b => startDraft(b.dataset.id),
     view: b => openInvoice(b.dataset.id),
+    'open-patient': b => openPatient(b.dataset.id),
+    'new-family': () => newInvoice('sell-family'),
+    'sell-family': b => startDraft(b.dataset.id, true),
+    'family-add': b => familyModal(familyPlan(b.dataset.plan)),
+    'family-pick': b => run(b, () => saveFamily(S.famPlan, S.famPlan.members.map(m => m.id).concat(b.dataset.id), 'Added to the family plan.'), modalFail),
+    'family-off': b => {
+      const plan = familyPlan(b.dataset.plan), m = plan.members.find(x => x.id === b.dataset.id);
+      modal('Remove from the plan?', `<p>${E(m.full_name)} pays the normal fees again from the next bill.</p>`, 'Remove', k => run(k, () => saveFamily(plan, plan.members.map(x => x.id).filter(x => x !== m.id), 'Removed from the family plan.'), modalFail), 'Keep');
+    },
     'pay-card': b => run(b, async () => { const d = await api('/invoices/' + b.dataset.id); showInvoice(d); payModal(d); }),
     pdf: b => run(b, () => download(b.dataset.path)),
     service: b => serviceModal(b.dataset.id, b.dataset.name),
@@ -605,9 +670,10 @@
     if (b && !b.disabled && ACTIONS[b.dataset.act]) ACTIONS[b.dataset.act](b);
   }
   function addSession(s) {
-    const price = S.services.find(x => x.id === S.ed.price);
+    const price = s.covered || S.ed.price === 'fees' ? visitFee(s) : S.services.find(x => x.id === S.ed.price);
     const line = fromService(price, { kind: 'service', date: s.date, session_ref: s.ref });
     if (!price) line.description = s.title;
+    if (s.covered && price) { line.off = line.rate; line.description += ' (yearly family plan)'; }
     const at = S.ed.lines.findIndex(l => !l.session_ref || l.date > s.date);
     S.ed.lines.splice(at < 0 ? S.ed.lines.length : at, 0, line);
   }

@@ -146,6 +146,7 @@ def build_pdf(d: dict, approved_on: str = "", pad: Optional[dict] = None) -> byt
         pdf.text_block(d["notes"])
     dr = d.get("doctor") or {}
     _sign(pdf, dr.get("name") or "", dr.get("credentials") or "", dr.get("registration") or "", approved_on)
+    pdf.review()
     return bytes(pdf.output())
 
 
@@ -157,7 +158,7 @@ def _day(value: Optional[str]) -> str:
 
 
 def _sign(pdf: _Doc, name: str, credentials: str, registration: str, approved_on: str) -> None:
-    pdf.room(30)
+    pdf.room(30 + pdf.review_room())
     pdf.ln(16)
     y = pdf.get_y()
     pdf.set_draw_color(*GREY)
@@ -165,9 +166,11 @@ def _sign(pdf: _Doc, name: str, credentials: str, registration: str, approved_on
     pdf.set_y(y + 1)
     pdf.block(MARGIN + 112, 70, [(name, 9, True, INK), (credentials, 8, False, GREY),
                                  (f"Reg. no.: {registration}" if registration else "", 8, False, GREY)])
+    bottom = pdf.get_y()
     if approved_on:
         pdf.set_y(y + 1)
         pdf.block(MARGIN, 90, [(f"Approved on {_day(approved_on)}", 8.5, False, GREY)])
+        pdf.set_y(max(bottom, pdf.get_y()))
 
 
 def appointment_plan_pdf(d: dict, pad: Optional[dict] = None) -> bytes:
@@ -223,4 +226,5 @@ def appointment_plan_pdf(d: dict, pad: Optional[dict] = None) -> bytes:
         pdf.room(10)
         pdf.style(9, True, BRAND)
         pdf.cell(WIDTH, 8, f"To change an appointment, call {pad['phone']}", align="C", fill=True, new_x="LMARGIN", new_y="NEXT")
+    pdf.review()
     return bytes(pdf.output())

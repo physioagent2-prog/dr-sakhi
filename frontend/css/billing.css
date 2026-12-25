@@ -112,6 +112,12 @@ html body.in-app #billing input:disabled, html body.in-app #billing select:disab
 
 .bil-modal { position: fixed; inset: 0; z-index: 2900; display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 24px 12px; background: rgba(8, 24, 40, .5); }
 .bil-box { width: 100%; max-width: 520px; padding: 20px; border-radius: 22px; background: #fff; box-shadow: var(--ds-sh-3); }
+.bil-free { color: var(--ds-ok, #13803d); }
+.bil-link { font-size: 13px; font-weight: 600; }
+.bil-plan + .bil-plan { margin-top: 16px; }
+.bil-plan > .ds-btn { margin-top: 8px; }
+#bil-family > .ds-btn { margin-top: 10px; }
+#bil-fees .bil-grow { flex-basis: 120px; }
 .bil-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 
 @media (min-width: 600px) {
@@ -127,6 +133,8 @@ html body.in-app #billing input:disabled, html body.in-app #billing select:disab
 }
 @media (max-width: 599px) {
   .bil-stats { display: none; }
+  .bil-tabs { gap: 2px; padding: 3px; }
+  .bil-tabs button { padding: 4px 2px; font-size: 12.5px; line-height: 1.15; }
   .bil-find { grid-template-columns: minmax(0, 1fr) 128px; }
   #a-nav .ic { width: 48px !important; }
 }

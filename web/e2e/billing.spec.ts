@@ -205,6 +205,71 @@ test("a clinic without GST: free charge, cancel with a credit note, corrected co
   expect(c.errors).toEqual([]);
 });
 
+test("standard fees, the yearly family plan and the Google review link", async ({ page, request }) => {
+  const c = await clinic(page, request);
+  await c.settings({ gst_mode: "unregistered", review_url: "" });
+  for (const s of await c.post("/billing/services", {}, "GET")) {
+    const rate = ({ "fee-assessment": 20000, "fee-session": 100000, "fee-family-year": 1200000 } as Record<string, number>)[s.id];
+    if (rate) await c.post(`/billing/services/${s.id}`, { ...s, rate_paise: rate, active: true, covers: rate === 1200000 ? "assessment" : "" }, "PUT");
+  }
+  const son = await c.post("/patients", { full_name: `Ravi ${c.name}`, gender: "Male", phone: "+91 90000 00001" });
+  const minute = Date.now() % 540;   // a free time of day
+  await c.post("/appointments", { patient_id: son.id, date: daysAgo(0), time: `00:${String(minute % 60).padStart(2, "0")}`, session_number: 1, session_type: "Assessment", status: "Confirmed" });
+
+  // The link for the QR code on every PDF and email
+  await nav(page);
+  await tab(page, "settings");
+  await page.fill("#st-review", "g.page/r/abc"); await act(page, "save-settings").click();
+  await expect(page.locator(".ds-toast.error")).toContainText("https://");
+  await page.fill("#st-review", "https://g.page/r/abc/review"); await act(page, "save-settings").click();
+  await expect(page.locator(".bil-link")).toHaveAttribute("href", "https://g.page/r/abc/review");
+  await shot(page, "8-review-link");
+
+  // Fees: changed in one place
+  await tab(page, "services");
+  await expect(page.locator("#bil-fees .bil-item")).toHaveCount(3);
+  await shot(page, "9-fees");
+  await page.locator('#bil-fees [data-id="fee-session"]').click();
+  await page.fill("#sv-rate", "1100"); await page.click("#bil-ok");
+  await expect(page.locator("#bil-fees")).toContainText("₹1,100.00");
+
+  // Completed sessions take the session fee by themselves
+  await page.evaluate((id) => (window as any).Billing.forPatient(id, "invoice"), c.patient.id);
+  await act(page, "all-sessions").click();
+  await expect(page.locator("#ed-sum .final b")).toHaveText("₹2,200.00");
+  await act(page, "leave").click(); await page.click("#bil-ok");
+
+  // Sell the plan, add the son
+  await act(page, "sell-family").click();
+  await expect(page.locator("#ed-sum .final b")).toHaveText("₹12,000.00");
+  await act(page, "review").click(); await act(page, "issue").click();
+  await expect(page.locator(".bil-big b")).toHaveText("₹12,000.00");
+  await page.evaluate((id) => (window as any).Billing.forPatient(id, "patient"), c.patient.id);
+  await expect(page.locator("#bil-family")).toContainText("Active");
+  await act(page, "family-add").click();
+  await page.fill("#fm-q", son.full_name); await page.locator(".bil-pick").click();
+  await expect(page.locator("#bil-family")).toContainText(son.full_name);
+  await shot(page, "10-family");
+  expect(await wide(page)).toBeLessThanOrEqual(0);
+
+  // His assessment is free; the invoice shows the fee and the discount
+  await page.evaluate((id) => (window as any).Billing.forPatient(id, "invoice"), son.id);
+  await expect(page.locator("#ed-sessions")).toContainText("Free with the family plan");
+  await page.locator("#ed-sessions input[type=checkbox]").check();
+  await expect(page.locator("#ed-sum .final b")).toHaveText("₹0.00");
+  await shot(page, "11-covered");
+  await act(page, "review").click(); await act(page, "issue").click();
+  await expect(page.locator(".bil-sticky .ds-pill")).toHaveText("Paid");
+  await act(page, "home").click();
+  await tab(page, "family");
+  await expect(page.locator(".bil-item", { hasText: c.name })).toContainText("2 people");
+  await page.locator(".bil-item", { hasText: c.name }).getByRole("button").click();
+  await page.locator('[data-act="family-off"]').click(); await page.click("#bil-ok");
+  await expect(page.locator("#bil-family")).not.toContainText(son.full_name);
+  expect(await wide(page)).toBeLessThanOrEqual(0);
+  expect(c.errors).toEqual([]);
+});
+
 test("the patient's email can be given at registration and changed in their panel", async ({ page, request }) => {
   const c = await clinic(page, request);
   await page.locator('#a-nav [data-go="register"]').click();

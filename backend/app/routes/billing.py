@@ -14,9 +14,9 @@ from fastapi.routing import APIRoute
 from PIL import Image
 
 from .. import letterhead, repository
-from ..billing import calc, gst, mailer, pdf, service
+from ..billing import calc, family, gst, mailer, pdf, service
 from ..billing.calc import BillingError
-from ..billing.models import BillingSettingsIn, CancelIn, DraftIn, EmailIn, IssueIn, NewDraftIn, PaymentIn, ReverseIn, ServiceIn
+from ..billing.models import BillingSettingsIn, CancelIn, DraftIn, EmailIn, FamilyIn, IssueIn, NewDraftIn, PaymentIn, ReverseIn, ServiceIn
 from ..billing.store import BillingStore
 from ..config import get_settings
 from ..security import Context, get_context, require_roles
@@ -84,7 +84,8 @@ def _pdf(data: bytes, name: str) -> Response:
 def read_settings(ctx: Context = Depends(get_context)):
     st, profile = BillingStore(ctx.repo), _profile(ctx)
     saved, clinic, offered = st.settings(), profile.get("clinic") or {}, profile.get("services") or {}
-    return {"settings": {**BillingSettingsIn().model_dump(mode="json"), "version": 0, **saved}, "saved": bool(saved),
+    return {"settings": {**BillingSettingsIn().model_dump(mode="json"), "version": 0, **saved,
+                         "review_url": letterhead.review_url(saved, clinic.get("name"))}, "saved": bool(saved),
             "has_logo": st.logo() is not None, "can_edit": ctx.role in repository.CLINIC_EDIT_ROLES,
             "email": mailer.status(ctx.clinic_id), "states": gst.STATES, "today": calc.today_ist().isoformat(),
             "clinic": {"gst_number": (profile.get("credentials") or {}).get("gst_number", ""), "name": clinic.get("name", ""),
@@ -95,6 +96,8 @@ def read_settings(ctx: Context = Depends(get_context)):
 def save_settings(body: BillingSettingsIn, ctx: Context = Depends(manager)):
     st = BillingStore(ctx.repo)
     data = body.model_dump(mode="json", exclude={"version"})
+    if data["review_url"] == letterhead.review_url({}, (_profile(ctx).get("clinic") or {}).get("name")):
+        data["review_url"] = None   # the form sent back the clinic's standard link: nothing was chosen
     old = st.settings()
     saved = st.save_settings(data, body.version, ctx.user_id)
     ctx.audit("billing.settings_saved", "clinic", ctx.clinic_id, fields=sorted(k for k, v in data.items() if old.get(k) != v))
@@ -137,7 +140,7 @@ def delete_logo(ctx: Context = Depends(manager)):
 
 @router.get("/services")
 def list_services(ctx: Context = Depends(get_context)) -> List[dict]:
-    return BillingStore(ctx.repo).services()
+    return family.prices(BillingStore(ctx.repo), (_profile(ctx).get("clinic") or {}).get("name"))
 
 
 def _save_service(ctx: Context, service_id: Optional[str], body: ServiceIn) -> dict:
@@ -155,7 +158,7 @@ def add_service(body: ServiceIn, ctx: Context = Depends(manager)) -> dict:
 
 @router.put("/services/{service_id}", description="Send `active: false` to retire a service. Invoices already made keep their prices.")
 def update_service(service_id: str, body: ServiceIn, ctx: Context = Depends(manager)) -> dict:
-    if not body.version:
+    if not body.version and service_id not in family.FEE_IDS:   # a standard fee has no version until it is first saved
         raise repository.StaleVersion()
     return _save_service(ctx, service_id, body)
 
@@ -192,14 +195,31 @@ def list_payments(limit: int = Query(100, ge=1, le=500), ctx: Context = Depends(
     return BillingStore(ctx.repo).list_payments(limit=limit)[:limit]
 
 
+@router.get("/family-plans", description="Yearly family plans that are running now or start later, the first to end first")
+def list_family_plans(ctx: Context = Depends(get_context)) -> List[dict]:
+    plans = [p for p in BillingStore(ctx.repo).family_plans() if family.running(p)]
+    return sorted(plans, key=lambda p: p["ends_on"])
+
+
+@router.put("/family-plans/{plan_id}/members")
+def save_family(plan_id: str, body: FamilyIn, ctx: Context = Depends(get_context)) -> dict:
+    st = BillingStore(ctx.repo)
+    plan = family.set_members(st, plan_id, body.members, body.version)
+    ctx.audit("billing.family_members", "family_plan", plan_id, patient_id=plan["holder_id"], members=len(plan["members"]))
+    return family.with_names(st, plan)
+
+
 @router.get("/patients/{patient_id}", description="Sessions that can be billed, and the patient's invoices")
 def patient_billing(patient_id: str, ctx: Context = Depends(get_context)):
     patient, st = require_patient(ctx, patient_id), BillingStore(ctx.repo)
     heads = st.list_patient_heads(patient_id)
     ctx.audit("billing.patient_view", "patient", patient_id)
     shown = {k: patient.get(k) or "" for k in ("id", "full_name", "phone", "email", "address")}
-    return {"patient": {**shown, "version": patient.get("version", 0)},
-            "sessions": service.billable_sessions(st, patient_id), "invoices": heads,
+    sessions, plans = service.billable_sessions(st, patient_id), family.of_patient(st, patient_id)
+    for s in sessions:
+        s["covered"] = any(family.covers(p, s["date"], s["assessment"]) for p in plans)
+    return {"patient": {**shown, "version": patient.get("version", 0)}, "sessions": sessions, "invoices": heads,
+            "agreed_fee_paise": st.agreed_fee(patient_id), "family_plans": [family.with_names(st, p) for p in plans[:2]],
             "due_paise": sum(h["balance_paise"] for h in heads if h["status"] == "issued")}
 
 

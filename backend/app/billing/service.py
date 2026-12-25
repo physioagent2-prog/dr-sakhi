@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from typing import List, Optional
 
 from ..repository import StaleVersion, now_iso
-from . import calc, gst
+from . import calc, family, gst
 from .calc import BillingError
 from .store import BillingStore, ConditionFailed, Contention, derived_id
 
@@ -43,7 +43,8 @@ def billable_sessions(st: BillingStore, patient_id: str) -> List[dict]:
     for a in st.r.list_patient_appointments(patient_id):
         if a["date"] and a["date"] <= today and a["status"] in ("Confirmed", "Completed"):
             row = {"ref": f"appt:{a['id']}", "keys": [f"appt:{a['id']}"], "date": a["date"], "time": a["time"],
-                   "title": _session_title(a.get("session_type")), "session_number": a.get("session_number"),
+                   "title": _session_title(a.get("session_type")), "assessment": _session_title(a.get("session_type")) == "Assessment",
+                   "session_number": a.get("session_number"),
                    "completed": a["status"] == "Completed"}
             rows.append(row)
             by_appt[a["id"]] = row
@@ -60,7 +61,7 @@ def billable_sessions(st: BillingStore, patient_id: str) -> List[dict]:
             row["completed"] = True
         else:
             rows.append({"ref": key, "keys": [key], "date": day, "time": "", "title": "Treatment session",
-                         "session_number": s["number"], "completed": True})
+                         "assessment": False, "session_number": s["number"], "completed": True})
     billed = st.billed_sessions(patient_id)
     for row in rows:
         hit = next((billed[k] for k in row["keys"] if k in billed), None)
@@ -98,6 +99,8 @@ def blockers(settings: dict, clinic: dict, data: dict, worked: dict) -> List[dic
     need(clinic.get("name") and clinic.get("address") and clinic.get("phone"), "clinic", "Fill in the clinic's name, address and phone "
          "in Clinic Profile.")
     need(lines, "lines", "Add at least one session or charge.")
+    problem = family.line_problem(lines)
+    need(not problem, "family", problem)
     if mode == "registered":
         for n, ln in enumerate(lines, 1):
             need(ln["tax_treatment"] != "not_set", "tax", f"Line {n}: choose whether it is taxable or exempt.")
@@ -248,6 +251,7 @@ def issue(st: BillingStore, invoice_id: str, patient: dict, profile: dict, expec
                st.op_log(invoice_id, actor, "issued", number=number, total_paise=head["total_paise"])]
         ops += [("session", st.op_put({"PK": st.patient_pk(patient["id"]), "SK": f"BILLED#{k}", "type": "billed_session",
                                        "invoice_id": invoice_id, "invoice_number": number}, "attribute_not_exists(PK)")) for k in keys]
+        ops += family.start_ops(st, head, data["lines"])
         try:
             st.transact(ops)
         except ConditionFailed:
@@ -375,6 +379,7 @@ def cancel(st: BillingStore, invoice_id: str, reason: str, expected: int, actor:
                 st.op_log(invoice_id, actor, "cancelled", credit_note=number, reason=reason)]
         ops += [("session", st.op_delete(st.patient_pk(old["patient_id"]), f"BILLED#{k}", "attribute_not_exists(PK) OR invoice_id = :i",
                                          {":i": invoice_id})) for k in body.get("session_keys", [])]
+        ops += family.cancel_ops(st, invoice_id)
         try:
             st.transact(ops)
         except ConditionFailed:

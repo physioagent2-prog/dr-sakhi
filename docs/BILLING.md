@@ -26,6 +26,18 @@ the settings, tax treatment and a sample invoice before real use.**
 | Correct | An issued invoice can't be edited. Cancel it (this makes a credit note) and make a corrected copy. |
 | Reverse a payment | Keeps the original entry, adds who, when and why. |
 
+**Standard fees.** Billing → Prices → **Clinic fees** holds the assessment fee, the session fee and the yearly family plan
+(`backend/app/billing/family.py`). Move Better starts with ₹200, ₹1,000 and ₹12,000; another clinic starts with none. Adding
+a visit to an invoice fills in its fee; a session fee agreed in an approved treatment plan goes before the standard one.
+
+**Yearly family plan.** One line on an invoice. Generating that invoice starts 12 months for the buyer; family members (other
+registered patients) are added on the buyer's billing page. A covered visit is billed with a full discount, so the invoice
+shows what it was worth. What it covers (assessments only, or all sessions too) is chosen in Prices and fixed when a plan is
+sold. A renewal starts the day after the old plan ends; cancelling the invoice ends the plan.
+
+**Google review.** The link in Billing → Settings → **Google review** is printed with its QR code at the end of every PDF
+(billing and treatment) and added to every invoice email. Empty = nothing is added.
+
 - Amounts are whole paise and rates are basis points, so there are no floating-point rounding errors.
 - CGST + SGST or IGST follows from the clinic's state and the place of supply.
 - Numbers, balances and payments change in DynamoDB transactions: two people can't get the same number or overpay an invoice.
