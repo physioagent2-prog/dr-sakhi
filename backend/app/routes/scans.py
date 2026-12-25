@@ -12,13 +12,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 
 from .. import repository
 from ..config import get_settings
-from ..repository import CLINICAL_ROLES
 from ..schemas import Scan, ScanIn
-from ..security import Context, require_roles
+from ..security import Context, require
 from .patients import require_patient
 
 router = APIRouter()
-clinician = require_roles(*CLINICAL_ROLES)
 
 NOT_FOUND = HTTPException(status.HTTP_404_NOT_FOUND, "This scan was not found. It may have been deleted.")
 BUSY = {"ProvisionedThroughputExceededException", "ThrottlingException", "RequestLimitExceeded"}
@@ -34,7 +32,7 @@ def _picture_type(data: bytes) -> str:
 
 
 @router.post("/{patient_id}/scans", response_model=Scan, status_code=status.HTTP_201_CREATED)
-def create_scan(patient_id: str, body: ScanIn, ctx: Context = Depends(clinician)):
+def create_scan(patient_id: str, body: ScanIn, ctx: Context = Depends(require("assessments.scan"))):
     require_patient(ctx, patient_id)
     limit = get_settings().SCAN_MAX_PAGES
     if len(body.pages) > limit:
@@ -47,7 +45,7 @@ def create_scan(patient_id: str, body: ScanIn, ctx: Context = Depends(clinician)
 
 @router.get("/{patient_id}/scans", response_model=List[Scan])
 def list_scans(patient_id: str, session_number: Optional[int] = Query(None, ge=1, le=999),
-               ctx: Context = Depends(clinician)):
+               ctx: Context = Depends(require("assessments.view"))):
     require_patient(ctx, patient_id)
     return ctx.repo.list_scans(patient_id, session_number)
 
@@ -59,7 +57,7 @@ def list_scans(patient_id: str, session_number: Optional[int] = Query(None, ge=1
         "requestBody": {"required": True, "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}}
     },
 )
-async def save_page(patient_id: str, scan_id: str, number: int, request: Request, ctx: Context = Depends(clinician)):
+async def save_page(patient_id: str, scan_id: str, number: int, request: Request, ctx: Context = Depends(require("assessments.scan"))):
     """Send the picture (JPEG or WebP) as the request body. Sending the same page again replaces it."""
     s = get_settings()
     require_patient(ctx, patient_id)
@@ -88,7 +86,7 @@ async def save_page(patient_id: str, scan_id: str, number: int, request: Request
 
 @router.get("/{patient_id}/scans/{scan_id}/pages/{number}", response_class=Response,
             responses={200: {"content": {"image/jpeg": {}, "image/webp": {}}}})
-def get_page(patient_id: str, scan_id: str, number: int, ctx: Context = Depends(clinician)):
+def get_page(patient_id: str, scan_id: str, number: int, ctx: Context = Depends(require("assessments.view"))):
     require_patient(ctx, patient_id)
     page = ctx.repo.get_scan_page(patient_id, scan_id, number)
     if page is None:
@@ -98,7 +96,7 @@ def get_page(patient_id: str, scan_id: str, number: int, ctx: Context = Depends(
 
 
 @router.delete("/{patient_id}/scans/{scan_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_scan(patient_id: str, scan_id: str, ctx: Context = Depends(clinician)):
+def delete_scan(patient_id: str, scan_id: str, ctx: Context = Depends(require("assessments.scan"))):
     """For a sheet scanned into the wrong patient or session. The assessment itself is not changed."""
     require_patient(ctx, patient_id)
     if not ctx.repo.delete_scan(patient_id, scan_id):

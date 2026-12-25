@@ -6,12 +6,12 @@ from typing import Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, model_validator
 
-from .. import brand, letterhead, repository
+from .. import brand, letterhead
 from ..billing.store import BillingStore
-from ..security import Context, get_context, require_roles
+from ..security import Context, get_context, require
 
 router = APIRouter()
-manager = require_roles(*repository.CLINIC_EDIT_ROLES)
+manager = require("clinic.edit")
 MAX_UPLOAD = 4 * 1024 * 1024
 PICTURE = {"requestBody": {"required": True, "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}}}
 

@@ -26,7 +26,7 @@ def check_password_strength(v: str) -> str:
     return v
 
 
-AppointmentStatus = Literal["Pending", "Confirmed", "Completed", "Cancelled"]
+AppointmentStatus = Literal["Pending", "Confirmed", "Completed", "Missed", "Cancelled"]
 TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
 
 
@@ -61,6 +61,8 @@ class User(BaseModel):
     # The clinic this sign-in works in and the user's role there (owner, admin, doctor, staff)
     clinic_id: str = ""
     clinic_role: str = ""
+    # What they may do there: {designation, title, permissions, version}, see app/permissions.py
+    access: dict = {}
     # The in-app guided tour's state for this user (status, last step, help tips seen). Empty = never started.
     onboarding: dict = {}
 

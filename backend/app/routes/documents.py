@@ -8,16 +8,16 @@ from typing import Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
-from .. import brand, letterhead, repository
+from .. import brand, letterhead
 from ..billing.store import BillingStore
 from ..documents import catalog, fields, ink, model, sample
 from ..documents.store import DocumentStore, NotFound, TooMany
 from ..repository import StaleVersion
-from ..security import Context, get_context, require_roles
+from ..security import Context, get_context, require
 from .brand import PICTURE, _image, _upload
 
 router = APIRouter()
-manager = require_roles(*repository.CLINIC_EDIT_ROLES)
+manager = require("documents.design")
 Kind = Literal["treatment", "appointment", "invoice", "receipt"]
 TemplateId = Field(default="", max_length=40, pattern=r"^[a-z0-9]*$")
 
@@ -175,7 +175,7 @@ def overview(ctx: Context = Depends(get_context)):
     pad, settings, mine = letterhead.pad(ctx.repo), billing.settings(), st.signature(ctx.user_id)
     catalog.standard("invoice")  # fills the list of sections
     return {
-        "can_edit": ctx.role in repository.CLINIC_EDIT_ROLES,
+        "can_edit": ctx.can("documents.design"),
         "is_owner": ctx.role == "owner",
         "active": st.active(),
         "choices": CHOICES,

@@ -19,6 +19,7 @@ Clinic data keys::
     CLINIC#<c>#SLOT#<date>#<time> SLOT                           holds the time of an appointment without staff
     CLINIC#<c>#SLOT#<date>#<m>    DAY                            a staff member's day: which minutes are booked, by whom
     CLINIC#<c>#AUDIT#<yyyy-mm>    <time>#<id>                    audit log
+    CLINIC#<c>#ACCESSLOG          <time>#<id>                    who changed whose access, and what
 """
 
 import json
@@ -42,11 +43,8 @@ KEY_FIELDS = {"PK", "SK", "GSI1PK", "GSI1SK", "GSI2PK", "GSI2SK", "type"}
 DEFAULT_TRASH_DAYS = 60
 CLINICAL_KINDS = {"assessment": "ASSESSMENT", "session_plan": "SESSIONPLAN", "treatment_plan": "TREATMENTPLAN"}
 
-# Clinic roles, from most to least access
+# Clinic roles. What each person may really do is in permissions.py
 ROLES = ("owner", "admin", "doctor", "staff")
-CLINIC_EDIT_ROLES = {"owner", "admin"}
-STAFF_ADMIN_ROLES = {"owner", "admin"}
-CLINICAL_ROLES = {"owner", "admin", "doctor"}
 
 
 DEFAULT_SESSION_MINUTES = 60
@@ -262,12 +260,18 @@ def resolve_clinic(user: dict) -> dict:
     memberships = list_memberships(user["id"])
     for m in memberships:
         if m.get("status", "active") == "active":
+            if m.get("role") == "owner" and m["clinic_id"] == user["id"]:
+                joined = _join_instead(user, m)
+                if joined:
+                    return joined
             if "status" not in m:  # made by an earlier version: fill in the new fields once
                 m = put_membership(user, m["clinic_id"], m.get("role", "owner"), created_at=m.get("created_at"))
             return m
     invite = pending_invite(user["email"])
     if invite:
-        return accept_invite(user, invite)
+        member = accept_invite(user, invite) or active_membership(user["id"])
+        if member:
+            return member
     if memberships:
         raise PermissionError("access_revoked")
     try:
@@ -280,10 +284,10 @@ def resolve_clinic(user: dict) -> dict:
 # ---------- invites (an owner or admin adds a colleague by email) ----------
 #   INVITE#<email> / CLINIC#<clinic_id>   GSI1 CLINIC#<clinic_id>#INVITES / <email>
 
-def create_invite(clinic_id: str, clinic_name: str, email: str, role: str, invited_by: str) -> dict:
+def create_invite(clinic_id: str, clinic_name: str, email: str, role: str, invited_by: str, **more) -> dict:
     email = email.lower()
     invite = {"clinic_id": clinic_id, "clinic_name": clinic_name, "email": email, "role": role,
-              "invited_by": invited_by, "status": "pending", "created_at": now_iso()}
+              "invited_by": invited_by, "status": "pending", "created_at": now_iso(), **more}
     _put({"PK": f"INVITE#{email}", "SK": f"CLINIC#{clinic_id}", "GSI1PK": f"CLINIC#{clinic_id}#INVITES",
           "GSI1SK": email, "type": "invite", **invite})
     return invite
@@ -311,15 +315,65 @@ def delete_invite(clinic_id: str, email: str) -> None:
     )
 
 
-def accept_invite(user: dict, invite: dict) -> dict:
-    member = put_membership(user, invite["clinic_id"], invite["role"], invited_by=invite.get("invited_by", ""))
-    get_table().update_item(
-        Key={"PK": f"INVITE#{user['email']}", "SK": f"CLINIC#{invite['clinic_id']}"},
-        UpdateExpression="SET #s = :s, accepted_at = :t",
-        ExpressionAttributeNames={"#s": "status"},
-        ExpressionAttributeValues={":s": "accepted", ":t": now_iso()},
-    )
+def accept_invite(user: dict, invite: dict) -> Optional[dict]:
+    """Joins the clinic with the designation the clinic gave. Both records change together, and only while the invite is still
+    open: None when it was taken back a moment ago, or already used from another device."""
+    now = now_iso()
+    extra = {k: invite[k] for k in ("designation", "designation_title", "phone") if invite.get(k)}
+    named = {**user, "full_name": invite.get("full_name") or user.get("full_name", "")}
+    item = _member_item(named, invite["clinic_id"], invite["role"], invited_by=invite.get("invited_by", ""), accepted_at=now, **extra)
+    table = get_table()
+    try:
+        table.meta.client.transact_write_items(TransactItems=[
+            {"Update": {"TableName": table.name, "Key": {"PK": f"INVITE#{user['email']}", "SK": f"CLINIC#{invite['clinic_id']}"},
+                        "UpdateExpression": "SET #s = :s, accepted_at = :t", "ConditionExpression": "#s = :open",
+                        "ExpressionAttributeNames": {"#s": "status"},
+                        "ExpressionAttributeValues": {":s": "accepted", ":t": now, ":open": "pending"}}},
+            {"Put": {"TableName": table.name, "Item": _to_dynamo(item)}},
+        ])
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "TransactionCanceledException":
+            return None
+        raise
+    return _clean(item)
+
+
+def _join_instead(user: dict, own: dict) -> Optional[dict]:
+    """Somebody who made an account before their clinic added them has a clinic of their own that was never set up. The
+    invite then takes them to the clinic they work in. A clinic that is in use is never left this way."""
+    invite = pending_invite(user["email"])
+    if invite is None:
+        return None
+    clinic = ClinicRepo(own["clinic_id"], user["id"])
+    if ((clinic.get_clinic_profile() or {}).get("status") == "completed" or clinic.has_patients()
+            or any(m["user_id"] != user["id"] and m.get("status", "active") == "active" for m in clinic.list_staff())):
+        return None
+    member = accept_invite(user, invite)
+    if member:
+        set_membership_status(user["id"], own["clinic_id"], "left")
     return member
+
+
+def change_member(user_id: str, clinic_id: str, changes: dict, expected: Optional[int] = None) -> dict:
+    """Changes some fields of a membership. `expected` = the access version that was on the screen: StaleVersion when somebody
+    changed this person's access in between."""
+    member = {**changes, "updated_at": now_iso()}
+    names = {f"#k{i}": k for i, k in enumerate(member)}
+    values = {f":v{i}": v for i, v in enumerate(member.values())}
+    condition = "attribute_exists(PK)"
+    if expected is not None:
+        condition += " AND access_version = :e" if expected else " AND attribute_not_exists(access_version)"
+        values.update({":e": expected} if expected else {})
+    try:
+        out = get_table().update_item(
+            Key={"PK": f"MEMBER#{user_id}", "SK": f"CLINIC#{clinic_id}"}, ConditionExpression=condition,
+            UpdateExpression="SET " + ", ".join(f"#k{i} = :v{i}" for i in range(len(member))),
+            ExpressionAttributeNames=names, ExpressionAttributeValues=_to_dynamo(values), ReturnValues="ALL_NEW")
+    except ClientError as exc:
+        if _conditional_failed(exc):
+            raise StaleVersion(get_membership(user_id, clinic_id)) from None
+        raise
+    return _clean(out["Attributes"])
 
 
 # ---------- rate limits (sign-in, sign-up and email sending) ----------
@@ -866,6 +920,17 @@ class ClinicRepo:
     def has_patients(self) -> bool:
         return bool(self.t.query_partition("GSI1PK", f"{self.p}#PATIENT", index="GSI1", Limit=1))
 
+    # ----- history of access changes (append-only) -----
+    #   CLINIC#<c>#ACCESSLOG / <time>#<id>
+    def log_access(self, entry: dict) -> None:
+        at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+        self._put({"PK": f"{self.p}#ACCESSLOG", "SK": f"{at}#{new_id()[:8]}", "type": "access_change", "at": at, **entry},
+                  "attribute_not_exists(PK)")
+
+    def list_access_log(self, limit: int = 300) -> List[dict]:
+        items = self.t.query_partition("PK", f"{self.p}#ACCESSLOG", ScanIndexForward=False, Limit=limit)
+        return [_clean(i) for i in items[:limit]]
+
     # ----- audit log -----
     def audit(self, action: str, actor: dict, target_type: str = "", target_id: str = "", **details) -> None:
         """Append-only record of who did what. Never updated or deleted by the app."""
@@ -910,7 +975,3 @@ def _legacy_clinic_profile(old: dict) -> dict:
         "capacity": {"session_duration_mins": int(old.get("session_duration_mins") or 0)},
         "legacy": True,
     }
-
-
-def can_edit_clinic(role: str) -> bool:
-    return role in CLINIC_EDIT_ROLES

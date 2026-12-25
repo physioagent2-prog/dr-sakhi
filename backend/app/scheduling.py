@@ -10,11 +10,10 @@ import re
 from datetime import date, timedelta
 from typing import Dict, List, Optional
 
+from . import permissions
 from .billing.calc import now_ist, today_ist
 from .clinic_models import DAYS
 from .repository import DEFAULT_SESSION_MINUTES, minute_of
-
-ROLE_NAMES = {"owner": "Clinic owner", "admin": "Admin", "doctor": "Doctor", "staff": "Front desk"}
 
 
 def _plain(name: str) -> str:
@@ -23,6 +22,11 @@ def _plain(name: str) -> str:
 
 def _id(email: str, name: str) -> str:
     return "m" + hashlib.sha256((email.strip().lower() or _plain(name)).encode()).hexdigest()[:15]
+
+
+def staff_id_of(email: str) -> str:
+    """The id of someone who has an account."""
+    return _id(email, "")
 
 
 def members(repo) -> List[dict]:
@@ -41,7 +45,7 @@ def members(repo) -> List[dict]:
         entry = team[listed] if listed is not None else {}
         used.add(listed)
         out.append({"id": _id(email, name), "user_id": m["user_id"], "name": name, "role": m["role"],
-                    "designation": entry.get("role") or ROLE_NAMES.get(m["role"], ""),
+                    "designation": permissions.title_of(m) if m.get("designation") else entry.get("role") or permissions.title_of(m),
                     "qualification": entry.get("qualification") or (owner_qualification if m["role"] == "owner" else "")})
     for i, t in enumerate(team):
         if i not in used:

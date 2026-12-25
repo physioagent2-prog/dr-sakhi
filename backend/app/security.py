@@ -4,14 +4,14 @@ import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import FrozenSet, Optional, Set
 
 import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from . import repository, sessions
+from . import permissions, repository, sessions
 from .config import get_settings
 from .error_messages import api_error
 
@@ -76,13 +76,15 @@ def read_purpose_token(token: str, purpose: str) -> str:
     return payload["email"]
 
 
-def public_user(user: dict, session: Optional[dict] = None) -> dict:
+def public_user(user: dict, session: Optional[dict] = None, member: Optional[dict] = None) -> dict:
     fields = ("id", "email", "full_name", "phone", "clinic_name", "role", "created_at")
     out = {k: user.get(k) if k != "clinic_name" else user.get(k) or "" for k in fields}
     out["onboarding"] = user.get("onboarding") or {}
     if session:
         out["clinic_id"] = session.get("clinic_id", "")
         out["clinic_role"] = session.get("role", "")
+    if member:
+        out["access"] = permissions.shown(member)
     return out
 
 
@@ -102,7 +104,10 @@ class Context:
     session_id: str
     auth_ts: int
     ip: str = ""
+    member: dict = field(default_factory=dict, repr=False)      # their membership, read for this request
+    allowed: FrozenSet[str] = frozenset()                       # see app/permissions.py
     _repo: Optional[repository.ClinicRepo] = field(default=None, repr=False)
+    _mine: Optional[Set[str]] = field(default=None, repr=False)
 
     @property
     def repo(self) -> repository.ClinicRepo:
@@ -114,6 +119,43 @@ class Context:
     def actor(self) -> dict:
         return {"user_id": self.user_id, "email": self.email, "session_id": self.session_id, "ip": self.ip}
 
+    # ----- what this person may do -----
+    @property
+    def is_owner(self) -> bool:
+        return self.role == "owner"
+
+    def can(self, *keys: str) -> bool:
+        return all(k in self.allowed for k in keys)
+
+    def need(self, *keys: str) -> None:
+        for k in keys:
+            if k not in self.allowed:
+                raise no_access(k)
+
+    @property
+    def staff_id(self) -> str:
+        """Their id as someone who takes appointments (scheduling.py)."""
+        from .scheduling import staff_id_of
+
+        return staff_id_of(self.email)
+
+    def my_patients(self) -> Optional[Set[str]]:
+        """The patients assigned to them: by an appointment, or by a treatment plan. None = every patient of the clinic."""
+        if self.can("patients.all"):
+            return None
+        if self._mine is None:
+            from .treatment.store import TreatmentStore
+
+            me = self.staff_id
+            self._mine = {a["patient_id"] for a in self.repo.list_appointments() if a.get("staff_id") == me} | {
+                c["patient_id"] for c in TreatmentStore(self.repo).list_care() if me in (c.get("staff_id"), c.get("doctor_id"))}
+        return self._mine
+
+    def sees(self, patient: dict) -> bool:
+        """May they open this patient? Those they registered themselves are theirs too."""
+        mine = None if patient.get("created_by") == self.user_id else self.my_patients()
+        return mine is None or patient["id"] in mine
+
     def audit(self, action: str, target_type: str = "", target_id: str = "", **details) -> None:
         try:
             self.repo.audit(action, self.actor, target_type, target_id, **details)
@@ -124,6 +166,14 @@ class Context:
 def _unauthorized(code: str) -> HTTPException:
     err = api_error(code)
     err.headers = {"WWW-Authenticate": "Bearer"}
+    return err
+
+
+def no_access(key: str) -> HTTPException:
+    err = api_error("forbidden_role")
+    label = permissions.PERMISSIONS[key].label
+    err.detail = {**err.detail, "permission": key,
+                  "message": f"You don't have access to this: {label}. Ask the clinic owner to switch it on for you."}
     return err
 
 
@@ -142,11 +192,18 @@ def get_context(request: Request, creds: HTTPAuthorizationCredentials = Depends(
     session = sessions.get(payload["sid"])
     if not sessions.is_active(session) or session["user_id"] != payload.get("sub"):
         raise _unauthorized("session_revoked" if session and session.get("revoked") else "session_expired")
+    # Read for every request, so a change of access works on the very next one, on every device, without signing in again
+    member = repository.get_membership(session["user_id"], session["clinic_id"])
+    if member is None or member.get("status", "active") != "active":
+        raise _unauthorized("session_revoked")
+    request.state.access_version = int(member.get("access_version") or 0)     # the app reloads its menus when this changes
     return Context(
         user_id=session["user_id"],
         email=session["email"],
         clinic_id=session["clinic_id"],
-        role=session["role"],
+        role=member["role"],
+        member=member,
+        allowed=permissions.granted(member),
         session_id=session["id"],
         auth_ts=int(session.get("auth_ts") or 0),
         ip=client_ip(request),
@@ -160,13 +217,24 @@ def get_current_user(ctx: Context = Depends(get_context)) -> dict:
     return user
 
 
-def require_roles(*roles: str):
-    """Dependency: the caller's role in their clinic must be one of `roles`."""
-    allowed = set(roles)
+def require(*keys: str):
+    """Dependency: the caller needs all of these permissions (app/permissions.py)."""
+    unknown = [k for k in keys if k not in permissions.ALL]
+    if unknown:
+        raise ValueError(f"unknown permission {unknown}")
 
     def check(ctx: Context = Depends(get_context)) -> Context:
-        if ctx.role not in allowed:
-            raise api_error("forbidden_role")
+        ctx.need(*keys)
+        return ctx
+
+    return check
+
+
+def require_any(*keys: str):
+    """Dependency: one of these permissions is enough."""
+    def check(ctx: Context = Depends(get_context)) -> Context:
+        if not any(ctx.can(k) for k in keys):
+            raise no_access(keys[0])
         return ctx
 
     return check
