@@ -77,7 +77,6 @@
 
 
   /* ---------- Admin: staff list (same data the Team screen shows) ---------- */
-  var ROLE = { owner: 'Owner', admin: 'Admin', doctor: 'Doctor', staff: 'Front desk' };
   async function loadAdminStaff() {
     var box = document.getElementById('admin-user-list'); if (!box || typeof API === 'undefined' || !API.getStaff) return;
     box.innerHTML = DS.skeleton(2, 'card');
@@ -87,10 +86,10 @@
         var n = m.full_name || m.email || '';
         var ini = n.replace(/^dr\.?\s*/i, '').split(/\s+/).map(function (w) { return w[0] || ''; }).join('').slice(0, 2).toUpperCase();
         return '<div class="ds-staff-row"><span class="ds-staff-av">' + DS.esc(ini) + '</span><span class="ds-staff-t"><b>' + DS.esc(n) + (m.you ? ' <em>You</em>' : '') +
-          '</b><small>' + DS.esc(m.email || '') + '</small></span><span class="ds-pill ' + (m.role === 'owner' || m.role === 'admin' ? 'ok' : 'info') + '">' + DS.esc(ROLE[m.role] || m.role) + '</span></div>';
+          '</b><small>' + DS.esc(m.email || '') + '</small></span><span class="ds-pill ' + (m.role === 'owner' || m.role === 'admin' ? 'ok' : 'info') + '">' + DS.esc(m.designation_label) + '</span></div>';
       }).concat((res.invites || []).map(function (i) {
-        return '<div class="ds-staff-row"><span class="ds-staff-av inv">' + DS.icon('user-plus', 16) + '</span><span class="ds-staff-t"><b>' + DS.esc(i.email) +
-          '</b><small>Invited · waiting for them to sign in</small></span><span class="ds-pill warn">' + DS.esc(ROLE[i.role] || i.role) + '</span></div>';
+        return '<div class="ds-staff-row"><span class="ds-staff-av inv">' + DS.icon('user-plus', 16) + '</span><span class="ds-staff-t"><b>' + DS.esc(i.full_name || i.email) +
+          '</b><small>Invited · waiting for them to sign in</small></span><span class="ds-pill warn">' + DS.esc(i.designation_label) + '</span></div>';
       }));
       box.innerHTML = rows.join('') || DS.empty({ icon: 'users', title: 'No team members yet', text: 'Invite a colleague from Team.' });
     } catch (e) {

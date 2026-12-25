@@ -13,11 +13,13 @@ from ..billing.store import BillingStore
 from ..documents import catalog, fields, ink, model, sample
 from ..documents.store import DocumentStore, NotFound, TooMany
 from ..repository import StaleVersion
-from ..security import Context, get_context, require
+from ..security import Context, require, require_any
 from .brand import PICTURE, _image, _upload
 
 router = APIRouter()
 manager = require("documents.design")
+# Looking at the designs, and your own signature: whoever makes documents
+reader = require_any("documents.design", "documents.plans", "documents.bills", "plans.approve")
 Kind = Literal["treatment", "appointment", "invoice", "receipt"]
 TemplateId = Field(default="", max_length=40, pattern=r"^[a-z0-9]*$")
 
@@ -170,7 +172,7 @@ CHOICES = {
 
 
 @router.get("")
-def overview(ctx: Context = Depends(get_context)):
+def overview(ctx: Context = Depends(reader)):
     st, billing = _store(ctx), BillingStore(ctx.repo)
     pad, settings, mine = letterhead.pad(ctx.repo), billing.settings(), st.signature(ctx.user_id)
     catalog.standard("invoice")  # fills the list of sections
@@ -204,7 +206,7 @@ def overview(ctx: Context = Depends(get_context)):
 
 
 @router.get("/{kind}/templates/{template}")
-def read_template(kind: Kind, template: str, ctx: Context = Depends(get_context)):
+def read_template(kind: Kind, template: str, ctx: Context = Depends(reader)):
     return _guard(lambda: _named(ctx, [_store(ctx).template(kind, template)])[0])
 
 
@@ -228,7 +230,7 @@ def _sample_page(ctx: Context, kind: str, design: dict, branding: Optional[model
 
 
 @router.post("/{kind}/preview", response_model=PreviewOut)
-def preview(kind: Kind, body: PreviewIn, ctx: Context = Depends(get_context)):
+def preview(kind: Kind, body: PreviewIn, ctx: Context = Depends(reader)):
     """The PDF of made-up records in a design that doesn't have to be saved. Saves nothing."""
     design = body.design if body.design is not None else _guard(lambda: _store(ctx).template(kind, body.template)["design"])
     page = _sample_page(ctx, kind, _design(kind, design), body.branding)
@@ -326,7 +328,7 @@ def _bad(exc: brand.BadPicture) -> HTTPException:
 
 
 @router.get("/pictures/{name}", response_class=Response)
-def read_picture(name: Literal["alt_logo", "stamp"], ctx: Context = Depends(get_context)):
+def read_picture(name: Literal["alt_logo", "stamp"], ctx: Context = Depends(reader)):
     return _image(_store(ctx).picture(name))
 
 
@@ -348,14 +350,14 @@ def delete_picture(name: Literal["alt_logo", "stamp"], ctx: Context = Depends(ma
 
 
 @router.get("/signature", response_class=Response)
-def read_signature(ctx: Context = Depends(get_context)):
+def read_signature(ctx: Context = Depends(reader)):
     """Your own. Nobody can open somebody else's."""
     saved = _store(ctx).signature(ctx.user_id)
     return _image(saved["image"] if saved else None)
 
 
 @router.put("/signature", status_code=204, openapi_extra=PICTURE)
-async def save_signature(request: Request, bills: bool = False, ctx: Context = Depends(get_context)):
+async def save_signature(request: Request, bills: bool = False, ctx: Context = Depends(reader)):
     """Your own signature, printed on the plans you approve. `bills`: the owner's is printed on invoices and receipts too."""
     try:
         image = ink.without_paper(await _upload(request))
@@ -370,7 +372,7 @@ class SignatureUse(BaseModel):
 
 
 @router.patch("/signature", status_code=204)
-def use_signature(body: SignatureUse, ctx: Context = Depends(get_context)):
+def use_signature(body: SignatureUse, ctx: Context = Depends(reader)):
     st = _store(ctx)
     saved = st.signature(ctx.user_id)
     if not saved:
@@ -380,7 +382,7 @@ def use_signature(body: SignatureUse, ctx: Context = Depends(get_context)):
 
 
 @router.delete("/signature", status_code=204)
-def delete_signature(ctx: Context = Depends(get_context)):
+def delete_signature(ctx: Context = Depends(reader)):
     _store(ctx).save_signature(ctx.user_id, None)
     ctx.audit("documents.signature_removed", "user", ctx.user_id)
 
@@ -389,12 +391,12 @@ def delete_signature(ctx: Context = Depends(get_context)):
 
 
 @router.get("/exercises")
-def list_exercises(ctx: Context = Depends(get_context)) -> List[dict]:
+def list_exercises(ctx: Context = Depends(reader)) -> List[dict]:
     return _store(ctx).media()
 
 
 @router.get("/exercises/{slug}/picture", response_class=Response)
-def exercise_picture(slug: str, ctx: Context = Depends(get_context)):
+def exercise_picture(slug: str, ctx: Context = Depends(reader)):
     return _image(_store(ctx).picture(f"exercise-{slug[:100]}"))
 
 

@@ -784,7 +784,7 @@
     var hours = c.opening_time ? fmtTime(c.opening_time) + ' – ' + fmtTime(c.closing_time) + (c.break_start ? ' (break ' + fmtTime(c.break_start) + ' – ' + fmtTime(c.break_end) + ')' : '') : '';
     var emg = [['first_aid_kit', 'First-aid kit'], ['fire_extinguisher', 'Fire extinguisher'], ['oxygen_cylinder', 'Oxygen cylinder'], ['aed', 'AED'], ['cpr_trained_staff', 'CPR trained staff']]
       .filter(function (x) { return d.emergency[x[0]]; }).map(function (x) { return x[1]; });
-    var canEdit = !p || p.my_role === 'owner' || p.my_role === 'admin';
+    var canEdit = window.Access.can('clinic.edit');
     var pillList = function (arr) { return arr.length ? '<div class="cp-chips">' + arr.map(function (s) { return '<span class="cp-chip on" style="cursor:default">' + esc(s) + '</span>'; }).join('') + '</div>' : '<p class="cp-empty">Nothing added yet.</p>'; };
 
     r.innerHTML =
@@ -828,7 +828,10 @@
     try {
       var p = await api('GET', '/profile');
       if (!S.root) return;
-      if (!p || p.status !== 'completed') return startOnboarding(p);
+      if (!p || p.status !== 'completed') {
+        if (owner()) return startOnboarding(p);
+        close(); toast('The clinic owner has not set up the clinic profile yet.'); return;
+      }
       S.profile = p; cacheProfile(p); applyBranding(p);
       renderProfile(p);
     } catch (err) {
@@ -890,6 +893,7 @@
     if (headerSub && u.full_name) headerSub.textContent = u.full_name + ' · ' + name;
   }
 
+  function owner() { return ((currentUser() || {}).clinic_role || 'owner') === 'owner'; }
   var checking = null;
   /** Called by auth.js after every sign-in or session restore. */
   function onSignedIn(user) {
@@ -906,6 +910,8 @@
           if (S.userId !== uid) return;  // signed out meanwhile
           if (p && p.status === 'completed') {
             S.profile = p; cacheProfile(p); applyBranding(p);
+          } else if (!owner()) {
+            return;   // only the owner sets up the clinic; its staff never see that
           } else if (!S.root || S.mode !== 'onboard') {
             close();
             startOnboarding(p);

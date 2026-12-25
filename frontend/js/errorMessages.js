@@ -44,6 +44,7 @@
         reset_link_invalid: 'This reset link has expired or is invalid.',
         password_reused: "Choose a password you haven't used before.",
         too_many: 'Too many attempts. Please wait a few minutes and try again.',
+        confirm_again: 'Please sign in again to confirm it is you. Then make your change.',
         clinic_updated: 'Your clinic is ready. Sign in again to see its new look.',
         server_error: GENERIC
     };

@@ -17,9 +17,9 @@
   /* ---------------- persisted state ---------------- */
   var st = { status: 'not_started', step: 0, tips_seen: [] }, uid = '', loaded = false, saveTimer = null;
   function user() { return window.currentUser || {}; }
-  function role() { return user().clinic_role || 'owner'; }
-  function clinical() { return ['owner', 'admin', 'doctor'].indexOf(role()) > -1; }
-  function canEditClinic() { return role() === 'owner' || role() === 'admin'; }
+  function can(k) { return window.Access.can(k); }
+  function clinical() { return can('assessments.view') && can('plans.view'); }
+  function canEditClinic() { return can('clinic.edit'); }
   function localKey() { return 'ds_tour_' + uid; }
   function readLocal() { try { return JSON.parse(localStorage.getItem(localKey()) || 'null'); } catch (e) { return null; } }
   function writeLocal() { try { localStorage.setItem(localKey(), JSON.stringify(st)); } catch (e) { /* private mode */ } }
@@ -78,8 +78,8 @@
       { id: 'pdf', screen: 'treatment-plan', target: '#txp-main', icon: 'file-down', title: 'PDF on your letterhead', clinical: true,
         body: 'At the bottom: the Appointment Plan with every date and time, and the treatment plan for the patient.' },
       { id: 'clinic', screen: 'dashboard', target: '[data-tour=nav-more]', icon: 'building-2', title: 'Clinic profile and settings',
-        body: (canEditClinic() ? 'More holds Clinic Profile (your logo, name and letterpad, hours, services, rooms and equipment used for the plans), Team (invite colleagues, set roles), Devices & security and Admin.'
-          : 'More holds Clinic Profile (view your clinic\'s details), Team and Devices & security. Only the owner or an admin can change the clinic profile.') + ' Help & guides is there too.' },
+        body: (canEditClinic() ? 'More holds Staff & Patient Monitoring, Staff Access & Permissions, Clinic Profile (your logo, name and letterpad, hours, services, rooms and equipment used for the plans), Team, Devices & security and Admin.'
+          : 'More holds your Staff Profile, your notifications, Team and Devices & security. The clinic owner decides what you can open.') + ' Help & guides is there too.' },
       { id: 'done', target: '#a-help', icon: 'circle-check', title: 'You\'re all set',
         body: 'Tap this help button any time for quick guides, answers to common questions, or to take this tour again.', finish: true }
     ];
@@ -233,7 +233,7 @@
   var checking = false;
   function appReady() {
     var app = $('#app-section');
-    return app && getComputedStyle(app).display !== 'none' && !$('#cp-root') && !$('.bw') && !$('.ac-bg') && !$('#view-overlay.open') && !$('#sched-overlay.open');
+    return app && getComputedStyle(app).display !== 'none' && !$('#cp-root') && !$('.bw') && !$('.ac-bg') && !$('.pg') && !$('.pg-ask') && !$('#view-overlay.open') && !$('#sched-overlay.open');
   }
   function signedIn() { var app = $('#app-section'); return !!app && getComputedStyle(app).display !== 'none'; }
   async function maybeStart() {
@@ -245,8 +245,13 @@
       // Stops waiting only if the user signs out.
       while (!appReady() && signedIn()) await new Promise(function (r) { setTimeout(r, 1000); });
       if (!appReady() || api._suppress) return;
-      var hello = window.Brand && await window.Brand.welcome(st.tips_seen);
-      if (hello) { st.tips_seen = st.tips_seen.filter(function (k) { return k.indexOf('welcome-') !== 0; }).slice(0, 29).concat(hello); save(); }
+      var joined = await window.StaffProfile.joined(st.tips_seen);      // staff who come into the clinic for the first time
+      var hello = window.Brand && await window.Brand.welcome(st.tips_seen, joined);
+      if (hello && hello.length) {
+        st.tips_seen = st.tips_seen.filter(function (k) { return k.indexOf('welcome-') !== 0; }).slice(0, 28).concat(hello); save();
+        if (joined && !joined.complete) await window.StaffProfile.open();   // until they close it
+      }
+      while (!appReady() && signedIn()) await new Promise(function (r) { setTimeout(r, 500); });
       if (!appReady() || api._suppress) return;
       if (st.status === 'not_started' || !st.status) open(0);
       else if (st.status === 'in_progress') open(Math.min(st.step || 0, STEPS().length - 1));
@@ -288,7 +293,7 @@
       'The four cards count active patients, new patients, today\'s sessions and sessions this week. Tap the (i) for what each counts.',
       'Appointments: switch Today / Tomorrow / This Week / Pick Date. View opens the patient; Reschedule changes the date and time or cancels it.',
       'New patients lists saved patients without a time. Tap Schedule, pick the date, time and session (Assessment, Session 1, Session 2...), or Start assessment if they are here now.',
-      'The trash button (bottom right) holds cancelled items for {trash} so you can restore them. The owner or an admin can change this time in Clinic Profile.'] },
+      'The trash button (bottom right) holds cancelled items for {trash} so you can restore them. The owner (or someone they allow) can change this time in Clinic Profile.'] },
     { id: 'register', icon: 'user-plus', t: 'Registering and managing patients', s: 'Add, find, view and edit patients', steps: [
       'Open Register, enter the name, age, gender and phone (required), the problem in a few words and any other details.',
       'Tap Save patient, then Book appointment. If there is no time yet, find them later under New patients on the dashboard.',
@@ -320,28 +325,29 @@
       'Treatment plan PDF opens a preview. Change the wording if needed, then tap Generate PDF.',
       'The letterhead uses your Clinic Profile and the logo under Billing → Settings. On the Android app PDFs are saved to Downloads.'] },
     { id: 'billing', icon: 'receipt-indian-rupee', t: 'Billing, invoices and payments', s: 'From a finished session to a paid invoice', steps: [
-      'First time: Billing → Settings for GST status, invoice numbers and how patients pay. Billing → Prices for what you charge. Only the owner or an admin can change these.',
+      'First time: Billing → Settings for GST status, invoice numbers and how patients pay. Billing → Prices for what you charge. Only the owner (or someone they allow) can change these.',
       'Tap Create invoice, choose the patient and tick their sessions. A session can be on one invoice only.',
       'Tap Review invoice and check every line. Generate invoice gives it a number; after that its lines can\'t change.',
       'Send invoice email attaches the PDF and shows whether it was delivered. Download PDF works without email.',
       'Record each payment as you receive it. Part payments are fine; every payment has its own receipt.',
-      'A mistake? The owner or an admin cancels the invoice, which makes a credit note, then makes a corrected one.'] },
+      'A mistake? The owner (or someone they allow) cancels the invoice, which makes a credit note, then makes a corrected one.'] },
     { id: 'admin', icon: 'building-2', t: 'Clinic profile and settings', s: 'Clinic details, team, security', steps: [
       'More → Clinic Profile: hours, services, rooms, equipment and how long cancelled appointments are kept. Plans only use equipment you have.',
       'More → PDF and Invoice Design: how your treatment plans, invoices and receipts look, with a live preview. Your signature is there too.',
-      'More → Team: invite colleagues by email and set their role (Admin, Doctor, Front desk).',
+      'More → Team: add colleagues by email and choose their designation. They sign up or sign in with that email and join your clinic by themselves.',
+      'More → Staff Access & Permissions: switch on or off what one person can open and do. It works at once.',
       'More → Devices & security: see signed-in devices, sign them out, change your password.'] }
   ];
   var FAQ = [
     ['Is a generated plan used automatically?', 'No. It is a draft until you approve it. Only the approved plan is used for appointments and PDFs.'],
     ['Why can\'t I start a treatment plan?', 'The assessment must be completed, not a draft. Finish the assessment and try again.'],
     ['How do I restore a cancelled appointment?', 'Open the trash button on the Dashboard. Cancelled items stay there for {trash}. Tap Restore: the old time comes back if it is still free, otherwise pick a new time or restore without a time.'],
-    ['Can I change how long cancelled appointments are kept?', 'Yes. The owner or an admin opens More → Clinic Profile → Edit and picks a time under "Delete cancelled appointments after". It applies to appointments cancelled from then on.'],
+    ['Can I change how long cancelled appointments are kept?', 'Yes. The owner (or someone they allow) opens More → Clinic Profile → Edit and picks a time under "Delete cancelled appointments after". It applies to appointments cancelled from then on.'],
     ['Who can see my patients?', 'Only people in your clinic\'s team. Each clinic\'s data is kept separate, and you can sign out any device from Devices & security.'],
     ['What can front-desk staff do?', 'Register patients, manage appointments, make invoices and record payments. Assessments and treatment plans are for owners, admins and doctors.'],
     ['Can I use voice instead of typing?', 'Yes. In Assess choose Voice notes, record or upload audio, and your words appear in a box. Proceed shows a few details you may want to add; you can add them or just continue.'],
-    ['Can I edit an invoice after generating it?', 'No, so your records stay correct for tax. The owner or an admin can cancel it, which makes a credit note, and then make a corrected invoice.'],
-    ['Can I change how invoices and treatment plans look?', 'Yes. The owner or an admin opens More → PDF and Invoice Design, picks a ready-made design or changes sections, colours, fonts and texts, and presses Save Changes. New PDFs are printed with it. Reset to Standard goes back at any time.'],
+    ['Can I edit an invoice after generating it?', 'No, so your records stay correct for tax. The owner (or someone they allow) can cancel it, which makes a credit note, and then make a corrected invoice.'],
+    ['Can I change how invoices and treatment plans look?', 'Yes. The owner (or someone they allow) opens More → PDF and Invoice Design, picks a ready-made design or changes sections, colours, fonts and texts, and presses Save Changes. New PDFs are printed with it. Reset to Standard goes back at any time.'],
     ['How do I see the tour again?', 'Open Help & guides and tap Restart the tour.']
   ];
   var helpRoot = null;

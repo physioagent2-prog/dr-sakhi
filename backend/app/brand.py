@@ -170,6 +170,14 @@ def _open(data: bytes) -> Image.Image:
         raise BadPicture("Please choose a PNG or JPEG picture.") from None
 
 
+def face_picture(data: bytes) -> bytes:
+    """A person's photo: the middle square, small enough to keep in the database."""
+    square = ImageOps.fit(_open(data).convert("RGBA"), (320, 320), Image.Resampling.LANCZOS, centering=(0.5, 0.4))
+    paper = Image.new("RGB", square.size, "white")
+    paper.paste(square, mask=square.getchannel("A"))
+    return _bytes(paper, "JPEG", quality=84)
+
+
 def _bytes(picture: Image.Image, kind: str, **options) -> bytes:
     out = io.BytesIO()
     picture.save(out, kind, **options)

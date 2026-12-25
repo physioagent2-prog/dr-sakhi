@@ -228,6 +228,6 @@ def overrides_for(designation: str, on: Iterable[str]) -> Dict[str, bool]:
 
 def shown(member: dict) -> dict:
     """What the signed-in person's own app gets, to show only what works."""
-    d = designation_of(member)
-    return {"designation": d.key if d else "owner", "title": title_of(member), "permissions": sorted(granted(member)),
+    d, on = designation_of(member), granted(member)
+    return {"designation": d.key if d else "owner", "title": title_of(member), "permissions": sorted(on), "denied": sorted(ALL - on),
             "version": int(member.get("access_version") or 0)}

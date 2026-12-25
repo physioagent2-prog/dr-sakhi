@@ -17,7 +17,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from .. import permissions, repository
+from .. import permissions, repository, team
 from ..security import Context, require, require_any, require_recent_auth
 from .patients import stale
 
@@ -40,6 +40,7 @@ class MemberAccess(BaseModel):
     user_id: str
     full_name: str = ""
     email: str = ""
+    photo: str = ""
     designation: str = ""
     designation_label: str = ""
     owner: bool = False
@@ -60,11 +61,12 @@ class MemberAccessDetail(MemberAccess):
     locked: List[str] = Field(default=[], description="Switches the caller can't change, because they don't have them")
 
 
-def _row(ctx: Context, m: dict) -> dict:
+def _row(ctx: Context, m: dict, profile: Optional[dict] = None) -> dict:
     d = permissions.designation_of(m)
     on = permissions.granted(m)
     custom = bool(d) and on != d.defaults
     return {"user_id": m["user_id"], "full_name": m.get("full_name", ""), "email": m.get("email", ""),
+            "photo": (profile or {}).get("photo", ""),
             "designation": d.key if d else "owner", "designation_label": permissions.title_of(m), "owner": d is None,
             "you": m["user_id"] == ctx.user_id, "can_change": _may_change(ctx, m), "custom": custom, "enabled": len(on),
             "status": "full" if d is None else "none" if not on else "custom" if custom else "default",
@@ -74,7 +76,8 @@ def _row(ctx: Context, m: dict) -> dict:
 
 def _detail(ctx: Context, m: dict) -> dict:
     d = permissions.designation_of(m)
-    return {**_row(ctx, m), "on": sorted(permissions.granted(m)), "defaults": sorted(d.defaults if d else permissions.ALL),
+    return {**_row(ctx, m, team.profile(ctx.repo, m["user_id"])), "on": sorted(permissions.granted(m)),
+            "defaults": sorted(d.defaults if d else permissions.ALL),
             "locked": [] if ctx.is_owner else sorted(permissions.ALL - _can_give(ctx))}
 
 
@@ -144,7 +147,8 @@ def catalogue(ctx: Context = Depends(require("staff.view"))):
 
 @router.get("/staff", response_model=List[MemberAccess])
 def list_access(ctx: Context = Depends(require_any("access.manage", "access.history"))):
-    rows = [_row(ctx, m) for m in ctx.repo.list_staff() if m.get("status", "active") == "active"]
+    photos = team.profiles(ctx.repo)
+    rows = [_row(ctx, m, photos.get(m["user_id"])) for m in ctx.repo.list_staff() if m.get("status", "active") == "active"]
     return sorted(rows, key=lambda r: (not r["owner"], r["full_name"].lower()))
 
 

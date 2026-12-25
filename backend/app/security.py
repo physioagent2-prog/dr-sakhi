@@ -104,6 +104,7 @@ class Context:
     session_id: str
     auth_ts: int
     ip: str = ""
+    google: bool = False                                        # signed in with Google: may have no password here
     member: dict = field(default_factory=dict, repr=False)      # their membership, read for this request
     allowed: FrozenSet[str] = frozenset()                       # see app/permissions.py
     _repo: Optional[repository.ClinicRepo] = field(default=None, repr=False)
@@ -206,6 +207,7 @@ def get_context(request: Request, creds: HTTPAuthorizationCredentials = Depends(
         allowed=permissions.granted(member),
         session_id=session["id"],
         auth_ts=int(session.get("auth_ts") or 0),
+        google=bool(session.get("google_username")),
         ip=client_ip(request),
     )
 
@@ -243,5 +245,7 @@ def require_any(*keys: str):
 def require_recent_auth(ctx: Context = Depends(get_context)) -> Context:
     """Dependency for sensitive actions: the password must have been entered in the last REAUTH_MINUTES."""
     if time.time() - ctx.auth_ts > get_settings().REAUTH_MINUTES * 60:
-        raise api_error("reauth_required")
+        err = api_error("reauth_required")
+        err.detail = {**err.detail, "google": ctx.google}
+        raise err
     return ctx

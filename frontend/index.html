@@ -886,26 +886,30 @@
             <div id="admin" class="section">
                 <div class="ds-page-head">
                     <span class="ds-ph-ic" data-ds-icon="shield-check" data-size="22"></span>
-                    <div><h2>Clinic administration</h2><p>Your team, clinic details and account security in one place. Changes need an owner or admin role.</p></div>
+                    <div><h2>Clinic administration</h2><p>Your team, clinic details and account security in one place.</p></div>
                 </div>
                 <div class="ds-admin-grid">
-                    <button type="button" class="ds-admin-tile" onclick="window.ClinicProfile && ClinicProfile.openProfile()">
+                    <button type="button" class="ds-admin-tile" data-can="clinic.view" onclick="window.ClinicProfile && ClinicProfile.openProfile()">
                         <span class="ds-admin-ic" data-ds-icon="building-2" data-size="22"></span>
                         <b>Clinic Profile</b><small>Hours, services, rooms and equipment used for plans</small>
                     </button>
-                    <button type="button" class="ds-admin-tile" onclick="window.AccountScreens && AccountScreens.openTeam()">
+                    <button type="button" class="ds-admin-tile" data-can="staff.view" onclick="Team.open()">
                         <span class="ds-admin-ic blue" data-ds-icon="users" data-size="22"></span>
-                        <b>Team</b><small>Invite colleagues and set their roles</small>
+                        <b>Team</b><small>Who works here, and their designations</small>
+                    </button>
+                    <button type="button" class="ds-admin-tile" data-can="access.manage" onclick="Access.open()">
+                        <span class="ds-admin-ic" data-ds-icon="shield-check" data-size="22"></span>
+                        <b>Staff Access &amp; Permissions</b><small>What each person can open and do</small>
                     </button>
                     <button type="button" class="ds-admin-tile" onclick="window.AccountScreens && AccountScreens.openSecurity()">
                         <span class="ds-admin-ic coral" data-ds-icon="monitor-smartphone" data-size="22"></span>
                         <b>Devices &amp; security</b><small>Signed-in devices and password</small>
                     </button>
                 </div>
-                <div class="card-white ds-admin-staff">
+                <div class="card-white ds-admin-staff" data-can="staff.view">
                     <div class="ds-card-head">
                         <div><h2><span class="ds-h-ic" data-ds-icon="users" data-size="18"></span>Manage Staff</h2><p>Everyone who can sign in to this clinic</p></div>
-                        <button type="button" class="ds-btn ds-btn-soft" onclick="window.AccountScreens && AccountScreens.openTeam()">Manage</button>
+                        <button type="button" class="ds-btn ds-btn-soft" data-can="staff.manage" onclick="Team.open()">Manage</button>
                     </div>
                     <div id="admin-user-list"></div>
                 </div>
@@ -1130,28 +1134,32 @@
 
     <!-- Auth module must load before app.js -->
     <div id="auth-toast" class="auth-toast" role="status" aria-live="polite"></div>
-    <script src="js/errorMessages.js?v=3"></script>
-    <script src="js/auth.js?v=12"></script>
-    <script src="js/api.js?v=1009"></script>
-    <script src="js/brand.js?v=2"></script>
+    <script src="js/errorMessages.js?v=4"></script>
+    <script src="js/auth.js?v=13"></script>
+    <script src="js/api.js?v=1010"></script>
+    <script src="js/brand.js?v=3"></script>
     <script src="js/slots.js?v=2"></script>
     <script src="js/assessment-fields.js?v=1"></script>
     <script src="js/assessment-form.js?v=1"></script>
     <script src="js/assessment-note.js?v=2"></script>
     <script src="js/app.js?v=1016"></script>
-    <script src="js/ui-kit.js?v=7"></script>
-    <script src="js/ui-enhance.js?v=2"></script>
+    <script src="js/ui-kit.js?v=8"></script>
+    <script src="js/page.js?v=1"></script>
+    <script src="js/access.js?v=1"></script>
+    <script src="js/team.js?v=1"></script>
+    <script src="js/staff-profile.js?v=1"></script>
+    <script src="js/ui-enhance.js?v=3"></script>
     <script src="js/scheduler-fix.js?v=1001"></script>
-    <script src="js/android.js?v=1013"></script>
-    <script src="js/clinic-profile.js?v=11"></script>
-    <script src="js/account.js?v=3"></script>
+    <script src="js/android.js?v=1014"></script>
+    <script src="js/clinic-profile.js?v=12"></script>
+    <script src="js/account.js?v=4"></script>
     <script src="js/plan-schedule.js?v=1"></script>
     <script src="js/treatment-ai.js?v=9"></script>
     <script src="js/scan-parse.js?v=2"></script>
     <script src="js/assessment-scan.js?v=5"></script>
     <script src="js/billing.js?v=5"></script>
     <script src="js/doc-designer.js?v=1"></script>
-    <script src="js/tour.js?v=13"></script>
+    <script src="js/tour.js?v=14"></script>
 
     <!-- TRASH BIN FAB -->
     <div id="trash-fab" class="trash-fab" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 2 months">
@@ -1203,6 +1211,7 @@
     <link rel="stylesheet" href="css/scan.css?v=4">
     <link rel="stylesheet" href="css/billing.css?v=4">
     <link rel="stylesheet" href="css/designer.css?v=1">
+    <link rel="stylesheet" href="css/staff.css?v=1">
     <link rel="stylesheet" href="css/webview-fix.css?v=2">
     <script>
       /* Real window height for layouts (see css/webview-fix.css). */

@@ -297,12 +297,8 @@ const API = {
     },
     async reauth(password) { return this._fetch('/auth/reauth', 'POST', { password }); },
 
-    // TEAM
+    // TEAM (more in team.js and access.js)
     async getStaff() { return this._fetch('/clinic/staff', 'GET'); },
-    async inviteStaff(email, role) { return this._fetch('/clinic/staff/invites', 'POST', { email, role }); },
-    async cancelInvite(email) { return this._fetch(`/clinic/staff/invites/${encodeURIComponent(email)}`, 'DELETE'); },
-    async changeStaffRole(userId, role) { return this._fetch(`/clinic/staff/${encodeURIComponent(userId)}`, 'PATCH', { role }); },
-    async removeStaff(userId) { return this._fetch(`/clinic/staff/${encodeURIComponent(userId)}`, 'DELETE'); },
     async acceptInvite(clinicId) { return this._fetch('/clinic/invites/accept', 'POST', { clinic_id: clinicId }); },
 
     // PATIENTS (the whole clinic's patients)
@@ -684,6 +680,7 @@ const API = {
             netErr.code = 'network';
             throw netErr;
         }
+        if (needsAuth && window.Access) window.Access.seen(response.headers.get('X-Access-Version'));
         if (response.status === 204) return null;
         const data = await response.json().catch(() => null);
         if (!response.ok) {

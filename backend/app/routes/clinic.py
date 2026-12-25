@@ -14,7 +14,7 @@ from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
 
-from .. import permissions, repository, sessions
+from .. import permissions, repository, sessions, team
 from ..clinic_models import ClinicDraftIn, ClinicProfile, ClinicProfileIn, missing_required
 from ..error_messages import api_error
 from ..schemas import TokenResponse
@@ -66,6 +66,8 @@ class StaffMemberOut(BaseModel):
     status: str = "active"
     created_at: str = ""
     you: bool = False
+    photo: str = ""
+    profile_complete: bool = False
     designation: str = ""
     designation_label: str = ""
 
@@ -159,7 +161,8 @@ def save_profile(body: ClinicProfileIn, ctx: Context = Depends(get_context), use
 
 @router.get("/staff", response_model=StaffList, description="Everyone in the clinic, and invites not accepted yet.")
 def list_staff(ctx: Context = Depends(get_context)):
-    members = [_out(ctx, m) for m in ctx.repo.list_staff() if m.get("status", "active") == "active"
+    profiles = team.profiles(ctx.repo)
+    members = [_out(ctx, m, profiles.get(m["user_id"])) for m in ctx.repo.list_staff() if m.get("status", "active") == "active"
                and (m["user_id"] == ctx.user_id or ctx.can("staff.view"))]
     order = {r: i for i, r in enumerate(repository.ROLES)}
     members.sort(key=lambda m: (order.get(m["role"], 9), m.get("full_name", "").lower()))
@@ -172,8 +175,9 @@ def _named(m: dict) -> dict:
     return {**m, "designation": d.key if d else "owner", "designation_label": permissions.title_of(m)}
 
 
-def _out(ctx: Context, m: dict) -> dict:
-    return {**_named(m), "you": m["user_id"] == ctx.user_id}
+def _out(ctx: Context, m: dict, profile: Optional[dict] = None) -> dict:
+    p = profile or {}
+    return {**_named(m), "you": m["user_id"] == ctx.user_id, "photo": p.get("photo", ""), "profile_complete": bool(p.get("complete"))}
 
 
 def _may_give(ctx: Context, designation: str) -> None:
