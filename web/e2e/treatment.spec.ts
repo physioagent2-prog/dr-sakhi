@@ -115,6 +115,15 @@ test("from choosing a patient to the appointment plan PDF", async ({ page }) => 
   await expect(page.locator("#txp-save-state")).toHaveText("Saved");
   for (const [tab, name] of [["Phases", "8-phases"], ["Home programme", "8-home"], ["Safety", "8-safety"]]) { await page.getByRole("tab", { name: tab }).click(); await shot(page, name, "#txp-editor"); }
 
+  // "None" with more words is not missing equipment; a real gap is advice the doctor may overrule (below)
+  await page.getByRole("tab", { name: "Exercises" }).click();
+  const uses = page.locator('[data-bind="exercises.0.equipment"]');
+  await uses.fill("None (use soft ball if putty unavailable)"); await uses.blur();
+  await expect(page.locator("#txp-save-state")).toHaveText("Saved");
+  await expect(page.locator("#txp-editor .txp-flag")).toHaveCount(0);
+  await uses.fill("Therapy putty"); await uses.blur();
+  await expect(page.locator("#txp-editor > .txp-flag.amber")).toContainText("Therapy putty");
+
   // approve with the fee
   await page.click("#txp-approve");
   await expect(page.locator("#txa")).toContainText(c.name);
@@ -125,7 +134,23 @@ test("from choosing a patient to the appointment plan PDF", async ({ page }) => 
   await expect(page.locator("#txa")).toContainText("not a payment received");
   await shot(page, "9-approve");
   await page.click("#txa-ok");
+  await expect(page.locator("#txa-notes")).toContainText("Please check these exercises");
+  await expect(page.locator("#txa-notes")).toContainText("Equipment not available: Therapy putty");
+  await expect(page.locator("#txa-msg")).toBeEmpty();
+  await expect(page.locator("#txa-ok")).toHaveText("Approve anyway");
+  await expect(page.locator("#txp-state")).not.toHaveText("Approved");
+  await shot(page, "9-notes");
+  // the exercises are one tap away, and coming back asks again
+  await page.locator("#txa-notes").getByText("Go to the exercises").click();
+  await expect(page.locator("#txa")).toHaveCount(0);
+  await expect(page.locator(".txp-ex").first()).toBeVisible();
+  await page.click("#txp-approve");
+  await page.fill("#txa-fee", "500");
+  await page.click("#txa-ok");
+  await expect(page.locator("#txa-ok")).toHaveText("Approve anyway");
+  await page.click("#txa-ok");
   await expect(page.locator("#txp-state")).toHaveText("Approved");
+  await expect(page.locator("#txp-editor > .txp-flag")).toHaveCount(0);
 
   // staff member: everyone in the clinic, one chosen
   await expect(page.locator(".txs-card")).toContainText([c.neha]);

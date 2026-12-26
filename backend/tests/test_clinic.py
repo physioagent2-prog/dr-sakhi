@@ -117,3 +117,102 @@ def test_old_clinic_setup_record_becomes_a_draft(client, auth):
     assert got["equipment"][0]["name"] == "IFT" and got["home_visit"]["available"] is True
     saved = client.put("/api/clinic/profile", headers=auth, json=FULL).json()
     assert saved["id"] == user["id"] and saved["status"] == "completed"
+
+
+# ---------- one team (Clinic Profile > Team) ----------
+
+def team(client, auth):
+    return client.get("/api/clinic/staff", headers=auth).json()
+
+
+def assignable(client, auth):
+    """Who can take a patient, by name: (id, qualification)."""
+    from app import scheduling
+    clinic = client.get("/api/clinic/profile", headers=auth).json()["id"]
+    return {m["name"]: (m["id"], m["qualification"]) for m in scheduling.members(repository.ClinicRepo(clinic))}
+
+
+def test_old_list_gives_access_one_by_one(client, auth):
+    listed = [{"name": "Dr. Rao", "role": "Physiotherapist", "qualification": "MPT", "experience_years": 6},
+              {"name": "Asha Desk", "role": "Receptionist", "email": "Asha@example.com", "phone": "+91 98000 00001"},
+              {"name": "Ramu", "role": "Support staff"}]
+    client.put("/api/clinic/profile", headers=auth, json={**FULL, "staff": listed})
+    before = assignable(client, auth)
+    got = team(client, auth)
+    assert [(x["full_name"], x["email"], x["designation"], x["designation_label"]) for x in got["listed"]] == [
+        ("Dr. Rao", "", "physiotherapist", "Physiotherapist"), ("Asha Desk", "asha@example.com", "front_desk", "Receptionist"),
+        ("Ramu", "", "other", "Support staff")]
+    assert got["invites"] == [] and len(got["members"]) == 1          # nobody has access by themselves
+
+    # An email makes the difference: the same person, the same id, now waiting for their first sign-in
+    rao = got["listed"][0]
+    r = client.post("/api/clinic/staff/invites", headers=auth, json={
+        "email": "rao@example.com", "full_name": "Dr. Suresh Rao", "designation": "physiotherapist", "qualification": rao["qualification"],
+        "experience_years": rao["experience_years"], "listed_id": rao["id"]})
+    assert r.status_code == 201, r.text
+    got = team(client, auth)
+    assert [x["full_name"] for x in got["listed"]] == ["Asha Desk", "Ramu"]
+    assert (got["invites"][0]["qualification"], got["invites"][0]["experience_years"]) == ("MPT", 6)
+    assert assignable(client, auth)["Dr. Suresh Rao"] == before["Dr. Rao"]
+
+    theirs = signup(client, "rao@example.com")
+    me = client.get("/api/auth/me", headers=theirs).json()
+    assert me["access"]["designation"] == "physiotherapist"
+    got = team(client, auth)
+    member = next(m for m in got["members"] if m["email"] == "rao@example.com")
+    assert got["invites"] == [] and member["qualification"] == "MPT"
+    assert assignable(client, auth)["Dr. Suresh Rao"] == before["Dr. Rao"]
+
+    # Removed: no access, no name to give patients to, and not back on the old list either
+    assert client.delete(f"/api/clinic/staff/{member['user_id']}", headers=auth).status_code == 204
+    assert client.get("/api/clinic/profile", headers=theirs).status_code == 401
+    assert "Dr. Suresh Rao" not in assignable(client, auth) and "Dr. Rao" not in assignable(client, auth)
+    assert [x["full_name"] for x in team(client, auth)["listed"]] == ["Asha Desk", "Ramu"]
+    # added again later: still the same person for their patients
+    client.post("/api/clinic/staff/invites", headers=auth, json={"email": "rao@example.com", "full_name": "Suresh Rao"})
+    assert assignable(client, auth)["Suresh Rao"][0] == before["Dr. Rao"][0]
+
+
+def test_someone_who_was_only_added_can_get_patients_and_be_taken_back(client, auth):
+    client.put("/api/clinic/profile", headers=auth, json={**FULL, "staff": []})
+    add = {"email": "nina@example.com", "full_name": "Nina Kapoor", "designation": "physiotherapist", "qualification": "BPT"}
+    client.post("/api/clinic/staff/invites", headers=auth, json=add)
+    first = assignable(client, auth)["Nina Kapoor"]
+    assert first[1] == "BPT"
+    client.post("/api/clinic/staff/invites", headers=auth, json={**add, "full_name": "Nina K"})        # corrected before they came
+    assert [i["full_name"] for i in team(client, auth)["invites"]] == ["Nina K"]
+    signup(client, "nina@example.com")
+    assert assignable(client, auth)["Nina K"] == first
+    nina = next(m for m in team(client, auth)["members"] if not m["you"])
+    r = client.patch(f"/api/clinic/staff/{nina['user_id']}", headers=auth, json={"qualification": "MPT", "experience_years": 4})
+    assert (r.json()["qualification"], r.json()["experience_years"], r.json()["designation"]) == ("MPT", 4, "physiotherapist")
+
+    client.post("/api/clinic/staff/invites", headers=auth, json={"email": "late@example.com", "full_name": "Late"})
+    assert client.delete("/api/clinic/staff/invites/late@example.com", headers=auth).status_code == 204
+    assert "Late" not in assignable(client, auth)
+
+
+def test_a_name_leaves_the_old_list_and_the_profile_page_keeps_it(client, auth):
+    saved = client.put("/api/clinic/profile", headers=auth, json=FULL).json()
+    # The profile page no longer sends the team: what is there stays
+    page = {k: v for k, v in FULL.items() if k != "staff"}
+    saved = client.put("/api/clinic/profile", headers=auth, json={**page, "version": saved["version"]}).json()
+    assert [s["name"] for s in saved["staff"]] == ["Dr. Rao"]
+
+    rao = team(client, auth)["listed"][0]
+    assert client.post("/api/clinic/staff/invites", headers=auth, json={"email": "x@example.com",
+                                                                            "listed_id": "mnobody"}).status_code == 404
+    r = client.delete(f"/api/clinic/staff/listed/{rao['id']}", headers=auth)
+    assert r.json() == {"version": saved["version"] + 1}
+    assert team(client, auth)["listed"] == [] and "Dr. Rao" not in assignable(client, auth)
+    assert client.delete(f"/api/clinic/staff/listed/{rao['id']}", headers=auth).status_code == 404
+    assert client.put("/api/clinic/profile", headers=auth, json={**page, "version": r.json()["version"]}).status_code == 200
+
+
+def test_only_who_manages_the_team_sees_the_old_list(client, auth):
+    client.put("/api/clinic/profile", headers=auth, json=FULL)
+    client.post("/api/clinic/staff/invites", headers=auth, json={"email": "desk@example.com", "designation": "front_desk"})
+    desk = signup(client, "desk@example.com")
+    got = team(client, desk)
+    assert got["listed"] == [] and got["invites"] == []
+    assert client.delete("/api/clinic/staff/listed/mx", headers=desk).status_code == 403

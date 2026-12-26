@@ -71,7 +71,7 @@
       load, tab: b => { tab = b.dataset.id; load(); },
       person: b => openPerson(b.dataset.id),
       find: b => { query = b.value; list(); },
-      team: () => window.Team.open(load),
+      team: () => window.ClinicProfile.openTeam(open),
     } });
     await load();
   }

@@ -140,8 +140,6 @@
 .cp-pill{background:var(--cp-chip);color:var(--cp-mid);border-radius:99px;padding:6px 12px;font-size:13px;font-weight:500}
 
 /* staff members */
-.cp-member{border:1px solid var(--cp-ln);border-radius:14px;padding:12px;margin-bottom:10px;background:#fbfdfe}
-.cp-member-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px;font-weight:600;color:var(--cp-navy)}
 
 /* collapsible optional sections */
 .cp-more{border:0;background:transparent;font:inherit;width:100%;display:flex;align-items:center;gap:8px;padding:0;cursor:pointer;color:var(--cp-navy);font-size:15px;font-weight:600;text-align:left}

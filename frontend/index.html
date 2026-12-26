@@ -12,8 +12,8 @@
     <link rel="stylesheet" href="css/style.css?v=13">
     <link rel="stylesheet" href="css/scheduler-fix.css?v=12">
     <link rel="stylesheet" href="css/auth.css?v=4">
-    <link rel="stylesheet" href="css/clinic.css?v=3">
-    <link rel="stylesheet" href="css/treatment-ai.css?v=7">
+    <link rel="stylesheet" href="css/clinic.css?v=4">
+    <link rel="stylesheet" href="css/treatment-ai.css?v=8">
     <link rel="preload" href="fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 
     <script>
@@ -25,10 +25,72 @@
     <style>
         .auth-view { display: none !important; }
         .auth-view.active { display: block !important; }
+        /* Assessment form */
+        .as-existing-banner{margin-top:14px;padding:10px 14px;border-radius:10px;font-size:13px;line-height:1.45;color:#2d3748;border:1px solid #e2e8f0;background:#f7fafc}
+        .as-existing-banner.draft{background:#fffaf0;border-color:#fbd38d;color:#7b341e}
+        .as-existing-banner.done{background:#f0fff4;border-color:#9ae6b4;color:#22543d}
+        .as-existing-banner.new{background:#ebf8ff;border-color:#bee3f8;color:#2a4365}
+        .as-session-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+        .as-chip{border:1px solid #cbd5e0;background:#fff;color:#2d3748;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+        .as-chip.draft{background:#fffaf0;border-color:#f6ad55;color:#9c4221}
+        .as-chip.done{background:#f0fff4;border-color:#68d391;color:#22543d}
+        .as-chip.on{outline:2px solid var(--ds-p-400);outline-offset:1px}
+        span.as-chip{cursor:default}
+        .btn-draft{background:#fff!important;color:var(--ds-p-800)!important;border:1.5px solid var(--ds-p-800)!important;box-shadow:none!important}
+        .vp-as-card{border:1px solid #e2e8f0;border-radius:12px;margin-bottom:10px;background:#fff;overflow:hidden}
+        .vp-as-head{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer}
+        .vp-as-head .vp-h-info{flex:1;min-width:0}
+        .vp-as-head .vp-h-info div:first-child{font-weight:600;font-size:13px;color:var(--ds-p-800)}
+        .vp-as-head .vp-h-info div:last-child{font-size:11px;color:#718096;margin-top:2px}
+        .vp-as-caret{color:#718096;font-size:14px}
+        .vp-as-body{padding:4px 14px 14px;border-top:1px solid #edf2f7}
+        .vp-as-row{padding:8px 0;border-bottom:1px dashed #edf2f7}
+        .vp-as-row .vp-field-val{font-size:13px;white-space:pre-wrap;word-break:break-word}
+        .vp-as-notes{max-height:220px;overflow:auto;background:#f8fafc;border-radius:8px;padding:8px}
+        .vp-as-rom{width:100%;border-collapse:collapse;font-size:12px}
+        .vp-as-rom th,.vp-as-rom td{border:1px solid #edf2f7;padding:4px 6px;text-align:left}
+        .vp-as-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+        /* Until the app or the sign-in page is ready (js/auth.js): the clinic's logo on a quiet page, only when it takes a moment */
+        html { background: var(--ds-bg, #F3F8FC); }
+        #opening { display: none; }
+        html.opening #opening { position: fixed; inset: 0; z-index: 100001; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; background: var(--ds-bg, #F3F8FC); }
+        #opening > * { opacity: 0; animation: openingIn .3s ease .35s forwards; }
+        #opening .ds-brand-tile { display: none; width: calc(92px * var(--brand-wide, 1)); max-width: 200px; height: 92px; border-radius: 26px; }
+        html[style*="--brand-logo"] #opening .ds-brand-tile { display: flex; }
+        #opening .bar { position: relative; width: 92px; height: 4px; border-radius: 4px; overflow: hidden; background: rgba(90, 110, 130, .18); }
+        #opening .bar::after { content: ''; position: absolute; inset: 0; width: 40%; border-radius: 4px; background: #8FA3B5; animation: openingBar 1.1s ease-in-out infinite; }
+        html[style*="--brand-logo"] #opening .bar::after { background: var(--ds-p-500); }
+        @keyframes openingIn { to { opacity: 1; } }
+        @keyframes openingBar { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+        /* Just signed out: the sign-in page is there from the first moment, and nothing else is */
+        html.signin #auth-page { display: flex !important; }
+        html.leaving body > *:not(#auth-page) { display: none !important; }
+        html.leaving #auth-page { pointer-events: none; }
     </style>
+    <script>
+        (function () { var out = null; try { out = sessionStorage.getItem('drsakhi_logout_reason'); } catch (e) {}
+            document.documentElement.classList.add(out && /^(\?signedout=\d+)?$/.test(location.search + location.hash) ? 'signin' : 'opening'); })();
+    </script>
 </head>
 
 <body>
+    <!-- Design system: after everything in the head, so it layers over the older styles, and before the page, so nothing is drawn without it -->
+    <link rel="stylesheet" href="css/premium.css?v=16">
+    <link rel="stylesheet" href="css/scan.css?v=4">
+    <link rel="stylesheet" href="css/billing.css?v=4">
+    <link rel="stylesheet" href="css/designer.css?v=1">
+    <link rel="stylesheet" href="css/staff.css?v=3">
+    <link rel="stylesheet" href="css/webview-fix.css?v=2">
+    <script>
+      /* Real window height for layouts (see css/webview-fix.css). */
+      (function () {
+        function setH() { var v = window.visualViewport, root = document.documentElement; if (window.innerHeight <= 200 && root.style.getPropertyValue('--app-h')) return;
+          var h = [window.innerHeight, root.clientHeight, v && v.height, screen.availHeight].filter(function (x) { return x > 200; })[0]; if (h) root.style.setProperty('--app-h', h + 'px'); }
+        setH(); window.addEventListener('resize', setH); window.addEventListener('orientationchange', function () { setTimeout(setH, 300); });
+        document.addEventListener('visibilitychange', setH);
+      })();
+    </script>
+    <div id="opening" role="status" aria-label="Opening"><span class="ds-brand-tile"><i class="ds-brand-mark"></i></span><span class="bar"></span></div>
 
     <!-- AUTHENTICATION PAGE — Professional Multi-View Auth -->
     <div id="auth-page" class="auth-page" style="display:none;">
@@ -718,32 +780,6 @@
                             <!-- Original pages scanned for this assessment (js/assessment-scan.js) -->
                             <div id="as-scan-panel" class="scan-panel" style="display:none;"></div>
                         </div>
-                        <style>
-                            .as-existing-banner{margin-top:14px;padding:10px 14px;border-radius:10px;font-size:13px;line-height:1.45;color:#2d3748;border:1px solid #e2e8f0;background:#f7fafc}
-                            .as-existing-banner.draft{background:#fffaf0;border-color:#fbd38d;color:#7b341e}
-                            .as-existing-banner.done{background:#f0fff4;border-color:#9ae6b4;color:#22543d}
-                            .as-existing-banner.new{background:#ebf8ff;border-color:#bee3f8;color:#2a4365}
-                            .as-session-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-                            .as-chip{border:1px solid #cbd5e0;background:#fff;color:#2d3748;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
-                            .as-chip.draft{background:#fffaf0;border-color:#f6ad55;color:#9c4221}
-                            .as-chip.done{background:#f0fff4;border-color:#68d391;color:#22543d}
-                            .as-chip.on{outline:2px solid var(--ds-p-400);outline-offset:1px}
-                            span.as-chip{cursor:default}
-                            .btn-draft{background:#fff!important;color:var(--ds-p-800)!important;border:1.5px solid var(--ds-p-800)!important;box-shadow:none!important}
-                            .vp-as-card{border:1px solid #e2e8f0;border-radius:12px;margin-bottom:10px;background:#fff;overflow:hidden}
-                            .vp-as-head{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer}
-                            .vp-as-head .vp-h-info{flex:1;min-width:0}
-                            .vp-as-head .vp-h-info div:first-child{font-weight:600;font-size:13px;color:var(--ds-p-800)}
-                            .vp-as-head .vp-h-info div:last-child{font-size:11px;color:#718096;margin-top:2px}
-                            .vp-as-caret{color:#718096;font-size:14px}
-                            .vp-as-body{padding:4px 14px 14px;border-top:1px solid #edf2f7}
-                            .vp-as-row{padding:8px 0;border-bottom:1px dashed #edf2f7}
-                            .vp-as-row .vp-field-val{font-size:13px;white-space:pre-wrap;word-break:break-word}
-                            .vp-as-notes{max-height:220px;overflow:auto;background:#f8fafc;border-radius:8px;padding:8px}
-                            .vp-as-rom{width:100%;border-collapse:collapse;font-size:12px}
-                            .vp-as-rom th,.vp-as-rom td{border:1px solid #edf2f7;padding:4px 6px;text-align:left}
-                            .vp-as-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-                        </style>
                     </div>
                 </div>
 
@@ -900,11 +936,7 @@
                 <div class="ds-admin-grid">
                     <button type="button" class="ds-admin-tile" data-can="clinic.view" onclick="window.ClinicProfile && ClinicProfile.openProfile()">
                         <span class="ds-admin-ic" data-ds-icon="building-2" data-size="22"></span>
-                        <b>Clinic Profile</b><small>Hours, services, rooms and equipment used for plans</small>
-                    </button>
-                    <button type="button" class="ds-admin-tile" data-can="staff.view" onclick="Team.open()">
-                        <span class="ds-admin-ic blue" data-ds-icon="users" data-size="22"></span>
-                        <b>Team</b><small>Who works here, and their designations</small>
+                        <b>Clinic Profile</b><small>Logo, hours, services, equipment and your team</small>
                     </button>
                     <button type="button" class="ds-admin-tile" data-can="access.manage" onclick="Access.open()">
                         <span class="ds-admin-ic" data-ds-icon="shield-check" data-size="22"></span>
@@ -914,13 +946,6 @@
                         <span class="ds-admin-ic coral" data-ds-icon="monitor-smartphone" data-size="22"></span>
                         <b>Devices &amp; security</b><small>Signed-in devices and password</small>
                     </button>
-                </div>
-                <div class="card-white ds-admin-staff" data-can="staff.view">
-                    <div class="ds-card-head">
-                        <div><h2><span class="ds-h-ic" data-ds-icon="users" data-size="18"></span>Manage Staff</h2><p>Everyone who can sign in to this clinic</p></div>
-                        <button type="button" class="ds-btn ds-btn-soft" data-can="staff.manage" onclick="Team.open()">Manage</button>
-                    </div>
-                    <div id="admin-user-list"></div>
                 </div>
             </div>
 
@@ -1099,7 +1124,7 @@
                     <div id="status-hint" style="font-size:11px; color:var(--color-text-secondary); margin-top:8px; min-height:16px;"></div>
                 </div>
 
-                <div>
+                <div id="sched-session-part">
                     <div class="sched-section-title">5. Session</div>
                     <select id="sched-session-number" aria-label="Session" onchange="updateSummary()" class="reg-input" style="width:100%; margin-top:6px; padding:10px; border-radius:8px; border:1px solid var(--color-border-tertiary); font-size:13px;">
                     </select>
@@ -1152,37 +1177,37 @@
 
     <!-- Auth module must load before app.js -->
     <div id="auth-toast" class="auth-toast" role="status" aria-live="polite"></div>
-    <script src="js/errorMessages.js?v=5"></script>
-    <script src="js/auth.js?v=14"></script>
+    <script src="js/errorMessages.js?v=6"></script>
+    <script src="js/auth.js?v=15"></script>
     <script src="js/api.js?v=1011"></script>
-    <script src="js/brand.js?v=4"></script>
+    <script src="js/brand.js?v=5"></script>
     <script src="js/slots.js?v=2"></script>
     <script src="js/assessment-fields.js?v=1"></script>
     <script src="js/assessment-form.js?v=1"></script>
     <script src="js/assessment-note.js?v=2"></script>
-    <script src="js/app.js?v=1017"></script>
+    <script src="js/app.js?v=1018"></script>
     <script src="js/ui-kit.js?v=9"></script>
-    <script src="js/page.js?v=1"></script>
-    <script src="js/access.js?v=2"></script>
-    <script src="js/team.js?v=2"></script>
-    <script src="js/clinics.js?v=1"></script>
-    <script src="js/profile-notice.js?v=1"></script>
-    <script src="js/staff-profile.js?v=2"></script>
+    <script src="js/page.js?v=2"></script>
+    <script src="js/access.js?v=3"></script>
+    <script src="js/team.js?v=3"></script>
+    <script src="js/clinics.js?v=2"></script>
+    <script src="js/profile-notice.js?v=2"></script>
+    <script src="js/staff-profile.js?v=3"></script>
     <script src="js/recovery.js?v=1"></script>
     <script src="js/notices.js?v=1"></script>
     <script src="js/monitoring.js?v=1"></script>
-    <script src="js/ui-enhance.js?v=3"></script>
+    <script src="js/ui-enhance.js?v=4"></script>
     <script src="js/scheduler-fix.js?v=1001"></script>
-    <script src="js/android.js?v=1015"></script>
-    <script src="js/clinic-profile.js?v=13"></script>
-    <script src="js/account.js?v=4"></script>
+    <script src="js/android.js?v=1016"></script>
+    <script src="js/clinic-profile.js?v=14"></script>
+    <script src="js/account.js?v=5"></script>
     <script src="js/plan-schedule.js?v=1"></script>
-    <script src="js/treatment-ai.js?v=11"></script>
+    <script src="js/treatment-ai.js?v=12"></script>
     <script src="js/scan-parse.js?v=2"></script>
     <script src="js/assessment-scan.js?v=5"></script>
     <script src="js/billing.js?v=6"></script>
     <script src="js/doc-designer.js?v=1"></script>
-    <script src="js/tour.js?v=15"></script>
+    <script src="js/tour.js?v=16"></script>
 
     <!-- TRASH BIN FAB -->
     <div id="trash-fab" class="trash-fab" data-can="appointments.cancel" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 2 months">
@@ -1229,22 +1254,6 @@
             </div>
         </div>
     </div>
-    <!-- Design system: loaded last so it layers over the older styles -->
-    <link rel="stylesheet" href="css/premium.css?v=15">
-    <link rel="stylesheet" href="css/scan.css?v=4">
-    <link rel="stylesheet" href="css/billing.css?v=4">
-    <link rel="stylesheet" href="css/designer.css?v=1">
-    <link rel="stylesheet" href="css/staff.css?v=2">
-    <link rel="stylesheet" href="css/webview-fix.css?v=2">
-    <script>
-      /* Real window height for layouts (see css/webview-fix.css). */
-      (function () {
-        function setH() { var v = window.visualViewport, root = document.documentElement; if (window.innerHeight <= 200 && root.style.getPropertyValue('--app-h')) return;
-          var h = [window.innerHeight, root.clientHeight, v && v.height, screen.availHeight].filter(function (x) { return x > 200; })[0]; if (h) root.style.setProperty('--app-h', h + 'px'); }
-        setH(); window.addEventListener('resize', setH); window.addEventListener('orientationchange', function () { setTimeout(setH, 300); });
-        document.addEventListener('visibilitychange', setH);
-      })();
-    </script>
 </body>
 
 

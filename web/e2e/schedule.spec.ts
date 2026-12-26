@@ -47,40 +47,46 @@ const pickTime = async (page: Page) => {
 };
 const toast = (page: Page) => page.locator("#toast-container");
 
-test("Scheduled, Pending or Cancelled, and the session starts at Assessment", async ({ page }) => {
+test("the first appointment is the assessment: Scheduled or Cancelled, no session to choose", async ({ page }) => {
   const c = await open(page);
   await c.book({ session_type: "Initial Assessment" });
   await c.go();
   await expect(page.locator(".b-mini-stats .m-stat-lbl")).toHaveText(["Total", "Scheduled", "Pending", "Completed"]);
   await row(page, c.name).locator('[data-np="schedule"]').click();
   await expect(page.locator("#sched-header-title")).toHaveText("Schedule appointment");
-  await expect(pills(page)).toHaveText([/Scheduled/, /Pending/, /Cancelled/]);
+  await expect(pills(page)).toHaveText([/Scheduled/, /Cancelled/]);
   await expect(page.locator("#status-pill-row .active")).toContainText("Scheduled");
   await expect(page.locator("#sched-done-btn")).toBeDisabled();
   const session = page.locator("#sched-session-number");
-  await expect(session.locator("option:checked")).toHaveText("Assessment");
-  expect((await session.locator("option").allTextContents()).slice(0, 4)).toEqual(["Assessment", "Session 1", "Session 2", "Session 3"]);
+  await expect(session).toBeHidden();
+  await expect(page.locator("#sched-overlay .sched-section-title:visible")).toHaveText(["1. Staff member", "2. Select Date", "3. Select Time", "4. Set Status"]);
   await pickTime(page);
   await expect(page.locator("#s-session")).toHaveText("Assessment");
+  await expect(page.locator("#s-staff-row")).toBeHidden();      // nobody chosen yet
   // The picked day stands out from the free days around it
   const colour = (sel: string) => page.locator(sel).first().evaluate((e) => getComputedStyle(e).backgroundColor);
   await expect.poll(async () => (await colour("#cal-grid .cal-date.active")) !== (await colour("#cal-grid .cal-date.available:not(.active)"))).toBe(true);
   await shot(page, "1-schedule-top");
   await page.locator("#sched-summary").scrollIntoViewIfNeeded();
   await shot(page, "2-schedule");
-  await session.selectOption({ label: "Session 1" });
   await page.click("#sched-done-btn");
   await expect(toast(page)).toContainText(`Appointment scheduled for ${c.name}.`);
   await expect(row(page, c.name)).toHaveCount(0);
   const [a] = await c.appts();
-  expect([a.status, a.session_type, a.session_number]).toEqual(["Confirmed", "Session 1", 1]);
+  expect([a.status, a.session_type, a.session_number]).toEqual(["Confirmed", "Initial Assessment", 1]);
 
-  // Reschedule keeps the session unless it is changed; the record uses the same words
+  // An appointment that is already booked can still get another session and be Pending; the record uses the same words
   await page.evaluate((d) => (window as any).setBoardFilterDate(d), a.date);
-  await expect(onBoard(page, c.name)).toContainText("Session 1");
+  await expect(onBoard(page, c.name)).toContainText("Assessment");
   await expect(onBoard(page, c.name).locator(".a-badge")).toHaveText("Scheduled");
   await onBoard(page, c.name).getByText("Reschedule").click();
-  await expect(session.locator("option:checked")).toHaveText("Session 1");
+  await expect(pills(page)).toHaveText([/Scheduled/, /Pending/, /Completed/, /Missed/, /Cancelled/]);
+  await expect(session.locator("option:checked")).toHaveText("Assessment");
+  expect((await session.locator("option").allTextContents()).slice(0, 4)).toEqual(["Assessment", "Session 1", "Session 2", "Session 3"]);
+  await session.selectOption({ label: "Session 1" });
+  await page.click("#sched-done-btn");
+  await expect(onBoard(page, c.name)).toContainText("Session 1");
+  await onBoard(page, c.name).getByText("Reschedule").click();
   await session.selectOption({ label: "Assessment" });
   await page.click("#sched-done-btn");
   await expect(onBoard(page, c.name)).toContainText("Assessment");

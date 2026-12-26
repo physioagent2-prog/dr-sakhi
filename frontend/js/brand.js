@@ -3,12 +3,16 @@
  *
  * Colours are CSS variables on <html>; the logo is the variable --brand-logo, which every .ds-brand-tile draws.
  * The last look is kept on the device, so the app opens in it at once. Signing out removes it.
+ *
+ * A look is put on the screen only while the app opens (after a sign-in or a restart, js/auth.js). A new logo or name that is saved
+ * while somebody works is kept and waits for the next opening, so nothing changes colour under their hands.
  */
 (function () {
   'use strict';
   var KEY = 'mb_brand', APP_NAME = 'Dr. Sakhi', ROOT = document.documentElement;
   var OWN_MARK = 'img/logo-mark.svg?v=1';     // Move Better's mark, until the clinic uploads its logo
-  var cur = null, set = [], pageIcon = '', pageTitle = '', pageColor = '', ribbon = '';
+  var cur = null;                             // what the clinic saved last; what is on the screen can be older
+  var late = false, set = [], pageIcon = '', pageTitle = '', pageColor = '', ribbon = '';
 
   function readCache() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -66,7 +70,7 @@
   function toDataUrl(blob) { return new Promise(function (ok, no) { var f = new FileReader(); f.onload = function () { ok(f.result); }; f.onerror = no; f.readAsDataURL(blob); }); }
 
   function who() { var u = window.currentUser || {}; return (u.id || '') + ':' + (u.clinic_id || ''); }   // a look belongs to one clinic
-  /** Keeps what the server says and shows it. The logo is only fetched when it changed. */
+  /** Keeps what the server says. The logo is only fetched when it changed. */
   async function keep(b) {
     var me = window.currentUser && who(), old = cur || readCache();
     if (b.logo_id) {
@@ -77,21 +81,23 @@
     if (!me || me !== (window.currentUser && who())) return b;   // signed out meanwhile
     b.uid = who(); cur = b;
     try { localStorage.setItem(KEY, JSON.stringify(b)); } catch (e) {}
-    show(b);
     return b;
   }
   async function load() { return keep(await (await call('GET', '')).json()); }
 
-  /** After every sign-in and app start. Without a connection the kept look stays. */
-  function onSignedIn(user) {
+  /** Fetches the look for the app that is about to open. Without a connection the kept look stays. */
+  function prepare() {
     var had = readCache();
-    if (had && had.uid === who()) { cur = had; }
-    else cur = { name: (user && user.clinic_name) || '', theme: {}, own_mark: false };
-    show(cur);
-    return load().catch(function () { return cur; });
+    cur = had && had.uid === who() ? had : null; late = false;
+    return load().catch(function () {}).then(function () { if (late && cur) { late = false; show(cur); } });
+  }
+  /** The app opens now: this is the moment its look appears. */
+  function reveal(user) {
+    late = !cur;                      // the answer took too long: better its colours a moment later than none all day
+    show(cur || { name: (user && user.clinic_name) || '', theme: {}, own_mark: false });
   }
   function onSignedOut() {
-    cur = null; paint(null);
+    cur = null; late = false; paint(null);
     ROOT.style.removeProperty('--brand-logo');
     if (pageIcon) page(pageTitle, pageIcon, pageColor);
   }
@@ -111,8 +117,8 @@
 
   /** The new look is saved: a fresh sign-in puts it everywhere at once. */
   function signInAgain() {
-    var el = layer('bw-again', '<div class="bw-box"><span class="bw-logo ds-brand-tile"><i class="ds-brand-mark"></i></span>' +
-      '<h2 id="bw-title">Your clinic details are saved</h2><p>Please sign in again. Your logo, name and colours will then be on every page, PDF and email.</p>' +
+    var el = layer('bw-again', '<div class="bw-box"><span class="bw-saved" aria-hidden="true">' + window.DS.icon('circle-check', 40) + '</span>' +
+      '<h2 id="bw-title">Your clinic details are saved.</h2><p>Please sign in once more, and your clinic will be ready for you.</p>' +
       '<button type="button" class="ds-btn ds-btn-primary">Sign in again</button></div>');
     el.querySelector('button').addEventListener('click', function () { this.disabled = true; window.AuthModule.doLogout('clinic_updated'); });
   }
@@ -123,11 +129,11 @@
   }
 
   /** The animated welcome, once for every new look of the clinic, and once for staff who just joined it (`joined`: see
-   *  staff-profile.js), and after choosing or switching to a clinic (`chosen`). Resolves with what to remember. */
-  async function welcome(seen, joined, chosen) {
-    if (!cur || !cur.version) await load().catch(function () {});
+   *  staff-profile.js), and after choosing or switching to a clinic (`chosen`). It covers the page before the app appears under it.
+   *  Null when there is nothing to welcome to, otherwise a promise of what to remember. `next` prepares what comes after it. */
+  function welcome(seen, joined, chosen, next) {
     var key = cur && cur.version ? 'welcome-' + cur.version : '', rays = '', petals = '', name = cur && cur.name || joined && joined.clinic;
-    if (!name || !joined && !chosen && (!key || seen.indexOf(key) > -1)) return [];
+    if (!name || !joined && !chosen && (!key || seen.indexOf(key) > -1)) return null;
     for (var i = 0; i < 12; i++) rays += '<i style="--r:' + i * 30 + 'deg;--d:' + (i % 3) * 90 + 'ms"></i>';
     for (i = 0; i < 18; i++) petals += '<i style="--x:' + ((i * 37) % 100) + '%;--d:' + ((i * 53) % 40) / 10 + 's;--s:' + (8 + (i * 7) % 10) + 'px;--t:' + (6 + (i * 5) % 5) + 's"></i>';
     return new Promise(function (ok) {
@@ -137,11 +143,12 @@
         '<p class="bw-hi">Welcome' + (doctorName() ? ', ' + esc(doctorName()) : '') + '</p><h2 id="bw-title">' + esc(name) + '</h2><span class="bw-line" aria-hidden="true"></span>' +
         (joined ? '<p class="bw-joined">You have successfully joined <b>' + esc(joined.clinic || name) + '</b> as <b>' + esc(joined.designation) + '</b>.</p>'
           : chosen ? '<p class="bw-joined">You are signed in as <b>' + esc(((window.currentUser || {}).access || {}).title || 'a member') + '</b>.</p><p class="bw-ready">You see only this clinic\'s patients, staff and settings.</p>'
-          : '<p class="bw-ready">Everything here now carries your clinic\'s own name, logo and colours.</p>') +
+          : '<p class="bw-ready">Your clinic is open, and everything here is yours.</p>') +
         '<p class="bw-thanks">Thank you, from the bottom of our heart. Every day you help someone stand, walk and live with less pain. It is an honour to stand beside you in that work.</p>' +
         (joined && !joined.complete ? '<p class="bw-ready">Please complete your staff profile to continue.</p>' : '') +
         '<button type="button" class="ds-btn bw-go">' + (joined && !joined.complete ? 'Complete my profile' : 'Open my clinic') + '</button></div>');
       el.querySelector('button').addEventListener('click', function () {
+        this.disabled = true; if (next) next();
         el.classList.add('bye'); document.body.classList.remove('bw-open');
         setTimeout(function () { el.remove(); ok([key, joined && joined.key].filter(Boolean)); }, 320);
       });
@@ -149,13 +156,13 @@
   }
 
   window.Brand = {
-    onSignedIn: onSignedIn, onSignedOut: onSignedOut, load: load, call: call, toDataUrl: toDataUrl, signInAgain: signInAgain, welcome: welcome,
-    /** Shows colours and a logo that are not saved yet; without an argument the saved ones come back. */
-    preview: function (draft) { if (cur) show(draft ? Object.assign({}, cur, draft) : cur); },
+    prepare: prepare, reveal: reveal, onSignedOut: onSignedOut, load: load, call: call, toDataUrl: toDataUrl, signInAgain: signInAgain, welcome: welcome,
     logoFor: function (name) { return logoOf(cur && (cur.logo || cur.own_mark) ? cur : { name: name }); },
     logoOf: logoOf, get current() { return cur; }, APP_NAME: APP_NAME
   };
 
+  // The app is opened again: its opening screen (index.html) already has the clinic's colours and logo
   var first = readCache();
-  if (first) { cur = first; paint(first.theme); }
+  if (first) paint(first.theme);
+  document.addEventListener('DOMContentLoaded', function () { if (first && document.documentElement.classList.contains('opening')) show(first); });
 })();

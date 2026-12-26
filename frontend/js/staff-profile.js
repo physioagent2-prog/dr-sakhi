@@ -10,7 +10,7 @@
   /** For the welcome window: what to say to someone who is in this clinic for the first time. Null for the owner and later on. */
   async function joined(seen) {
     if (window.Access.isOwner() || seen.includes(joinedKey())) return null;
-    try { me = await api(); } catch (_) { return null; }
+    if (!me) try { me = await api(); } catch (_) { return null; }
     if (me.earlier) return null;      // was here before staff profiles: see profile-notice.js
     return { key: joinedKey(), clinic: me.clinic.name, designation: me.designation_label, complete: me.complete };
   }

@@ -2818,6 +2818,54 @@
         ]
       }
     },
+    "/api/clinic/staff/listed/{listed_id}": {
+      "delete": {
+        "tags": [
+          "Clinic profile"
+        ],
+        "summary": "Remove Listed",
+        "description": "Takes a name without access off the old staff list.",
+        "operationId": "remove_listed_api_clinic_staff_listed__listed_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "listed_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Listed Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListedRemoved"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/clinic/staff/invites/{email}": {
       "delete": {
         "tags": [
@@ -4358,7 +4406,7 @@
           "AI treatment planning"
         ],
         "summary": "Approve Plan",
-        "description": "The doctor's approval: locks this version of the plan and keeps its duration, sessions, fee and doctor in `care`,\nwhich the appointments, the dashboard and the PDF use. A staff member chosen earlier stays.",
+        "description": "The doctor's approval: locks this version of the plan and keeps its duration, sessions, fee and doctor in `care`,\nwhich the appointments, the dashboard and the PDF use. A staff member chosen earlier stays. Notes on the exercises are\nadvice: they are shown once, and the doctor decides (`notes_seen`).",
         "operationId": "approve_plan_api_treatment_patients__patient_id__plans__plan_id__approve_post",
         "security": [
           {
@@ -9472,6 +9520,12 @@
             "maxLength": 500,
             "title": "Note",
             "default": ""
+          },
+          "notes_seen": {
+            "type": "boolean",
+            "title": "Notes Seen",
+            "description": "The doctor read the notes on the exercises and approves anyway",
+            "default": false
           }
         },
         "type": "object",
@@ -11768,6 +11822,26 @@
             "maxLength": 20,
             "title": "Phone",
             "default": ""
+          },
+          "qualification": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Qualification",
+            "default": ""
+          },
+          "experience_years": {
+            "type": "integer",
+            "maximum": 70.0,
+            "minimum": 0.0,
+            "title": "Experience Years",
+            "default": 0
+          },
+          "listed_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Listed Id",
+            "description": "Gives access to this person of the old staff list",
+            "default": ""
           }
         },
         "type": "object",
@@ -11791,6 +11865,11 @@
             "title": "Full Name",
             "default": ""
           },
+          "phone": {
+            "type": "string",
+            "title": "Phone",
+            "default": ""
+          },
           "designation": {
             "type": "string",
             "title": "Designation",
@@ -11800,6 +11879,16 @@
             "type": "string",
             "title": "Designation Label",
             "default": ""
+          },
+          "qualification": {
+            "type": "string",
+            "title": "Qualification",
+            "default": ""
+          },
+          "experience_years": {
+            "type": "integer",
+            "title": "Experience Years",
+            "default": 0
           },
           "created_at": {
             "type": "string",
@@ -11926,6 +12015,70 @@
           "rate_paise"
         ],
         "title": "LineIn"
+      },
+      "ListedOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email",
+            "default": ""
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone",
+            "default": ""
+          },
+          "designation": {
+            "type": "string",
+            "title": "Designation",
+            "description": "What fits their old role best. The clinic still chooses."
+          },
+          "designation_label": {
+            "type": "string",
+            "title": "Designation Label",
+            "default": ""
+          },
+          "qualification": {
+            "type": "string",
+            "title": "Qualification",
+            "default": ""
+          },
+          "experience_years": {
+            "type": "integer",
+            "title": "Experience Years",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "full_name",
+          "designation"
+        ],
+        "title": "ListedOut",
+        "description": "On the clinic's staff list from before the team had accounts: a name for appointments, without access to the app."
+      },
+      "ListedRemoved": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "The clinic profile's new version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "ListedRemoved"
       },
       "LoginRequest": {
         "properties": {
@@ -13505,6 +13658,31 @@
             ],
             "title": "Full Name"
           },
+          "qualification": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qualification"
+          },
+          "experience_years": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 70.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experience Years"
+          },
           "keep_access": {
             "type": "boolean",
             "title": "Keep Access",
@@ -14555,6 +14733,14 @@
             },
             "type": "array",
             "title": "Invites"
+          },
+          "listed": {
+            "items": {
+              "$ref": "#/components/schemas/ListedOut"
+            },
+            "type": "array",
+            "title": "Listed",
+            "default": []
           }
         },
         "type": "object",
@@ -14664,6 +14850,16 @@
             "type": "string",
             "title": "Designation Label",
             "default": ""
+          },
+          "qualification": {
+            "type": "string",
+            "title": "Qualification",
+            "default": ""
+          },
+          "experience_years": {
+            "type": "integer",
+            "title": "Experience Years",
+            "default": 0
           }
         },
         "type": "object",

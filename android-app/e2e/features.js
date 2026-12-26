@@ -109,4 +109,19 @@ module.exports = async function features(t) {
     await p.waitForSelector('#app-section', { state: 'visible', timeout: 45000 });
     await p.waitForFunction(() => /Alpha Physio/.test(document.querySelector('.header-info h1').textContent), null, { timeout: 20000 });
   });
+  await check(name(7) + 'the Team page of the clinic profile, the letters of the person, signing out to the sign-in page and in again', async () => {
+    let p = await t.page(); if (again('team')) await inApp(p);
+    const who = (await call('GET', '/clinic/staff', undefined, alpha)).members.find((m) => m.email === email);
+    const has = await call('GET', `/access/staff/${who.user_id}`, undefined, alpha);
+    if (!has.on.includes('staff.manage')) await call('PUT', `/access/staff/${who.user_id}`, { on: [...has.on, 'staff.view', 'staff.manage', 'clinic.view', 'clinic.edit'], version: has.version }, alpha);
+    await p.reload(); p = await t.page(); must(await now(p) === 'app', 'opening the app again asked to sign in'); await clear(p);
+    must((await p.textContent('#a-avatar')).trim() === 'NK', 'the circle: ' + await p.textContent('#a-avatar'));
+    await p.evaluate(() => window.DSShell.openMenu()); await tap('[data-tour=menu-clinic]'); await p.waitForSelector('.cp-root [data-act=edit]'); await tap('.cp-root [data-act=edit]');
+    await tap(".cp-steps [data-goto='5']"); await p.waitForSelector('.tm-box .sa-list'); must((await p.textContent('.tm-box')).includes('Dr. Alpha'), 'the team is not there');
+    const w = await inside('.cp-body'); await shot(`F-${v}-team`); must(w.ok && w.h > 300, JSON.stringify(w));
+    await tap('.tm-box [data-act=add]'); await p.waitForSelector('.pg-ask [name=email]'); const a = await inside('.pg-ask .pg-card'); await shot(`F-${v}-add-staff`); must(a.ok, JSON.stringify(a));
+    await p.evaluate(() => { window.Page.closeAll(); window.AuthModule.doLogout(); });
+    p = await t.page(); must(await now(p) === 'login', 'not on the sign-in page'); await p.waitForTimeout(3000); p = await t.page(); await p.waitForSelector('#login-btn', { state: 'visible', timeout: 45000 });
+    await t.login(p, email); await p.waitForSelector('#app-section', { state: 'visible', timeout: 45000 });      // the app update that follows keeps this sign-in
+  });
 };

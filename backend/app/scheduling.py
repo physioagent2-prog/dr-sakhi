@@ -1,14 +1,15 @@
 """Who can take appointments and when the clinic is open. Used by the scheduler, the treatment plan and the dashboard.
 
-The people come from two places the clinic already keeps: accounts (More > Staff access) and the team in the clinic
-profile. Someone in both is listed once. An id is made from the email (or the name, without one), so it stays the same
-when a person from the profile gets an account later.
+The people are the clinic's team (Clinic Profile > Team): members with an account, people who were added and still have to sign
+in, and names from before the team had accounts (`staff` in the clinic profile). Someone in two of them is listed once. An id is
+made from the email (or the name, without one). It stays the same when a person signs in for the first time; who was known by name
+only keeps that id as `staff_id` when they get an email, so their patients and appointments stay theirs.
 """
 
 import hashlib
 import re
 from datetime import date, timedelta
-from typing import Dict, List, Optional
+from typing import Dict, List, NamedTuple, Optional
 
 from . import permissions
 from .billing.calc import now_ist, today_ist
@@ -29,28 +30,66 @@ def staff_id_of(email: str) -> str:
     return _id(email, "")
 
 
+class Roster(NamedTuple):
+    """The clinic's team: memberships, invitations, and names of the old list that are neither."""
+    active: List[dict]
+    waiting: List[dict]
+    listed: List[dict]
+
+
+def id_of(person: dict) -> str:
+    """The id of a member or an invited person."""
+    return person.get("staff_id") or _id(person.get("email") or "", person.get("full_name") or "")
+
+
+def listed_id(entry: dict) -> str:
+    return _id(entry.get("email") or "", entry.get("name") or "")
+
+
+def roster(repo, profile: Optional[dict] = None) -> Roster:
+    profile = profile or repo.get_clinic_profile() or {}
+    left = [{**t, "id": listed_id(t), "email": (t.get("email") or "").lower()} for t in profile.get("staff") or [] if t.get("name")]
+    staff, invites = repo.list_staff(), repo.list_invites()
+    claimed = {p["staff_id"] for p in staff + invites if p.get("staff_id")}
+
+    def find(p: dict) -> Optional[dict]:
+        if p.get("staff_id"):
+            return next((t for t in left if t["id"] == p["staff_id"]), None)
+        email, name = (p.get("email") or "").lower(), _plain(p.get("full_name") or "")
+        return next((t for t in left if (t["email"] == email if t["email"] else
+                                         t["id"] not in claimed and _plain(t["name"]) == name)), None)
+
+    def known(p: dict) -> dict:
+        """The old list fills in what the membership does not say."""
+        entry = find(p)
+        if entry is None:
+            return p
+        left.remove(entry)
+        return {**{k: entry[k] for k in ("qualification", "experience_years") if entry.get(k)}, **p, "listed_role": entry.get("role") or ""}
+
+    active = [known(m) for m in staff if m.get("status", "active") == "active"]
+    waiting = [known(i) for i in invites]
+    for m in staff:                     # whoever was removed from the team is not on the old list either
+        if m.get("status", "active") != "active":
+            known(m)
+    return Roster(active, waiting, left)
+
+
 def members(repo) -> List[dict]:
-    """Everyone active in the clinic, doctors first. Someone who left the clinic or the profile is not in it."""
+    """Everyone in the clinic's team, doctors first. Someone who left is not in it."""
     profile = repo.get_clinic_profile() or {}
-    team = [{**t, "email": (t.get("email") or "").lower()} for t in profile.get("staff") or [] if t.get("name")]
+    team = roster(repo, profile)
     owner_qualification = (profile.get("credentials") or {}).get("owner_qualification") or ""
     out: List[dict] = []
-    used = set()
-    for m in repo.list_staff():
-        if m.get("status", "active") != "active":
-            continue
-        email, name = (m.get("email") or "").lower(), m.get("full_name") or (m.get("email") or "").split("@")[0]
-        listed = next((i for i, t in enumerate(team) if i not in used and (
-            t["email"] == email if t["email"] else _plain(t["name"]) == _plain(name))), None)
-        entry = team[listed] if listed is not None else {}
-        used.add(listed)
-        out.append({"id": _id(email, name), "user_id": m["user_id"], "name": name, "role": m["role"],
-                    "designation": permissions.title_of(m) if m.get("designation") else entry.get("role") or permissions.title_of(m),
-                    "qualification": entry.get("qualification") or (owner_qualification if m["role"] == "owner" else "")})
-    for i, t in enumerate(team):
-        if i not in used:
-            out.append({"id": _id(t["email"], t["name"]), "user_id": "", "name": t["name"], "role": "",
-                        "designation": t.get("role") or "", "qualification": t.get("qualification") or ""})
+    for m in team.active + team.waiting:
+        title = permissions.title_of(m)
+        out.append({"id": id_of(m), "user_id": m.get("user_id", ""), "role": m["role"],
+                    "name": m.get("full_name") or (m.get("email") or "").split("@")[0],
+                    "designation": title if m.get("designation") else m.get("listed_role") or title,
+                    "qualification": m.get("qualification") or (owner_qualification if m["role"] == "owner" else "")})
+    for t in team.listed:
+        out.append({"id": t["id"], "user_id": "", "name": t["name"], "role": "",
+                    "designation": t.get("role") or "", "qualification": t.get("qualification") or ""})
     rank = {"owner": 0, "doctor": 1, "admin": 3, "staff": 4}
     out.sort(key=lambda m: (rank.get(m["role"], 2), m["name"].lower()))
     return list({m["id"]: m for m in out}.values())

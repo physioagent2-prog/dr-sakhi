@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   const { E, I } = window.Page;
-  const CLINIC = { logo: ['Clinic logo', 'Your app, PDFs and emails take their colours from it'], letterpad: ['Letterpad (letterhead)', 'Invoices, receipts and plans are printed on your own page'] };
+  const CLINIC = { logo: ['Clinic logo', 'It is on your app, your PDFs and your emails'], letterpad: ['Letterpad (letterhead)', 'Invoices, receipts and plans are printed on your own page'] };
 
   /** Null while the clinic is still being set up, and for people who may not change its details. */
   async function clinic() {

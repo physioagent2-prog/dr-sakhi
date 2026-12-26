@@ -37,7 +37,8 @@ length: a mild recent problem can need 2-3 weeks, a long-standing or post-operat
 
 CLINIC RESOURCES (hard rule)
 - Use ONLY equipment from the clinic equipment list, written exactly as listed, or no equipment / household items \
-(chair, wall, towel, pillow, bed, stairs, table). Never recommend equipment the clinic does not have (for example a \
+(chair, wall, towel, pillow, bed, stairs, table). Leave the equipment list empty when nothing is needed. \
+Never recommend equipment the clinic does not have (for example a \
 treadmill when none is listed); choose a clinically suitable alternative with available resources instead.
 - Use only services the clinic offers for manual therapy and modalities.
 - Home exercises must need no clinic equipment.

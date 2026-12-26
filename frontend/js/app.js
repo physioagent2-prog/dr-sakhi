@@ -94,12 +94,8 @@ async function checkSession() {
     }
 }
 
-function setupAuthenticatedUI() {
-    const authPage = document.getElementById('auth-page');
-    const appSection = document.getElementById('app-section');
-    if (authPage)   authPage.style.display   = 'none';
-    if (appSection) appSection.style.display = 'block';
-
+/** Fills the first screen of the app. auth.js shows it when this and the clinic's look are ready. */
+function prepareAuthenticatedUI() {
     const user = window.currentUser || JSON.parse(localStorage.getItem('mb_user') || '{}');
     if (user) {
         const displayName = user.full_name || (user.email ? user.email.split('@')[0] : 'Admin');
@@ -112,8 +108,7 @@ function setupAuthenticatedUI() {
     const adminTab = document.getElementById('admin-nav-tab');
     if (adminTab) adminTab.style.display = 'block';
 
-    // Initial data load
-    loadDashboard();
+    return loadDashboard();
 }
 /* OLD auth-form handler removed — now handled by auth.js */
 
@@ -1466,6 +1461,7 @@ let schedAllAppointments = [];
 let schedSessionBefore = null;  // the session the open appointment already has
 let schedStaffId = '';           // who takes the appointment; '' = not decided
 let schedOpenAppt = null;        // the saved appointment that is open, if any
+let schedFirstVisit = false;     // a new patient's assessment: Scheduled or Cancelled, and no session to choose
 
 /* The words staff see. In the database a scheduled appointment is "Confirmed". A pending one has a time that is not
    confirmed yet; without a time the patient is still waiting to be scheduled. */
@@ -1557,6 +1553,8 @@ async function openSchedulerModal() {
     schedCurrentDate = schedSelectedDate ? new Date(schedSelectedDate) : new Date();
 
     schedOpenAppt = moving ? schedOpenAppt : null;
+    schedFirstVisit = !moving && schedSession().session_type === 'Assessment';
+    document.getElementById('sched-session-part').hidden = schedFirstVisit;
 
     overlay.classList.add('open');
     overlay.scrollTop = 0;
@@ -1651,7 +1649,7 @@ function renderStatusPills() {
         p.classList.toggle('active', on);
         p.setAttribute('aria-pressed', on);
         // A cancelled appointment being restored has other choices than cancelling it again; only a saved one can be completed
-        p.hidden = !{ Confirmed: true, Pending: true, Completed: mark, Missed: mark, Cancelled: !restoringAppt && window.Access.can('appointments.cancel'), NoTime: Boolean(restoringAppt) }[p.dataset.status];
+        p.hidden = !{ Confirmed: true, Pending: !schedFirstVisit, Completed: mark, Missed: mark, Cancelled: !restoringAppt && window.Access.can('appointments.cancel'), NoTime: Boolean(restoringAppt) }[p.dataset.status];
     });
     document.getElementById('status-hint').textContent = {
         Confirmed: 'The patient gets the date and time you pick.',

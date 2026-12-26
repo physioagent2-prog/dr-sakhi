@@ -123,6 +123,8 @@ test("typed age, a shared number, booking right after saving, and editing", asyn
 
   await page.click("#reg-book");
   await expect(page.locator("#s-name")).toHaveText(second);
+  await expect(page.locator("#status-pill-row .status-pill:visible")).toHaveText([/Scheduled/, /Cancelled/]);
+  await expect(page.locator("#sched-session-number")).toBeHidden();
   await expect(page.locator("#status-pill-row .active")).toContainText("Scheduled");
   await page.evaluate(() => (window as any).changeMonth(1));
   await page.locator("#cal-grid .cal-date:not(.disabled):not(.empty)").nth(test.info().project.name === "mobile" ? 11 : 10).click();
@@ -208,20 +210,21 @@ test("a slow, older dashboard refresh never brings back a patient who was just b
   expect(c.errors).toEqual([]);
 });
 
-test("the profile circle shows the clinic's letters, not the person's", async ({ page }) => {
+test("the profile circle shows the person's letters, and the clinic keeps its own", async ({ page }) => {
   const { call } = await open(page);
-  await expect(page.locator("#a-avatar")).toHaveText("SP"); // Sakhi Physio
-  const profile = await call("/clinic/profile");
-  await call("/clinic/profile", "PUT", { ...profile, clinic: { ...profile.clinic, name: "Move Better" } });
-  await page.reload();
-  const letters = (name: string) => page.evaluate((n) => (window as any).ClinicProfile.clinicInitials(n), name);
-  expect(await letters("Move Better")).toBe("MB");
-  expect(await letters("Physiocare")).toBe("P");
-  expect(await letters("Move Better Physiotherapy Clinic")).toBe("MBP");
-  expect(await letters("Smith's Centre of Rehab & Sports")).toBe("SCR");
-  expect(await letters("")).toBe("");
-  await expect(page.locator("#a-avatar")).toHaveText("MB");
+  const me = await call("/auth/me");
+  const letters = (name: string) => page.evaluate((n) => (window as any).Page.initials(n), name);
+  expect(await letters("Simran")).toBe("S");
+  expect(await letters("Dr. Simran Patel")).toBe("SP");
+  expect(await letters("Dikshant Pareshkumar Patel")).toBe("DPP");
+  expect(await letters("dr simran k. patel shah")).toBe("SKP");             // three at most
+  expect(await letters("Drishti Rao")).toBe("DR");                          // a name that starts like the title
+  expect(await letters("front.desk@example.com")).toBe("FD");
+  await expect(page.locator("#a-avatar")).toHaveText(await letters(me.full_name));
   await page.locator("#a-avatar").click();
-  await expect(page.locator("#a-sheet .who .av")).toHaveText("MB");
+  await expect(page.locator("#a-sheet .who .av")).toHaveText(await letters(me.full_name));
   if (process.env.REG_SHOTS) await page.screenshot({ path: `${process.env.REG_SHOTS}/${test.info().project.name}-circle.png` });
+  const clinic = (name: string) => page.evaluate((n) => (window as any).ClinicProfile.clinicInitials(n), name);
+  expect(await clinic("Move Better Physiotherapy Clinic")).toBe("MBP");     // the mark of a clinic without a logo
+  expect(await clinic("Smith's Centre of Rehab & Sports")).toBe("SCR");
 });

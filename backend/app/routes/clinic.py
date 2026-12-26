@@ -14,7 +14,7 @@ from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, EmailStr, Field
 
-from .. import permissions, repository, sessions, team
+from .. import permissions, repository, scheduling, sessions, team
 from ..clinic_models import ClinicDraftIn, ClinicProfile, ClinicProfileIn, missing_required
 from ..error_messages import api_error
 from ..security import Context, get_context, get_current_user, no_access, require, require_recent_auth
@@ -45,10 +45,15 @@ class InviteIn(Position):
     email: EmailStr
     full_name: str = Field(default="", max_length=120)
     phone: str = Field(default="", max_length=20)
+    qualification: str = Field(default="", max_length=120)
+    experience_years: int = Field(default=0, ge=0, le=70)
+    listed_id: str = Field(default="", max_length=64, description="Gives access to this person of the old staff list")
 
 
 class PositionChange(Position):
     full_name: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    qualification: Optional[str] = Field(default=None, max_length=120)
+    experience_years: Optional[int] = Field(default=None, ge=0, le=70)
     keep_access: bool = Field(default=False, description="true = what they may do stays exactly as it is now; "
                               "false = the usual access of the new designation")
 
@@ -65,20 +70,47 @@ class StaffMemberOut(BaseModel):
     profile_complete: bool = False
     designation: str = ""
     designation_label: str = ""
+    qualification: str = ""
+    experience_years: int = 0
 
 
 class InviteOut(BaseModel):
     email: str
     role: str
     full_name: str = ""
+    phone: str = ""
     designation: str = ""
     designation_label: str = ""
+    qualification: str = ""
+    experience_years: int = 0
     created_at: str = ""
+
+
+class ListedOut(BaseModel):
+    """On the clinic's staff list from before the team had accounts: a name for appointments, without access to the app."""
+    id: str
+    full_name: str
+    email: str = ""
+    phone: str = ""
+    designation: str = Field(description="What fits their old role best. The clinic still chooses.")
+    designation_label: str = ""
+    qualification: str = ""
+    experience_years: int = 0
 
 
 class StaffList(BaseModel):
     members: List[StaffMemberOut]
     invites: List[InviteOut]
+    listed: List[ListedOut] = []
+
+
+class ListedRemoved(BaseModel):
+    version: int = Field(description="The clinic profile's new version")
+
+
+# Roles of the old list. The others get "other" with their own word, which has the least access.
+OF_LISTED = {"Physiotherapist": "physiotherapist", "Doctor": "doctor", "Rehabilitation assistant": "therapy_assistant",
+             "Receptionist": "front_desk"}
 
 
 class AuditEntry(BaseModel):
@@ -103,7 +135,7 @@ def _check_can_edit(ctx: Context) -> None:
 
 
 def _profile_data(body: ClinicProfileIn) -> dict:
-    left_out = {"trash_days"} - body.model_fields_set
+    left_out = {"trash_days", "staff"} - body.model_fields_set
     return body.model_dump(mode="json", exclude={"onboarding_step", "version"} | left_out)
 
 
@@ -156,13 +188,16 @@ def save_profile(body: ClinicProfileIn, ctx: Context = Depends(get_context), use
 
 @router.get("/staff", response_model=StaffList, description="Everyone in the clinic, and invites not accepted yet.")
 def list_staff(ctx: Context = Depends(get_context)):
-    profiles = team.profiles(ctx.repo)
-    members = [_out(ctx, m, profiles.get(m["user_id"])) for m in ctx.repo.list_staff() if m.get("status", "active") == "active"
-               and (m["user_id"] == ctx.user_id or ctx.can("staff.view"))]
+    profiles, people = team.profiles(ctx.repo), scheduling.roster(ctx.repo)
+    members = [_out(ctx, m, profiles.get(m["user_id"])) for m in people.active
+               if m["user_id"] == ctx.user_id or ctx.can("staff.view")]
     order = {r: i for i, r in enumerate(repository.ROLES)}
     members.sort(key=lambda m: (order.get(m["role"], 9), m.get("full_name", "").lower()))
-    invites = [_named(i) for i in ctx.repo.list_invites()] if ctx.can("staff.manage") else []
-    return {"members": members, "invites": invites}
+    if not ctx.can("staff.manage"):
+        return {"members": members, "invites": []}
+    return {"members": members, "invites": [_named(i) for i in people.waiting],
+            "listed": [{**t, "full_name": t["name"], "designation_label": t.get("role") or "",
+                        "designation": OF_LISTED.get(t.get("role"), "other")} for t in people.listed]}
 
 
 def _named(m: dict) -> dict:
@@ -195,15 +230,37 @@ def _may_give(ctx: Context, designation: str) -> None:
 def invite(body: InviteIn, ctx: Context = Depends(staff_admin), _recent: Context = Depends(require_recent_auth)):
     email = body.email.lower()
     _may_give(ctx, body.key)
-    if any(m["email"] == email and m.get("status", "active") == "active" for m in ctx.repo.list_staff()):
+    people = scheduling.roster(ctx.repo)
+    if any(m["email"] == email for m in people.active):
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": "already_member",
                                                       "message": f"{email} is already in your clinic."})
+    # Known by name only until now, or here before: they keep the id that their patients and appointments have
+    before = next((t["id"] for t in people.listed if t["id"] == body.listed_id), "")
+    if body.listed_id and not before:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "This person is not on the list any more. Please open the page again.")
+    before = before or next((p["staff_id"] for p in [*people.waiting, *ctx.repo.list_staff()]
+                             if p["email"] == email and p.get("staff_id")), "")
     d = permissions.DESIGNATIONS[body.key]
     inv = repository.create_invite(ctx.clinic_id, ctx.repo.clinic_name(), email, d.role, ctx.user_id, designation=d.key,
                                    designation_title=body.designation_title.strip() if d.key == "other" else "",
-                                   full_name=body.full_name.strip(), phone=body.phone.strip())
+                                   full_name=body.full_name.strip(), phone=body.phone.strip(), qualification=body.qualification.strip(),
+                                   experience_years=body.experience_years, staff_id=before)
     ctx.audit("staff.invited", "invite", email, role=d.role, designation=d.key)
     return _named(inv)
+
+
+@router.delete("/staff/listed/{listed_id}", response_model=ListedRemoved)
+def remove_listed(listed_id: str, ctx: Context = Depends(staff_admin)):
+    """Takes a name without access off the old staff list."""
+    entry = next((t for t in scheduling.roster(ctx.repo).listed if t["id"] == listed_id), None)
+    if entry is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not on the list")
+    try:
+        version = ctx.repo.drop_listed(lambda t: scheduling.listed_id(t) != listed_id)
+    except repository.StaleVersion as exc:
+        raise stale(exc) from None
+    ctx.audit("staff.unlisted", "clinic", ctx.clinic_id, name=entry["name"])
+    return {"version": version}
 
 
 @router.delete("/staff/invites/{email}", status_code=status.HTTP_204_NO_CONTENT)
@@ -236,6 +293,10 @@ def change_position(user_id: str, body: PositionChange, ctx: Context = Depends(s
     changes: dict = {}
     if body.full_name:
         changes["full_name"] = body.full_name.strip()
+    if body.qualification is not None:
+        changes["qualification"] = body.qualification.strip()
+    if body.experience_years is not None:
+        changes["experience_years"] = body.experience_years
     if body.designation or body.role:
         d = permissions.DESIGNATIONS[body.key]
         before = permissions.switched_on(member)

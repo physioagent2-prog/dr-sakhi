@@ -310,7 +310,7 @@ def test_plan_from_instructions_to_approval(setup):
     a = c.post(base(pid, plan) + "/chat", headers=h, json={"message": "Yes, proceed"}).json()
     assert a["start"] is True and a["messages"][1]["kind"] == "ready"
 
-    # doctor edits: change sets, add a treadmill exercise (not in clinic) -> flagged, approval refused
+    # doctor edits: change sets, add a treadmill exercise (not in clinic) -> a note, shown once before the approval
     plan = r["plan"]
     content = plan["content"]
     content["exercises"][0]["sets"] = 3
@@ -321,7 +321,8 @@ def test_plan_from_instructions_to_approval(setup):
     plan = r.json()["plan"]
     assert any("Treadmill" in i for i in r.json()["issues"]) and plan["content"]["exercises"][0]["source"] == "doctor"
     r = c.post(base(pid, plan) + "/approve", headers=h, json={"version": plan["version"]})
-    assert r.status_code == 422 and r.json()["detail"]["code"] == "plan_has_issues"
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "plan_has_notes"
+    assert any("Treadmill" in i for i in r.json()["detail"]["issues"])
     next(e for e in plan["content"]["exercises"] if e["id"] == "ex9")["review"] = "rejected"
     plan = c.put(base(pid, plan), headers=h, json={"version": plan["version"], "content": plan["content"]}).json()["plan"]
     r = c.post(base(pid, plan) + "/approve", headers=h, json={"version": plan["version"], "fee_paise": 60000})
@@ -583,6 +584,38 @@ def test_staff_role_refused(setup):
 
 
 # ---------------------------------------------------------------- unit checks of the safety agent
+
+
+def test_notes_on_exercises_never_stop_the_doctor(approved):
+    c, h, pid, plan = approved
+    content = plan["content"]
+    first = content["exercises"][0]
+    first.update({"name": "Therapy putty pinch", "equipment": ["Therapy putty"], "setting": "clinic", "sets": 9, "steps": []})
+    plan = c.put(base(pid, plan), headers=h, json={"version": plan["version"], "content": content}).json()["plan"]
+    r = c.post(base(pid, plan) + "/approve", headers=h, json={"version": plan["version"], "fee_paise": 50000})
+    d = r.json()["detail"]
+    assert r.status_code == 422 and d["code"] == "plan_has_notes" and len(d["issues"]) == 1
+    assert all(w in d["issues"][0] for w in ("Therapy putty", "9 sets", "No execution steps"))
+    r = c.post(base(pid, plan) + "/approve", headers=h, json={"version": plan["version"], "fee_paise": 50000, "notes_seen": True})
+    assert r.status_code == 200, r.text
+    plan = r.json()["plan"]
+    assert plan["status"] == "approved" and plan["content"]["exercises"][0]["name"] == "Therapy putty pinch"
+    assert plan["content"]["exercises"][0]["review"] == "approved"
+    assert c.get(base(pid, plan) + "/versions", headers=h).json()[0]["note"] == "Approved after reading the notes"
+    # a plan that can't be used at all is still not approved
+    content = plan["content"]
+    for e in content["exercises"]:
+        e["review"] = "rejected"
+    plan = c.put(base(pid, plan), headers=h, json={"version": plan["version"], "content": content}).json()["plan"]
+    r = c.post(base(pid, plan) + "/approve", headers=h, json={"version": plan["version"], "notes_seen": True})
+    assert r.status_code == 422 and "at least one exercise" in r.json()["detail"]["message"]
+
+
+@pytest.mark.parametrize("text", ["None", "None (use soft ball if putty unavailable)", "No equipment needed", "Not required", "N/A", "Nil"])
+def test_an_exercise_without_equipment_has_no_note(text):
+    e = {"name": "Finger pinch", "sets": 2, "reps": "10", "steps": ["a"], "equipment": [text]}
+    assert [service.check_exercise({**e, "setting": s}, {"equipment": []}, False) for s in ("clinic", "home", "both")] == [[], [], []]
+    assert service.check_exercise({**e, "equipment": ["Nordic bench"]}, {"equipment": []}, False)
 
 
 def test_equipment_and_dose_checks():

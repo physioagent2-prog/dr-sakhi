@@ -110,7 +110,7 @@ GROUPS: Tuple[Group, ...] = (
         P("clinic.edit", "Change the clinic profile", "Also the logo, the name and the letterpad", "clinic.view", sensitive=True),
     )),
     Group("admin", "Staff and access", "shield-check", (
-        P("staff.view", "See the team"),
+        P("staff.view", "See colleagues", "Their names, designations and photos"),
         P("staff.manage", "Add and remove staff", "Also their name and designation", "staff.view", sensitive=True),
         P("access.manage", "Give and take back access", "They can only give what they have themselves", "staff.view", sensitive=True),
         P("access.history", "History of access changes", "", "staff.view"),

@@ -45,7 +45,7 @@
         password_reused: "Choose a password you haven't used before.",
         too_many: 'Too many attempts. Please wait a few minutes and try again.',
         confirm_again: 'Please sign in again to confirm it is you. Then make your change.',
-        clinic_updated: 'Your clinic is ready. Sign in again to see its new look.',
+        clinic_updated: 'Your details are saved. Please sign in.',
         server_error: GENERIC
     };
 
@@ -60,7 +60,6 @@
         waiting: 'Waiting for you to verify your email…',
         verified: 'Email verified ✓',
         resend: 'A new verification link has been sent.',
-        login: 'Welcome back!',
         forgotSent: "If an account exists for this email, we've sent a reset link.",
         phoneSoon: '🔒 Phone reset is coming soon. Please use email.',
         reset: 'Password updated successfully 🎉 Please log in.'

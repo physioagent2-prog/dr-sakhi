@@ -138,7 +138,7 @@ class Context:
         """Their id as someone who takes appointments (scheduling.py)."""
         from .scheduling import staff_id_of
 
-        return staff_id_of(self.email)
+        return self.member.get("staff_id") or staff_id_of(self.email)
 
     def my_patients(self) -> Optional[Set[str]]:
         """The patients assigned to them: by an appointment, or by a treatment plan. None = every patient of the clinic."""

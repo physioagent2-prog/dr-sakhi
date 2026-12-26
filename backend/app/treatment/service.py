@@ -52,7 +52,7 @@ def check_exercise(e: dict, resources: dict, high_pain: bool) -> List[str]:
 
 
 def check_plan(content: dict, resources: dict, fl: dict) -> Tuple[dict, List[str]]:
-    """Flags each exercise in place and returns (content, blocking issues)."""
+    """Flags each exercise in place and returns (content, notes for the doctor)."""
     issues = []
     ids = set()
     for e in content.get("exercises", []):

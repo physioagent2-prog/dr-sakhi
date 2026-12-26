@@ -353,7 +353,8 @@ def accept_invite(user: dict, invite: dict) -> Optional[dict]:
     """Joins the clinic with the designation the clinic gave. Both records change together, and only while the invite is still
     open: None when it was taken back a moment ago, or already used from another device."""
     now = now_iso()
-    extra = {k: invite[k] for k in ("designation", "designation_title", "phone") if invite.get(k)}
+    extra = {k: invite[k] for k in ("designation", "designation_title", "phone", "qualification", "experience_years", "staff_id")
+             if invite.get(k)}
     named = {**user, "full_name": invite.get("full_name") or user.get("full_name", "")}
     item = _member_item(named, invite["clinic_id"], invite["role"], invited_by=invite.get("invited_by", ""), accepted_at=now, **extra)
     table = get_table()
@@ -892,6 +893,8 @@ class ClinicRepo:
         raw_existing = _clean(self._get(self.p, "PROFILE", consistent=True))
         if existing and not existing.get("legacy"):
             self._check_expected(existing, expected_version)
+        if "staff" not in data:       # the team has pages of its own (routes/clinic.py)
+            data = {**data, "staff": (existing or {}).get("staff") or []}
         if "trash_days" not in data:  # sent by an app page opened before this setting existed: keep the choice
             data = {**data, "trash_days": (existing or {}).get("trash_days") or DEFAULT_TRASH_DAYS}
         now = now_iso()
@@ -921,6 +924,21 @@ class ClinicRepo:
         if status == "completed" and name and user.get("clinic_name") != name:
             update_user(user["email"], {"clinic_name": name})
         return {**_from_dynamo(_to_dynamo(profile)), "my_role": my_role}
+
+    def drop_listed(self, keep) -> int:
+        """Takes names off the old staff list, where nobody has an account. `keep(entry)` says who stays. Returns the new version."""
+        item = _clean(self._get(self.p, "PROFILE", consistent=True)) or {}
+        version = int(item.get("version") or 0)
+        values = {":s": [t for t in item.get("staff") or [] if keep(t)], ":n": version + 1, ":u": now_iso()}
+        try:
+            self.t.update_item(Key={"PK": self.p, "SK": "PROFILE"}, UpdateExpression="SET staff = :s, version = :n, updated_at = :u",
+                               ConditionExpression="version = :v" if version else "attribute_not_exists(version)",
+                               ExpressionAttributeValues=_to_dynamo({**values, **({":v": version} if version else {})}))
+        except ClientError as exc:
+            if _conditional_failed(exc):
+                raise StaleVersion() from exc
+            raise
+        return version + 1
 
     def clinic_name(self) -> str:
         item = _clean(self._get(self.p, "PROFILE")) or {}

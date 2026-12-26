@@ -191,6 +191,8 @@ details.txp-flag summary{cursor:pointer;font-weight:600}
 .txo .sched-modal{max-height:100%!important}
 .txo .sched-modal.wide{max-width:860px!important}
 .txo .sched-body{flex:1 1 auto;min-height:0;overflow-y:auto!important}
+.txo .sched-body>*{flex-shrink:0}
+#txa-notes ul{margin:4px 0 6px 18px}#txa-notes p{margin:0 0 6px}#txa-notes .txp-link{padding:4px 0;color:inherit;font-weight:700;text-decoration:underline}
 .txo .txp-input{width:100%;box-sizing:border-box;border:1px solid #D0DDE8;border-radius:12px;padding:10px 12px;font:inherit;font-size:15px;background:#fff}
 .txo .txp-f{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:#46586a}
 .txo .txp-chip{border:1px solid var(--ds-p-100);background:var(--ds-p-75);color:#0F4B6B;border-radius:99px;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}

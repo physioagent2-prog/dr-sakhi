@@ -158,9 +158,8 @@
     if (!box || document.getElementById('ac-links')) return;
     var links = document.createElement('div');
     links.id = 'ac-links'; links.className = 'ac-links';
-    links.innerHTML = '<span data-team="1">Team</span><span data-sec="1">Devices &amp; security</span>';
+    links.innerHTML = '<span data-sec="1">Devices &amp; security</span>';
     links.addEventListener('click', function (e) {
-      if (e.target.dataset.team) window.Team.open();
       if (e.target.dataset.sec) openSecurity();
     });
     box.appendChild(links);
@@ -168,5 +167,5 @@
   document.addEventListener('DOMContentLoaded', addHeaderLinks);
   if (document.readyState !== 'loading') addHeaderLinks();
 
-  window.AccountScreens = { openTeam: function () { window.Team.open(); }, openSecurity: openSecurity, withReauth: withReauth };
+  window.AccountScreens = { openSecurity: openSecurity, withReauth: withReauth };
 })();

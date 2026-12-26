@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,6 +34,30 @@ export function demoSession(api: string, { closeWelcome = true } = {}) {
 
 /** For creating accounts: the server allows ten an hour from one address, and every test plays other people somewhere else. */
 export const elsewhere = () => ({ "X-Forwarded-For": `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 254) + 1).join(".")}` });
+
+const OWN = "http://127.0.0.1:8001/api";
+export const PASSWORD = "Secret@123";
+
+/** The API for one of the people a test made up. Without a token it creates them. */
+export async function call(request: APIRequestContext, token: string, path: string, method = "GET", data?: object) {
+  const r = await request.fetch(OWN + path, { method, data, headers: token ? { Authorization: `Bearer ${token}` } : elsewhere() });
+  expect(r.ok(), `${path}: ${await r.text()}`).toBe(true);
+  return r.status() === 204 ? null : r.json();
+}
+
+/** A clinic that is set up and has one patient. */
+export async function clinic(request: APIRequestContext, name: string, tag: string) {
+  const token = (await call(request, "", "/auth/signup", "POST", { email: `${name.split(" ")[0]}.${tag}@example.com`, password: PASSWORD, full_name: `Dr. ${name.split(" ")[0]}` })).access_token;
+  await call(request, token, "/clinic/profile", "PUT", {
+    clinic: { name, type: "Physiotherapy clinic", address: "12 MG Road", city: "Surat", phone: "+91 98765 43210", working_days: ["Mon", "Tue"], opening_time: "09:00", closing_time: "19:00" },
+    services: { selected: ["Orthopaedic"] }, infrastructure: { treatment_rooms: 2 }, equipment: [{ name: "Resistance bands", quantity: 4 }], staff_counts: { physiotherapists: 2 }, capacity: { session_duration_mins: 45 } });
+  await call(request, token, "/patients", "POST", { full_name: `Patient of ${name}` });
+  return (path: string, method?: string, data?: object) => call(request, token, path, method, data);
+}
+
+export async function enter(page: Page, email: string) {
+  await page.locator("#login-email").fill(email); await page.locator("#login-password").fill(PASSWORD); await page.locator("#login-btn").click();
+}
 
 /** pdf.js and the text reader come from a CDN. SCAN_CDN_DIR = a folder with the same npm packages, for machines that can't reach it. */
 export async function localCdn(page: Page) {
