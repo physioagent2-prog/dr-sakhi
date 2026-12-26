@@ -7,6 +7,12 @@ The current version lives in the `VERSION` file.
 
 First structured version.
 
+- Signing in, opening the app again, signing out and switching the clinic without a flash of other colours: the clinic's name, logo
+  and colours are there with the first screen, and the welcome comes before the dashboard. A new logo or name shows only after the
+  next sign-in (or the next opening, for the rest of the team), never while somebody works.
+- One Team page, the last one of the Clinic Profile: add, correct, remove, designation, access, qualification and experience. The
+  email they will sign in with is required and gives real access. Names from the older staff list get access one by one.
+- The profile circle shows the letters of the person (Simran = S, Dr. Simran Patel = SP), not of the clinic.
 - Treatment Assistant: a scroll bar on the right of the chat that is always visible, can be dragged with a finger, and a
   Latest button, so earlier messages are easy to read again. The place stays while the doctor is reading.
 - One email in several clinics: after signing in a person chooses the clinic on cards (logo, name, owner, own designation),

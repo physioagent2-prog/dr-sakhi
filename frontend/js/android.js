@@ -21,7 +21,7 @@
     { id: 'billing',        label: 'Billing',  ic: 'receipt-indian-rupee', can: 'billing.view' }
   ];
   var MORE = [
-    { id: 'admin',          label: 'Admin',          ic: 'shield-check', sub: 'Team, clinic and security' }
+    { id: 'admin',          label: 'Admin',          ic: 'shield-check', sub: 'Clinic, access and security' }
   ];
   function I(name, size) { return window.DS ? window.DS.icon(name, size || 22) : ''; }
   var LOGO = '<i class="ds-brand-mark"></i>';   // the clinic's logo, see js/brand.js
@@ -63,9 +63,9 @@
     var sheet = document.createElement('div'); sheet.id = 'a-sheet';
     document.body.appendChild(bg); document.body.appendChild(sheet);
 
-    function clinicLabel() { return (window.ClinicProfile && window.ClinicProfile.clinicName()) || 'Your clinic'; }
+    function clinicLabel() { return (window.currentUser || {}).clinic_name || (window.ClinicProfile && window.ClinicProfile.clinicName()) || 'Your clinic'; }
     function userName() { var e = $('#current-user-name'); return (e && e.textContent.trim()) || 'Clinic user'; }
-    function initials() { return window.ClinicProfile ? window.ClinicProfile.clinicInitials(clinicLabel()) : ''; }
+    function initials() { return window.Page.initials((window.currentUser || {}).full_name || userName()); }
     function can(k) { return !window.Access || window.Access.can(k); }
     function owner() { return !window.Access || window.Access.isOwner(); }
     function adminVisible() { var a = $('#admin-nav-tab'); return !!a && getComputedStyle(a).display !== 'none' && (can('staff.view') || can('clinic.view')); }
@@ -85,10 +85,9 @@
         (can('monitoring.view') ? item('data-page="Monitoring" data-tour="menu-monitoring"', 'chart-no-axes-combined', 'Staff &amp; Patient Monitoring', 'Sessions, recovery, feedback and staff') : '') +
         (can('access.manage') || can('access.history') ? item('data-page="Access" data-tour="menu-access"', 'shield-check', 'Staff Access &amp; Permissions', 'What each person can open and do') : '') +
         (owner() ? '' : item('data-page="StaffProfile" data-tour="menu-profile"', 'user', 'Staff Profile', 'Your photo, phone and details')) +
-        (owner() || can('clinic.edit') ? item('data-clinic-profile="1" data-tour="menu-clinic"', 'building-2', 'Clinic Profile', 'Logo, letterhead, hours, services') : '') +
+        (owner() || can('clinic.edit') || can('staff.manage') ? item('data-clinic-profile="1" data-tour="menu-clinic"', 'building-2', 'Clinic Profile', can('staff.manage') ? 'Logo, hours, services and your team' : 'Logo, letterhead, hours, services') : '') +
         (can('documents.design') ? item('data-designer="1" data-tour="menu-design"', 'layout-template', 'PDF and Invoice Design', 'Look of plans, invoices and receipts')
           : can('plans.approve') ? item('data-designer="1" data-tour="menu-design"', 'signature', 'My signature', 'For the plans you approve') : '') +
-        (can('staff.view') ? item('data-page="Team" data-tour="menu-team"', 'users', 'Team', can('staff.manage') ? 'Add staff and set designations' : 'Who works in this clinic') : '') +
         item('data-page="Clinics" data-tour="menu-switch"', 'arrow-left-right', 'Switch Clinic', 'Open another clinic you work with') +
         item('data-security="1" data-tour="menu-security"', 'monitor-smartphone', 'Devices &amp; security', 'Signed-in devices, password') +
         item('data-help="1" data-tour="menu-help"', 'circle-help', 'Help &amp; guides', 'Quick guides, FAQ, restart tour') +

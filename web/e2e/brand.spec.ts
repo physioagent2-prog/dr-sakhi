@@ -49,7 +49,8 @@ test("a clinic's logo, name and letterpad become the look of the app", async ({ 
   await expect(page.getByRole("alert")).toHaveText("Please choose a PNG or JPEG picture.");
   await page.setInputFiles("#cp-logo-file", { name: "logo.png", mimeType: "image/png", buffer: await picture(page, 700, 300, "x.fillStyle='#8E1B3A';x.beginPath();x.arc(150,150,110,0,7);x.fill();x.fillRect(300,100,340,40);x.fillStyle='#F2B233';x.fillRect(300,170,220,30)") });
   await expect(page.locator(".cp-look-ok")).toBeVisible();
-  expect(await token(page, "--ds-p-700")).not.toBe(before);                 // the page shows the colours before saving
+  await expect(page.locator(".cp-logo-txt")).not.toContainText(/colou?r/i);
+  expect(await token(page, "--ds-p-700")).toBe(before);                     // the new look stays a surprise until the next sign-in
   const pad = "x.fillStyle='#7A1F5C';x.fillRect(60,50,1000,240);x.fillRect(60,1440,1000,70)";
   await page.setInputFiles("#cp-pad-file", { name: "pad.png", mimeType: "image/png", buffer: await picture(page, 1120, 1584, pad) });
   await expect(page.locator(".cp-page img")).toBeVisible({ timeout: 50_000 });
@@ -68,12 +69,17 @@ test("a clinic's logo, name and letterpad become the look of the app", async ({ 
 
   await page.fill('[data-path="clinic.name"]', "Sunrise Physio Care");
   await page.getByRole("button", { name: "Save Changes" }).click();
-  await expect(page.getByRole("dialog", { name: "Your clinic details are saved" })).toBeVisible({ timeout: 15_000 });
+  const again = page.getByRole("dialog", { name: "Your clinic details are saved." });
+  await expect(again).toBeVisible({ timeout: 15_000 });
+  await expect(again).toContainText("Please sign in once more, and your clinic will be ready for you.");
+  expect(await token(page, "--ds-p-700")).toBe(before);
+  await expect(page.locator("#app-section .header-info h1")).toHaveText("Sakhi Physio");
+  await shot(page, "again");
   await page.getByRole("button", { name: "Sign in again" }).click();
 
   // Signed out: only the app's own name and symbol, nothing of the clinic
   await expect(page.locator("#view-login")).toBeVisible();
-  await expect(page.locator("#login-alert")).toHaveText(/Your clinic is ready/);
+  await expect(page.locator("#login-alert")).toContainText("Your details are saved. Please sign in.");
   await expect(page).toHaveTitle(/^Dr\. Sakhi/);
   await expect(page.locator("#auth-page")).not.toContainText("Sunrise");
   expect(await page.evaluate(() => localStorage.getItem("mb_brand"))).toBeNull();
@@ -83,11 +89,13 @@ test("a clinic's logo, name and letterpad become the look of the app", async ({ 
 
   const hello = page.locator(".bw-hello");
   await expect(hello.getByRole("heading")).toHaveText("Sunrise Physio Care");
+  await expect(hello).toContainText("Your clinic is open, and everything here is yours.");
   await expect(hello).toContainText("Thank you, from the bottom of our heart");
   await page.waitForTimeout(SHOTS ? 2600 : 0); await shot(page, "welcome");
   await hello.getByRole("button", { name: "Open my clinic" }).click();
   await expect(hello).toHaveCount(0);
   await expect(page).toHaveTitle("Sunrise Physio Care");
+  expect(await token(page, "--ds-p-700")).not.toBe(before);
   expect(await page.locator("#app-section .logo-box .ds-brand-mark").evaluate((e) => getComputedStyle(e).backgroundImage)).toContain("data:image/png");
   expect(await page.evaluate(() => document.body.innerText)).not.toMatch(/Sakhi|Move Better/);
   await shot(page, "dashboard");
@@ -104,8 +112,8 @@ test("a clinic's logo, name and letterpad become the look of the app", async ({ 
   await expect(page.getByText("Clinic profile updated")).toBeVisible();
   await expect(page.locator(".bw")).toHaveCount(0);
 
-  const again = await signIn(page);
-  for (const path of ["/clinic/brand/logo", "/clinic/brand/letterpad"]) await page.request.delete(API + path, { headers: again });
-  await page.request.put(`${API}/clinic/profile`, { headers: again, data: { ...profile } });
+  const later = await signIn(page);
+  for (const path of ["/clinic/brand/logo", "/clinic/brand/letterpad"]) await page.request.delete(API + path, { headers: later });
+  await page.request.put(`${API}/clinic/profile`, { headers: later, data: { ...profile } });
   expect(errors).toEqual([]);
 });

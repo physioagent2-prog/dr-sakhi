@@ -67,7 +67,9 @@
     async function pick(c) {
       if (!await window.Page.ask({ title: `Open ${c.name}?`, ok: 'Sign in again', html: `<div class="cc-ask">${logo(c)}<span><b>${E(c.name)}</b><small>${E(c.designation)}</small></span></div>
         <p>You are signed out of <b>${E(window.ClinicProfile.clinicName() || 'this clinic')}</b> on this device. After you sign in again, ${E(c.name)} opens.</p>` })) return;
-      const r = await API._fetch('/auth/clinics/switch', 'POST', { clinic_id: c.clinic_id });
+      let r;
+      window.AuthModule.switching = true;
+      try { r = await API._fetch('/auth/clinics/switch', 'POST', { clinic_id: c.clinic_id }); } catch (err) { window.AuthModule.switching = false; throw err; }
       await window.AuthModule.doLogout('switch_clinic', { name: r.name, email: r.email, clinic: r.clinic_id });
     }
   }

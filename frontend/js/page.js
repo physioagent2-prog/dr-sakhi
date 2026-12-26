@@ -1,4 +1,4 @@
-/* Full pages that open over the app: Staff Access, Staff Profile, Monitoring, Notifications, Team.
+/* Full pages that open over the app: Staff Access, Staff Profile, Monitoring, Notifications.
  *
  *   const p = Page.open({ title, sub, icon, act: { save(button, event) {...} }, leave: async () => true });
  *   p.body.innerHTML = ...   p.foot(html)   p.close()
@@ -107,7 +107,7 @@
       });
       document.body.appendChild(el);
       if (o.ready) o.ready(el);
-      const first = el.querySelector('[autofocus], input:not([type=radio]):not([type=checkbox]), textarea, select') || el.querySelector('[type=submit], [data-act]');
+      const first = el.querySelector('[autofocus]') || el.querySelector('input:not([type=radio]):not([type=checkbox]), textarea, select') || el.querySelector('[type=submit], [data-act]');
       if (first) first.focus({ preventScroll: true });
     });
   }
@@ -119,7 +119,11 @@
     return days === 0 ? `Today, ${t}` : days === 1 ? `Yesterday, ${t}` : `${d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })}, ${t}`;
   };
   const day = d => d ? new Date(d + 'T00:00').toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  const initials = n => String(n || '?').replace(/^\s*dr\.?\s+/i, '').trim().split(/\s+/).slice(0, 2).map(w => Array.from(w)[0]).join('').toUpperCase();
+  /** The letters of a person: Simran = S, Simran Patel = SP, and three at most. "Dr." is a title, not a name. */
+  const initials = n => {
+    const words = String(n || '').split('@')[0].replace(/^\s*(dr|mr|mrs|ms|prof)\b\.?\s*/i, '').match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'\u2019]*/gu) || [];
+    return words.slice(0, 3).map(w => Array.from(w)[0]).join('').toUpperCase() || '?';
+  };
   /** The round picture of a person. Pictures need the sign-in, so they are fetched and put in when they arrive. */
   const face = (m, size) => `<span class="pg-face" style="--s:${size || 44}px" ${m.photo ? `data-photo="${E(m.user_id)}" data-v="${E(m.photo)}"` : ''} aria-hidden="true">${E(initials(m.full_name || m.name || m.email))}</span>`;
   const photos = new Map();
@@ -157,6 +161,6 @@
     window.showToast('The PDF is ready.', 'success');
   }
 
-  window.Page = { share, download, open, back, ask, run, E, I, when, day, face, faces, initials, get top() { return stack[stack.length - 1] || null; },
+  window.Page = { share, download, open, back, listen, ask, run, E, I, when, day, face, faces, initials, get top() { return stack[stack.length - 1] || null; },
     closeAll() { document.querySelectorAll('.pg-ask').forEach(q => q.cancel()); [...stack].reverse().forEach(p => p.close()); } };
 })();

@@ -45,14 +45,13 @@
     ['receptionists', 'Receptionists', '💁', ''],
     ['admin_staff', 'Administrative staff', '🗂️', '']
   ];
-  var ROLES = ['Physiotherapist', 'Doctor', 'Rehabilitation assistant', 'Support staff', 'Receptionist', 'Administrative staff', 'Other'];
   var TRASH = [[7, '7 days'], [15, '15 days'], [30, '1 month'], [60, '2 months'], [90, '3 months'], [180, '6 months']];
   var STEPS = [
     { t: 'Clinic', h: 'Clinic information', p: 'The basics patients and your team will see. You can change these later from Profile.' },
     { t: 'Services', h: 'Clinical services', p: 'Pick the services you offer, add your own, and set home visits and daily capacity.' },
     { t: 'Facilities', h: 'Infrastructure & amenities', p: 'Rooms and facilities at the clinic, and how prepared you are for emergencies.' },
     { t: 'Equipment', h: 'Equipment inventory', p: 'Tick what you have and set quantities. Add anything that is not on the list.' },
-    { t: 'Team', h: 'Workforce', p: 'How many people work at the clinic. Add named staff now or later.' }
+    { t: 'Team', h: 'Team', p: 'Who works at the clinic. Everyone signs in with their own email.' }
   ];
 
   /* ---------------- state ---------------- */
@@ -80,7 +79,6 @@
       infrastructure: { treatment_rooms: 1, consultation_rooms: 1, area_sq_ft: 0, amenities: ['Waiting area', 'Washroom'], custom_amenities: [] },
       equipment: [],
       staff_counts: { physiotherapists: 1, doctors: 0, rehab_assistants: 0, support_staff: 0, receptionists: 0, admin_staff: 0 },
-      staff: [],
       credentials: { registration_number: '', registration_authority: '', owner_qualification: '', council_registration: '', established_year: 0, gst_number: '' },
       emergency: { first_aid_kit: true, fire_extinguisher: false, oxygen_cylinder: false, aed: false, cpr_trained_staff: false, emergency_contact: '', nearest_hospital: '' },
       home_visit: { available: false, radius_km: 0, fee: 0 },
@@ -98,7 +96,6 @@
     });
     if (p.trash_days) d.trash_days = p.trash_days;
     d.equipment = (p.equipment || []).map(function (e) { return { name: e.name, category: e.category || '', quantity: e.quantity, custom: !!e.custom }; });
-    d.staff = (p.staff || []).map(function (m) { return Object.assign({ name: '', role: 'Physiotherapist', qualification: '', phone: '', email: '', experience_years: 0 }, m); });
     return d;
   }
 
@@ -137,28 +134,20 @@
     }
     if (!step || step === 5) {
       need(d.staff_counts.physiotherapists >= 1, 'staff_counts.physiotherapists', 'Enter at least one physiotherapist.');
-      d.staff.forEach(function (m, i) {
-        need(m.name.trim(), 'staff.' + i + '.name', 'Name is required.');
-        if (m.phone) need(PHONE.test(m.phone), 'staff.' + i + '.phone', 'Enter a valid phone number.');
-        if (m.email) need(EMAIL.test(m.email), 'staff.' + i + '.email', 'Enter a valid email.');
-      });
     }
     return e;
   }
-  var FIELD_STEP = { clinic: 1, services: 2, home_visit: 2, capacity: 2, infrastructure: 3, emergency: 3, equipment: 4, staff_counts: 5, staff: 5, credentials: 1 };
+  var FIELD_STEP = { clinic: 1, services: 2, home_visit: 2, capacity: 2, infrastructure: 3, emergency: 3, equipment: 4, staff_counts: 5, credentials: 1 };
 
-  /** What the API gets: trimmed strings, staff rows without a name dropped from drafts. */
+  /** What the API gets: trimmed strings. The team is not in it: its box saves by itself (team.js). */
   function payload(forDraft) {
     var d = clone(S.data);
     function trim(o) { Object.keys(o).forEach(function (k) { if (typeof o[k] === 'string') o[k] = o[k].trim(); }); }
     ['clinic', 'credentials', 'emergency'].forEach(function (k) { trim(d[k]); });
-    d.staff.forEach(trim);
     if (forDraft) {
-      d.staff = d.staff.filter(function (m) { return m.name; });
       if (d.clinic.phone && !PHONE.test(d.clinic.phone)) d.clinic.phone = '';
       if (d.clinic.email && !EMAIL.test(d.clinic.email)) d.clinic.email = '';
       if (d.emergency.emergency_contact && !PHONE.test(d.emergency.emergency_contact)) d.emergency.emergency_contact = '';
-      d.staff.forEach(function (m) { if (m.phone && !PHONE.test(m.phone)) m.phone = ''; if (m.email && !EMAIL.test(m.email)) m.email = ''; });
     }
     // The version this screen loaded: if a colleague saved in between, the server refuses (409 stale_version)
     if (S.profile && typeof S.profile.version === 'number' && !S.profile.legacy) d.version = S.profile.version;
@@ -248,7 +237,7 @@
   }
   function lookNote(what) {
     var L = S.look;
-    return L.busy === what ? '<p class="cp-look-msg" role="status"><span class="cp-spin small"></span>' + (what === 'logo' ? 'Reading your logo\u2019s colours\u2026' : 'Straightening and cleaning the page\u2026') + '</p>'
+    return L.busy === what ? '<p class="cp-look-msg" role="status"><span class="cp-spin small"></span>' + (what === 'logo' ? 'Preparing your logo\u2026' : 'Straightening and cleaning the page\u2026') + '</p>'
       : L.err[what] ? '<p class="cp-err" role="alert">' + esc(L.err[what]) + '</p>' : '';
   }
   function hasLogo() { var L = S.look, b = window.Brand.current || {}; return L.logo ? !L.logo.off : !!b.logo_id; }
@@ -258,10 +247,10 @@
     var shown = logo || (logo === null && window.Brand.logoFor(S.data.clinic.name)) || '';
     var pct = function (v) { return (v * 100).toFixed(2) + '%'; };
     return card('Clinic logo', '', '<div class="cp-logo-row"><div class="cp-logo-big">' + (shown ? '<img src="' + esc(shown) + '" alt="Clinic logo">' : window.DS.icon('images', 30)) + '</div>' +
-        '<div class="cp-logo-txt"><p>The app\u2019s colours, your PDFs and your emails are made from this logo.</p><div class="cp-logo-acts">' +
+        '<div class="cp-logo-txt"><p>This logo is on your app, your PDFs and your emails.</p><div class="cp-logo-acts">' +
           pick('cp-logo-file', hasLogo() ? 'Change logo' : 'Add your logo', 'image/png,image/jpeg,image/webp') +
           (hasLogo() ? '<button type="button" class="ds-btn ds-btn-ghost" data-look="logo-off">Remove</button>' : '') + '</div>' + lookNote('logo') +
-        (S.look.logo && !S.look.logo.off ? '<p class="cp-look-ok">' + window.DS.icon('circle-check', 16) + ' Your colours are ready. This page already shows them.</p>' : '') + '</div></div>') +
+        (S.look.logo && !S.look.logo.off ? '<p class="cp-look-ok">' + window.DS.icon('circle-check', 16) + ' Your logo is ready. Save to keep it.</p>' : '') + '</div></div>') +
       card('Clinic name', 'req', '<div class="cp-grid">' + input('clinic.name', 'Exact name of the clinic, as patients should see it', 'text', { req: 1, full: 1, ph: 'e.g. Sunrise Physiotherapy Clinic', max: 150 }) + '</div>') +
       card('Clinic letterpad', 'opt', '<div class="cp-pad' + (pad ? ' has' : '') + '"><div class="cp-pad-txt"><p>' +
         (pad ? 'Every invoice, receipt and plan is printed on this page. Drag the two lines so the writing stays in the empty part.'
@@ -281,7 +270,6 @@
       var r = await (await window.Brand.call('POST', '/logo/prepare?name=' + encodeURIComponent(S.data.clinic.name || ''), await smaller(file, 1200))).json();
       if (S.look !== L) return;
       L.logo = { image: r.image, theme: r.theme };
-      window.Brand.preview({ logo: r.image, theme: r.theme });
     } catch (e) { L.err.logo = e.message; }
     L.busy = ''; if (S.look === L && S.root) renderStepOnly();
   }
@@ -457,19 +445,18 @@
         (s[3] ? req(1) + '<small>' + esc(err || s[3]) + '</small>' : '') + '</span>' + stepper(path, 999) + '</div>';
     }).join('');
     var total = STAFF.reduce(function (a, s) { return a + (Number(S.data.staff_counts[s[0]]) || 0); }, 0);
-    var members = S.data.staff.map(function (m, i) {
-      var p = 'staff.' + i + '.';
-      return '<div class="cp-member"><div class="cp-member-head">Staff member ' + (i + 1) +
-        '<button type="button" class="cp-btn small ghost danger" data-staffrm="' + i + '">Remove</button></div><div class="cp-grid">' +
-        input(p + 'name', 'Full name', 'text', { req: 1, max: 100 }) + select(p + 'role', 'Role', ROLES, { req: 1 }) +
-        input(p + 'qualification', 'Qualification', 'text', { max: 120, ph: 'e.g. BPT' }) +
-        input(p + 'experience_years', 'Experience (years)', 'number', {}) +
-        input(p + 'phone', 'Phone', 'tel', { max: 20 }) + input(p + 'email', 'Email', 'email', { max: 120 }) + '</div></div>';
-    }).join('');
-    return card('Team size', 'req', '<div class="cp-summary"><span class="cp-pill">' + total + ' people</span></div>' + counts) +
-      '<div class="cp-card"><h3>Staff details <span class="cp-tag">Optional</span></h3>' +
-        (members || '<p class="cp-empty" style="margin:0 0 10px">Add each team member with their role. This will be used for staff accounts later.</p>') +
-        '<button type="button" class="cp-btn small" data-staffadd="1">+ Add staff member</button></div>';
+    return teamCard() + card('Team size', 'req', '<div class="cp-summary"><span class="cp-pill">' + total + ' people</span></div>' + counts);
+  }
+  /** Everyone who works here, with everything the clinic can do with them. Changes are saved at once and never need a new sign-in. */
+  function teamCard() {
+    return window.Access.can('staff.manage') ? '<div class="cp-card cp-team"><h3>Your team</h3><p class="cp-empty">Add everyone with the email they will sign in with. ' +
+      'They join your clinic by themselves, with the access of their designation. Every change here is saved at once.</p><div data-team></div></div>' : '';
+  }
+  function putTeam() {
+    var slot = S.root.querySelector('[data-team]'); if (!slot) return;
+    // the same box stays while the page around it is drawn again
+    S.team = S.team || window.Team.box(function (version) { if (S.profile && S.profile.version === version - 1) S.profile.version = version; });
+    slot.replaceWith(S.team);
   }
 
   /* ---------------- wizard shell ---------------- */
@@ -488,8 +475,11 @@
     return r;
   }
   function close() {
+    var after = S.root && S.after;
     if (S.root) { S.root.remove(); S.root = null; }
+    S.team = S.after = null;
     document.body.classList.remove('cp-open');
+    if (after) after();
   }
 
   function renderWizard(keepScroll) {
@@ -500,7 +490,7 @@
     r.innerHTML =
       '<div class="cp-top"><div class="cp-top-row"><div class="cp-logo ds-brand-tile"><i class="ds-brand-mark"></i></div><div class="cp-top-title"><small>' +
         (edit ? 'Edit clinic profile' : 'Set up your clinic') + '</small><b>' + esc(st.h) + '</b></div>' +
-        (edit ? '<button type="button" class="cp-top-btn" data-act="cancel">Cancel</button>' : '<button type="button" class="cp-top-btn" data-act="logout">Sign out</button>') +
+        (edit ? '<button type="button" class="cp-top-btn" data-act="cancel">' + (S.step === 5 ? 'Close' : 'Cancel') + '</button>' : '<button type="button" class="cp-top-btn" data-act="logout">Sign out</button>') +
       '</div><div class="cp-progress"><div class="cp-progress-meta"><span>Step ' + S.step + ' of ' + STEPS.length + '</span><span>' + pct + '%</span></div>' +
         '<div class="cp-bar"><i style="width:' + pct + '%"></i></div><div class="cp-steps">' +
         STEPS.map(function (s, i) {
@@ -519,6 +509,9 @@
         (S.step < 5 && !edit ? '<button type="button" class="cp-btn primary" data-act="next"' + (S.saving ? ' disabled' : '') + '>' + (S.saving ? 'Saving…' : 'Continue →') + '</button>' : '') +
         (S.step === 5 || edit ? '<button type="button" class="cp-btn primary" data-act="save"' + (S.saving ? ' disabled' : '') + '>' + (S.saving ? 'Saving…' : edit ? 'Save Changes' : 'Save Clinic Profile') + '</button>' : '') +
       '</div></div>';
+    putTeam();
+    var steps = r.querySelector('.cp-steps'), here = steps.querySelector('.on');
+    if (here) steps.scrollLeft = here.offsetLeft - steps.clientWidth / 2 + here.offsetWidth / 2;
     body = r.querySelector('.cp-body');
     if (body) body.scrollTop = top;
     if (focused) { var f = r.querySelector('[data-search="' + focused + '"]'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }
@@ -536,6 +529,7 @@
   /* ---------------- events ---------------- */
   function onInput(e) {
     var t = e.target;
+    if (S.team && S.team.contains(t)) return;
     if (t.type === 'file') {
       var file = t.files[0]; if (e.type !== 'change' || !file) return;
       t.value = '';
@@ -608,18 +602,16 @@
 
   function onClick(e) {
     var b = e.target.closest('button, [data-eq], [data-act]');
-    if (!b || !S.root.contains(b)) return;
+    if (!b || !S.root.contains(b) || (S.team && S.team.contains(b))) return;
     var d = b.dataset;
     if (d.act === 'next') return next();
     if (d.act === 'back') { S.errors = {}; S.step = Math.max(1, S.step - 1); return renderWizard(); }
     if (d.act === 'save') return save();
-    if (d.act === 'cancel') { window.Brand.preview(); close(); return openProfile(); }
+    if (d.act === 'cancel') { if (S.after) return close(); close(); return openProfile(); }
     if (d.look) {
       if (d.look === 'pad-off') { S.look.pad = (window.Brand.current || {}).pad_id ? { off: true } : null; S.look.err.pad = ''; }
       else {
-        var had = (window.Brand.current || {}).logo_id;
-        S.look.logo = had ? { off: true } : null; S.look.err.logo = '';
-        window.Brand.preview(had ? { logo: '', logo_id: '', theme: {} } : null);
+        S.look.logo = (window.Brand.current || {}).logo_id ? { off: true } : null; S.look.err.logo = '';
       }
       return renderStepOnly();
     }
@@ -670,18 +662,6 @@
     }
     if (d.eqrm !== undefined) { S.data.equipment.splice(+d.eqrm, 1); return renderStepOnly(); }
     if (d.eqadd) return addEquipment();
-    if (d.staffadd) {
-      S.data.staff.push({ name: '', role: 'Physiotherapist', qualification: '', phone: '', email: '', experience_years: 0 });
-      renderStepOnly();
-      var inputs = S.root.querySelectorAll('[data-path$=".name"]');
-      if (inputs.length) inputs[inputs.length - 1].focus();
-      return;
-    }
-    if (d.staffrm !== undefined) {
-      S.data.staff.splice(+d.staffrm, 1);
-      Object.keys(S.errors).forEach(function (key) { if (key.indexOf('staff.') === 0) delete S.errors[key]; });
-      return renderStepOnly();
-    }
   }
 
   function stamp() {
@@ -727,8 +707,8 @@
       await saveLook();
       var look = await window.Brand.load().catch(function () { return null; });
       S.saving = false;
-      // A new logo, name or letterpad, or the first setup: a fresh sign-in shows it everywhere.
-      if (first || (look && look.version !== S.lookVersion)) { finished(saved); return window.Brand.signInAgain(); }
+      // A new logo, name or letterpad, or the first setup: a fresh sign-in shows it everywhere, and nothing changes until then.
+      if (first || (look && look.version !== S.lookVersion)) { S.after = null; close(); return window.Brand.signInAgain(); }
       finished(saved, 'Clinic profile updated');
     } catch (err) {
       S.saving = false;
@@ -784,7 +764,7 @@
     var hours = c.opening_time ? fmtTime(c.opening_time) + ' – ' + fmtTime(c.closing_time) + (c.break_start ? ' (break ' + fmtTime(c.break_start) + ' – ' + fmtTime(c.break_end) + ')' : '') : '';
     var emg = [['first_aid_kit', 'First-aid kit'], ['fire_extinguisher', 'Fire extinguisher'], ['oxygen_cylinder', 'Oxygen cylinder'], ['aed', 'AED'], ['cpr_trained_staff', 'CPR trained staff']]
       .filter(function (x) { return d.emergency[x[0]]; }).map(function (x) { return x[1]; });
-    var canEdit = window.Access.can('clinic.edit');
+    var canEdit = window.Access.can('clinic.edit'), canView = window.Access.can('clinic.view');
     var pillList = function (arr) { return arr.length ? '<div class="cp-chips">' + arr.map(function (s) { return '<span class="cp-chip on" style="cursor:default">' + esc(s) + '</span>'; }).join('') + '</div>' : '<p class="cp-empty">Nothing added yet.</p>'; };
 
     r.innerHTML =
@@ -795,7 +775,7 @@
           '<p><span class="cp-tag ' + (p && p.status === 'completed' ? 'ok">Profile complete' : 'draft">Draft') + '</span>' +
           (p && p.updated_at ? ' <span class="cp-hint">Updated ' + esc(new Date(p.updated_at).toLocaleDateString()) + '</span>' : '') + '</p></div>' +
           (canEdit ? '<button type="button" class="cp-btn primary" data-act="edit" data-step="1">✎ Edit Profile</button>' : '') + '</div>' +
-        '<div class="cp-stats"><div class="cp-stat"><b>' + services.length + '</b><span>Services</span></div><div class="cp-stat"><b>' + d.infrastructure.treatment_rooms +
+        (!canView ? '' : '<div class="cp-stats"><div class="cp-stat"><b>' + services.length + '</b><span>Services</span></div><div class="cp-stat"><b>' + d.infrastructure.treatment_rooms +
           '</b><span>Treatment rooms</span></div><div class="cp-stat"><b>' + eqTotal + '</b><span>Equipment items</span></div><div class="cp-stat"><b>' + staffTotal + '</b><span>Team members</span></div></div>' +
         section('Clinic information', 1, dl([['Clinic type', c.type], ['Contact number', c.phone], ['Email', c.email], ['Website', c.website],
           ['Address', [c.address, c.city, c.state, c.pincode].filter(Boolean).join(', '), 1], ['Working days', daysText(c.working_days)], ['Hours', hours], ['Holidays', (c.holidays || []).map(dayText).join(', ')]])) +
@@ -813,12 +793,10 @@
         section('Equipment inventory', 4, d.equipment.length ? '<table class="cp-table"><thead><tr><th>Equipment</th><th>Category</th><th style="text-align:right">Qty</th></tr></thead><tbody>' +
           d.equipment.map(function (e) { return '<tr><td>' + esc(e.name) + '</td><td>' + esc(e.category || 'Other') + '</td><td class="q">' + esc(e.quantity) + '</td></tr>'; }).join('') + '</tbody></table>'
           : '<p class="cp-empty">No equipment added yet.</p>') +
-        section('Workforce', 5, dl(STAFF.map(function (s) { return [s[1], sc[s[0]]]; })) +
-          (d.staff.length ? '<table class="cp-table" style="margin-top:12px"><thead><tr><th>Name</th><th>Role</th><th>Qualification</th></tr></thead><tbody>' +
-            d.staff.map(function (m) { return '<tr><td>' + esc(m.name) + (m.phone ? '<div class="cp-hint">' + esc(m.phone) + '</div>' : '') + '</td><td>' + esc(m.role) + '</td><td>' + esc(m.qualification) + (m.experience_years ? ' · ' + m.experience_years + ' yrs' : '') + '</td></tr>'; }).join('') +
-            '</tbody></table>' : '')) +
+        section('Team size', 5, dl(STAFF.map(function (s) { return [s[1], sc[s[0]]]; })))) + teamCard() +
       '</div></div>';
     if (!canEdit) Array.prototype.forEach.call(r.querySelectorAll('.cp-edit-link'), function (x) { x.remove(); });
+    putTeam();
   }
 
   async function openProfile() {
@@ -832,7 +810,7 @@
         if (owner()) return startOnboarding(p);
         close(); toast('The clinic owner has not set up the clinic profile yet.'); return;
       }
-      S.profile = p; cacheProfile(p); applyBranding(p);
+      S.profile = p; cacheProfile(p);
       renderProfile(p);
     } catch (err) {
       var cached = readCache();
@@ -852,6 +830,14 @@
   async function editLook() {
     await openProfile();
     if (S.root && S.profile && S.profile.status === 'completed') openEditor(1);
+  }
+
+  /** The Team page: the last one of the clinic profile. `after` = what to open when it is closed. */
+  async function openTeam(after) {
+    await openProfile();
+    if (!S.root || !S.profile || S.profile.status !== 'completed') return;
+    S.after = after || null; window.Page.closeAll();
+    if (window.Access.can('clinic.edit')) openEditor(5); else S.root.querySelector('.cp-team').scrollIntoView();
   }
 
   function startOnboarding(p) {
@@ -953,6 +939,7 @@
     onSignedOut: onSignedOut,
     openProfile: openProfile,
     editLook: editLook,
+    openTeam: openTeam,
     clinicName: clinicName,
     clinicInitials: clinicInitials,
     smaller: smaller,

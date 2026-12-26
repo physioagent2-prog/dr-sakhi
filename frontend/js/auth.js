@@ -301,22 +301,43 @@ function storeSession(tokenResponse, user) {
     window.currentUser = user;
 }
 
-function showApp(user) {
+var OPEN_LIMIT_MS = 8000, DASHBOARD_LIMIT_MS = 2500;
+function atMost(ms, work) { return Promise.race([work, new Promise(function(ok) { setTimeout(ok, ms); })]); }
+
+/** Opens the app in one step. The clinic's look, its details, this person's profile and the dashboard are fetched first, while the
+ *  sign-in page (or the opening screen) is still there, so the first thing seen of the app is already the finished one. A welcome
+ *  covers the page before the app appears under it. A slow connection waits OPEN_LIMIT_MS at most. */
+async function showApp(user) {
+    var here = function() { return window.currentUser && window.currentUser.id === user.id && window.currentUser.clinic_id === user.clinic_id && !loggingOut; };
     var nameEl = $('current-user-name');
     if (nameEl) nameEl.textContent = user.full_name;
     var headerSub = document.querySelector('.header-info p');
     if (headerSub && user.clinic_name) headerSub.textContent = user.full_name + ' · ' + user.clinic_name;
-    var authPage = $('auth-page');
-    if (authPage) authPage.style.display = 'none';
-    if (window.Access) window.Access.onSignedIn(user);
-    if (typeof setupAuthenticatedUI === 'function') setupAuthenticatedUI();
-    var look = window.Brand && window.Brand.onSignedIn(user);
-    if (window.StaffProfile) window.StaffProfile.onSignedIn();
-    if (window.Notices) window.Notices.onSignedIn();
+    window.Access.onSignedIn(user);
+    window.Notices.onSignedIn();
+    var look = window.Brand.prepare();
     // First sign-in: opens clinic onboarding when the doctor has no completed clinic profile yet
-    var clinic = window.ClinicProfile && window.ClinicProfile.onSignedIn(user);
-    if (window.ProfileNotice) window.ProfileNotice.onSignedIn(Promise.all([look, clinic]));
+    var clinic = window.ClinicProfile.onSignedIn(user);
+    window.ProfileNotice.onSignedIn(Promise.all([look, clinic]));
+    await atMost(OPEN_LIMIT_MS, Promise.all([look, clinic, window.StaffProfile.onSignedIn(), window.DSTour.prepare(),
+        atMost(DASHBOARD_LIMIT_MS, prepareAuthenticatedUI())]).catch(function(err) { console.error('[auth] opening the app', err); }));
+    if (!here()) return;
+
+    window.Brand.reveal(user);
+    var shown = false;
+    var turn = function() {
+        if (shown || !here()) return;
+        shown = true;
+        $('auth-page').style.display = 'none';
+        $('app-section').style.display = 'block';
+        window.scrollTo(0, 0);
+        opened();
+    };
+    if (window.DSTour.greet(turn)) setTimeout(turn, 550);      // when the welcome covers the page, or at the first tap on its button
+    else turn();
 }
+/** The app or the sign-in page is on the screen: the opening screen can go. */
+function opened() { document.documentElement.classList.remove('opening', 'signin'); }
 
 /** Signed in, but this person works in several clinics: they choose one first (clinics.js). */
 function chooseClinic(tokenResponse) {
@@ -331,7 +352,7 @@ async function finalizeLogin(tokenResponse) {
     var user = toSessionUser(tokenResponse.user);
     storeSession(tokenResponse, user);
     if (window.DrSakhiSession) window.DrSakhiSession.announce('login', user.id + ':' + user.clinic_id);
-    showApp(user);
+    await showApp(user);
 }
 
 function showAuthPage() {
@@ -339,7 +360,9 @@ function showAuthPage() {
     var appPage  = $('app-section');
     if (authPage) authPage.style.display = 'flex';
     if (appPage)  appPage.style.display  = 'none';
+    if (window.Brand) window.Brand.onSignedOut();
     showView('view-login');
+    opened();
 }
 
 function clearSession() {
@@ -354,18 +377,21 @@ var SERVER_ENDED = { signed_out: 1, session_expired: 1, session_revoked: 1, acce
 
 /** Sign out: ends the session on the server, wipes this device's copy of the clinic's data and reloads,
  *  so nothing from this account stays in memory for the next person who signs in. */
-var loggingOut = false;
+var loggingOut = false, switching = false;
 async function doLogout(reason, about) {
-    if (loggingOut) return;
+    // The server ends the session when the clinic is switched: a request that was still on its way must not give another reason
+    if (loggingOut || (switching && reason !== 'switch_clinic')) return;
     loggingOut = true;
     var userId = window.currentUser && window.currentUser.id;
     if (reason === 'access_revoked') about = { name: (window.currentUser || {}).clinic_name || (window.ClinicProfile && window.ClinicProfile.clinicName()) || '' };
-    if (!SERVER_ENDED[reason] && typeof API !== 'undefined' && API.endSession) await API.endSession();
+    // The sign-in page is there at once, and everything of the clinic is off the screen before its name and colours are cleared
+    document.documentElement.classList.add('leaving');
+    showAuthPage();
+    if (!SERVER_ENDED[reason] && typeof API !== 'undefined' && API.endSession) await atMost(OPEN_LIMIT_MS, API.endSession());
     clearSession();
     if (window.DrSakhiSession) window.DrSakhiSession.announce('logout', userId);
     if (window.ClinicProfile) window.ClinicProfile.onSignedOut();
-    if (window.Brand) window.Brand.onSignedOut();
-    try { if (reason) sessionStorage.setItem(LOGOUT_REASON_KEY, JSON.stringify({ reason: reason, about: about || null })); } catch (e) {}
+    try { sessionStorage.setItem(LOGOUT_REASON_KEY, JSON.stringify({ reason: reason || '', about: about || null })); } catch (e) {}
     if (window.AndroidBridge && typeof window.AndroidBridge.logout === 'function') {
         try { window.AndroidBridge.logout(); } catch (e) {}
         loggingOut = false;
@@ -408,13 +434,15 @@ async function checkSession() {
     var redirect = readAuthRedirect();
     if (redirect && redirect.forceAuth) { showAuthPage(); redirect.after(); return; }
     try { localStorage.removeItem(AUTH_TOKEN_KEY); } catch (e) {}   // never keep tokens in storage
+    var left = !redirect && takeLogoutReason();      // just signed out on this device: nothing to restore, straight to the sign-in page
+    if (left) { clearSession(); showAuthPage(); showLogoutReason(left); return; }
     try {
         var res = await window.DrSakhiSession.refresh();
         clearTimeout(reconnectTimer);
         if (res.choose_clinic) { chooseClinic(res); return; }
         var user = toSessionUser(res.user);
         storeSession(res, user);
-        showApp(user);
+        await showApp(user);
     } catch (e) {
         if (e && e.code === 'network') {
             // Offline or the server is unreachable: keep the sign-in and try again shortly.
@@ -497,7 +525,6 @@ function initLoginForm() {
         try {
             var res = await API.login(emailVal, pwVal);
             if ($('login-password')) $('login-password').value = '';
-            authToast(M.SUCCESS.login);
             await finalizeLogin(res);
         } catch (err) {
             if (err && err.code === 'email_not_verified') {
@@ -1000,6 +1027,7 @@ function readAuthRedirect() {
     if (!h.toString() && !q.toString()) return null;
     // Remove codes and tokens from the address bar and history right away.
     history.replaceState(null, '', window.location.pathname);
+    if (q.has('signedout') && !h.toString()) return null;      // the Android app opens the page like this after signing out
     // Google sign-in (#sso=1) leaves the session in the HttpOnly cookie; checkSession picks it up.
     var mode = q.get('mode');
     var forceAuth = mode === 'reset' || mode === 'verified' || mode === 'verify_failed';
@@ -1097,7 +1125,6 @@ function initAuth() {
             pendingVerificationCreds = null;
             stopPolling();
             try { sessionStorage.removeItem(PENDING_KEY); } catch (e) {}
-            authToast(M.SUCCESS.login);
             await finalizeLogin(res);
         } catch (err) {
             if (err && err.code === 'email_not_verified') setAlert('verify-email-alert', 'warn', M.CODES.email_not_verified);
@@ -1118,4 +1145,4 @@ function initAuth() {
 }
 
 document.addEventListener('DOMContentLoaded', initAuth);
-window.AuthModule = { doLogout: doLogout, checkSession: checkSession, finalizeLogin: finalizeLogin, showView: showView };
+window.AuthModule = { doLogout: doLogout, set switching(on) { switching = on; }, checkSession: checkSession, finalizeLogin: finalizeLogin, showView: showView };

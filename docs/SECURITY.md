@@ -42,8 +42,9 @@ staff member, plan, session and time of an update come from the appointment, nev
 Patient feedback (`/feedback/...`) is the only page without a sign-in. Its link is signed, works for one patient and one answer,
 ends after 60 days, and shows only the clinic's name, logo and the patient's first name.
 
-A doctor who signs up gets their own clinic. An owner or admin adds a colleague in **Team** by email;
-the colleague joins the clinic the next time they sign in or sign up with that email.
+A doctor who signs up gets their own clinic. An owner or admin adds a colleague by email in one place,
+**Clinic Profile > Team**; the colleague joins the clinic the next time they sign in or sign up with that email. Names from the older
+staff list have no access: they are listed there until somebody gives each of them access, or takes them off.
 
 ## 2. How isolation is enforced
 

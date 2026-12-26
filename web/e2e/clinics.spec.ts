@@ -1,11 +1,11 @@
 /// <reference lib="dom" />
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { demoSession, elsewhere } from "./session";
+import { expect, test, type Page } from "@playwright/test";
+import { call, clinic, demoSession, enter, PASSWORD } from "./session";
 
 // One person in two clinics: choosing, switching, losing one of them. New details for older clinics. The two guided tours.
 const APP = "http://127.0.0.1:8001/app/";
 const API = "http://127.0.0.1:8001/api";
-const SHOTS = process.env.TX_SHOTS, PASSWORD = "Secret@123";
+const SHOTS = process.env.TX_SHOTS;
 
 test.describe.configure({ timeout: 60_000 });
 test.use({ actionTimeout: 8_000, ...(SHOTS ? { deviceScaleFactor: 2 } : {}) });
@@ -13,26 +13,6 @@ const signIn = demoSession(API);
 const shot = async (page: Page, name: string) => { if (SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-cc-${name}.png` }); } };
 const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 const seen = (...more: string[]) => ({ onboarding: { status: "skipped", step: 0, tips_seen: ["tour3-clinic", "tour3-staff", "dashboard", ...more], updated_at: new Date().toISOString() } });
-
-async function call(request: APIRequestContext, token: string, path: string, method = "GET", data?: object) {
-  const r = await request.fetch(API + path, { method, data, headers: token ? { Authorization: `Bearer ${token}` } : elsewhere() });
-  expect(r.ok(), `${path}: ${await r.text()}`).toBe(true);
-  return r.status() === 204 ? null : r.json();
-}
-
-/** A clinic that is set up and has one patient. */
-async function clinic(request: APIRequestContext, name: string, tag: string) {
-  const token = (await call(request, "", "/auth/signup", "POST", { email: `${name.split(" ")[0]}.${tag}@example.com`, password: PASSWORD, full_name: `Dr. ${name.split(" ")[0]}` })).access_token;
-  await call(request, token, "/clinic/profile", "PUT", {
-    clinic: { name, type: "Physiotherapy clinic", address: "12 MG Road", city: "Surat", phone: "+91 98765 43210", working_days: ["Mon", "Tue"], opening_time: "09:00", closing_time: "19:00" },
-    services: { selected: ["Orthopaedic"] }, infrastructure: { treatment_rooms: 2 }, equipment: [{ name: "Resistance bands", quantity: 4 }], staff_counts: { physiotherapists: 2 }, capacity: { session_duration_mins: 45 } });
-  await call(request, token, "/patients", "POST", { full_name: `Patient of ${name}` });
-  return (path: string, method?: string, data?: object) => call(request, token, path, method, data);
-}
-
-async function enter(page: Page, email: string) {
-  await page.locator("#login-email").fill(email); await page.locator("#login-password").fill(PASSWORD); await page.locator("#login-btn").click();
-}
 
 test("one email in two clinics: choose, switch with a new sign-in, and out at once when a clinic removes them", async ({ page, playwright }) => {
   const errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message));
@@ -132,7 +112,7 @@ test("the tour walks through the real pages, only through what somebody may open
   };
   await expect(title(page)).toContainText("Welcome");
   await page.locator(".ds-tour-list button", { hasText: "Your team" }).click();                        // straight to one part
-  await expect(title(page)).toHaveText("Team");
+  await expect(title(page)).toHaveText("Your team is in the Clinic Profile");
   await page.locator(".ds-tour-acts [data-act=next]").click(); await expect(title(page)).toHaveText("Staff Access & Permissions");
   await page.waitForTimeout(700);
   const spot = (await page.locator(".ds-tour-spot").boundingBox())!; await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);      // tapping what is highlighted goes on

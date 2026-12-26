@@ -94,12 +94,8 @@ async function checkSession() {
     }
 }
 
-function setupAuthenticatedUI() {
-    const authPage = document.getElementById('auth-page');
-    const appSection = document.getElementById('app-section');
-    if (authPage)   authPage.style.display   = 'none';
-    if (appSection) appSection.style.display = 'block';
-
+/** Fills the first screen of the app. auth.js shows it when this and the clinic's look are ready. */
+function prepareAuthenticatedUI() {
     const user = window.currentUser || JSON.parse(localStorage.getItem('mb_user') || '{}');
     if (user) {
         const displayName = user.full_name || (user.email ? user.email.split('@')[0] : 'Admin');
@@ -112,8 +108,7 @@ function setupAuthenticatedUI() {
     const adminTab = document.getElementById('admin-nav-tab');
     if (adminTab) adminTab.style.display = 'block';
 
-    // Initial data load
-    loadDashboard();
+    return loadDashboard();
 }
 /* OLD auth-form handler removed — now handled by auth.js */
 

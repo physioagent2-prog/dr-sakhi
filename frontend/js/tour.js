@@ -105,8 +105,8 @@
       { id: 'mon-recovery', can: 'monitoring.recovery', page: MON, arg: 'recovery', target: '.mo-page .pg-tabs [data-id=recovery]', icon: 'heart-pulse', title: 'Patient recovery and progress',
         body: 'The updates your staff wrote after the sessions. Under Attention you find patients who get worse, missed sessions or have no update.' },
 
-      { part: 'Your team', ic: 'shield-check', id: 'team', can: 'staff.manage', screen: 'dashboard', menu: 'menu-team', icon: 'users', title: 'Team',
-        body: 'Add people with their email and designation. They join by themselves when they sign in. When you remove somebody, they lose access at once.' },
+      { part: 'Your team', ic: 'shield-check', id: 'team', can: 'staff.manage', screen: 'dashboard', menu: 'menu-clinic', icon: 'users', title: 'Your team is in the Clinic Profile',
+        body: 'On its last page, Team, you add people with the email they will sign in with and their designation. When you remove somebody, they lose access at once.' },
       { id: 'acc-menu', can: 'access.manage', screen: 'dashboard', menu: 'menu-access', icon: 'shield-check', title: 'Staff Access & Permissions',
         body: 'You decide for each person what they can open and do.' },
       { id: 'acc-page', can: 'access.manage', page: ACC, target: '.pg .sa-list', icon: 'shield-check', title: 'One switch for everything',
@@ -298,8 +298,28 @@
     DS.toast('Tour complete. You can see it again any time under Help &amp; guides.', 'success');
   }
 
-  /* ---------------- first sign-in trigger ---------------- */
-  var checking = false;
+  /* ---------------- the welcome and the first sign-in trigger ---------------- */
+  var checking = false, joined = null, welcomed = null;
+  /** Before the app is shown (auth.js): what this person has seen, and whether they are new in this clinic. */
+  async function prepare() {
+    loaded = false; joined = welcomed = null; st = { status: 'not_started', step: 0, tips_seen: [] };
+    if (api._suppress || !(await load())) return;
+    joined = await window.StaffProfile.joined(st.tips_seen);
+  }
+  /** Puts the welcome on the screen. True when there is one. `turn` puts the app under it, before the welcome goes away. */
+  function greet(turn) {
+    if (!loaded || api._suppress || $('#cp-root')) return false;
+    var page = null, incomplete = joined && !joined.complete;
+    var hello = window.Brand.welcome(st.tips_seen, joined, window.Clinics.justChosen(), function () { turn(); if (incomplete) page = window.StaffProfile.open(); });
+    if (!hello) return false;
+    welcomed = hello.then(async function (seen) {
+      // the look of the last three clinics is enough to remember
+      var looks = st.tips_seen.filter(function (k) { return k.indexOf('welcome-') === 0 && seen.indexOf(k) < 0; }).slice(-2);
+      st.tips_seen = st.tips_seen.filter(function (k) { return k.indexOf('welcome-') !== 0 && seen.indexOf(k) < 0; }).slice(-26).concat(looks, seen); save();
+      await page;                                                      // the staff profile, until they close it
+    });
+    return true;
+  }
   function appReady() {
     var app = $('#app-section');
     return app && getComputedStyle(app).display !== 'none' && !$('#cp-root') && !$('.bw') && !$('.ac-bg') && !$('.pg') && !$('.pg-ask') && !$('#view-overlay.open') && !$('#sched-overlay.open');
@@ -309,20 +329,11 @@
     if (checking || api._suppress) return;
     checking = true;
     try {
-      if (!(await load())) return;
+      if (!loaded && !(await load())) return;
+      await welcomed;
       // Wait for clinic setup (and any open dialog) to close, however long a new clinic takes to fill it in.
       // Stops waiting only if the user signs out.
       while (!appReady() && signedIn()) await new Promise(function (r) { setTimeout(r, 600); });
-      if (!appReady() || api._suppress) return;
-      var joined = await window.StaffProfile.joined(st.tips_seen);      // staff who come into the clinic for the first time
-      var hello = window.Brand && await window.Brand.welcome(st.tips_seen, joined, window.Clinics.justChosen());
-      if (hello && hello.length) {
-        // the look of the last three clinics is enough to remember
-        var looks = st.tips_seen.filter(function (k) { return k.indexOf('welcome-') === 0 && hello.indexOf(k) < 0; }).slice(-2);
-        st.tips_seen = st.tips_seen.filter(function (k) { return k.indexOf('welcome-') !== 0 && hello.indexOf(k) < 0; }).slice(-26).concat(looks, hello); save();
-        if (joined && !joined.complete) await window.StaffProfile.open();   // until they close it
-      }
-      while (!appReady() && signedIn()) await new Promise(function (r) { setTimeout(r, 500); });
       if (!appReady() || api._suppress) return;
       var news = await window.ProfileNotice.show(st.tips_seen);         // new details to fill in, for clinics and staff from before
       if (news.length) { news.forEach(tick); save(); }
@@ -350,7 +361,7 @@
     register: { icon: 'user-plus', t: 'Registering a patient', p: 'Name, age, gender and phone are required; the age fills in from the date of birth. Tap Save patient, then book the appointment now or later from New patients on the dashboard.' },
     assessment: { icon: 'clipboard-list', t: 'Recording an assessment', p: 'Search the patient, then scan your paper sheet, fill the form or use voice notes. Drafts can be finished later; a completed assessment unlocks the treatment plan.', clinical: true },
     'treatment-plan': { icon: 'clipboard-check', t: 'Treatment plans', p: 'Choose a patient with a completed assessment. Nothing is final until you approve it, and earlier plans stay in Plan History.', clinical: true },
-    admin: { icon: 'shield-check', t: 'Administration', p: 'Clinic profile, team and device security live here. Owners and admins can change them; everyone else can view.' }
+    admin: { icon: 'shield-check', t: 'Administration', p: 'Clinic profile with your team, staff access and device security live here. What you can change depends on your access.' }
   };
   function currentScreen() { var s = $('#app-section .section.active'); return s ? s.id : ''; }
   function tipFor(screen) {
@@ -440,7 +451,7 @@
     { id: 'admin', icon: 'building-2', t: 'Clinic profile and settings', s: 'Clinic details, team, security', steps: [
       'More → Clinic Profile: logo, name, letterhead, hours, services, rooms, equipment and how long cancelled appointments are kept. Plans only use equipment you have.',
       'More → PDF and Invoice Design: how your treatment plans, invoices and receipts look, with a live preview. Your signature is there too.',
-      'More → Team: add colleagues by email and choose their designation. They sign up or sign in with that email and join your clinic by themselves.',
+      'More → Clinic Profile → Team: add people with the email they will sign in with, and choose their designation. They sign up or sign in with that email and join your clinic by themselves.',
       'More → Staff Access & Permissions: switch on or off what one person can open and do. It works at once.',
       'More → Devices & security: see signed-in devices, sign them out, change your password.'] }
   ];
@@ -526,6 +537,7 @@
 
   /* ---------------- public API + wiring ---------------- */
   var Tour = {
+    prepare: prepare, greet: greet,
     start: function () { open(0); },
     restart: async function () { if (!loaded) await load(); var at = st.status === 'in_progress' && st.tour === kind() ? st.step : 0; open(Math.min(at, STEPS().length - 1)); },
     get state() { return JSON.parse(JSON.stringify(st)); },
@@ -540,7 +552,7 @@
   function watch() {
     var app = $('#app-section'); if (!app) return;
     var vis = getComputedStyle(app).display !== 'none';
-    if (vis && !wasVisible) { loaded = false; st = { status: 'not_started', step: 0, tips_seen: [] }; setTimeout(maybeStart, 600); }
+    if (vis && !wasVisible) setTimeout(maybeStart, 600);
     if (!vis && wasVisible) { close(); Help.close(true); }
     wasVisible = vis;
   }
