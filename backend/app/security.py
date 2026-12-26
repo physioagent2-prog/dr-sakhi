@@ -4,7 +4,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import FrozenSet, Optional, Set
+from typing import FrozenSet, Optional, Set, Tuple
 
 import bcrypt
 import jwt
@@ -166,6 +166,7 @@ class Context:
 
 def _unauthorized(code: str) -> HTTPException:
     err = api_error(code)
+    err.status_code = 401
     err.headers = {"WWW-Authenticate": "Bearer"}
     return err
 
@@ -178,7 +179,9 @@ def no_access(key: str) -> HTTPException:
     return err
 
 
-def get_context(request: Request, creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> Context:
+def get_session(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> dict:
+    """The active session named by the access token. It may have no clinic yet (sessions.py): only the routes that list and choose
+    clinics may use this directly."""
     if creds is None:
         raise _unauthorized("session_expired")
     s = get_settings()
@@ -192,11 +195,17 @@ def get_context(request: Request, creds: HTTPAuthorizationCredentials = Depends(
         raise _unauthorized("session_expired")  # a test token must not work in prod; old tokens have no session
     session = sessions.get(payload["sid"])
     if not sessions.is_active(session) or session["user_id"] != payload.get("sub"):
-        raise _unauthorized("session_revoked" if session and session.get("revoked") else "session_expired")
+        raise _unauthorized(sessions.ended_code(session) if session and session.get("revoked") else "session_expired")
+    return session
+
+
+def get_context(request: Request, session: dict = Depends(get_session)) -> Context:
+    if not session["clinic_id"]:
+        raise api_error("choose_clinic")
     # Read for every request, so a change of access works on the very next one, on every device, without signing in again
     member = repository.get_membership(session["user_id"], session["clinic_id"])
     if member is None or member.get("status", "active") != "active":
-        raise _unauthorized("session_revoked")
+        raise _unauthorized("access_revoked")
     request.state.access_version = int(member.get("access_version") or 0)     # the app reloads its menus when this changes
     return Context(
         user_id=session["user_id"],
@@ -217,6 +226,14 @@ def get_current_user(ctx: Context = Depends(get_context)) -> dict:
     if user is None or user["id"] != ctx.user_id or user.get("disabled"):
         raise _unauthorized("session_expired")
     return user
+
+
+def get_person(session: dict = Depends(get_session)) -> Tuple[dict, dict]:
+    """(session, user), with or without a clinic."""
+    user = repository.get_user_by_email(session["email"])
+    if user is None or user["id"] != session["user_id"] or user.get("disabled"):
+        raise _unauthorized("session_expired")
+    return session, user
 
 
 def require(*keys: str):

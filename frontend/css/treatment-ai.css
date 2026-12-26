@@ -57,7 +57,9 @@ textarea.txp-input{resize:vertical}
 .txp-ex-actions{display:flex;gap:10px;justify-content:flex-end}
 .txp-table{width:100%;border-collapse:collapse;font-size:13px}
 .txp-table th,.txp-table td{border-bottom:1px solid var(--t-ln);padding:6px;text-align:left;vertical-align:top}
-.txp-chat .txp-msgs{max-height:380px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:6px 0;margin:8px 0}
+.txp-chat .txp-msgs{max-height:380px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:6px 0;margin:0;scrollbar-width:none}
+.txp-msgs::-webkit-scrollbar{display:none}
+.txp-scroll{position:relative;margin:8px 0}
 .txp-msg{display:flex;flex-direction:column;max-width:88%}
 .txp-msg.user{align-self:flex-end;align-items:flex-end}
 .txp-bubble{border-radius:14px;padding:8px 12px;font-size:14px;background:#f1f5f8;white-space:normal;word-break:break-word}

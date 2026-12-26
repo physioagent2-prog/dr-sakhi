@@ -9,6 +9,8 @@
 * A session ends after ``SESSION_IDLE_DAYS`` without use, or ``SESSION_MAX_DAYS`` after sign-in, whichever
   comes first. Logout, "log out all devices", password changes and removal from a clinic revoke sessions
   at once: every API request checks the session, so a revoked device is out on its next request.
+* A session belongs to one clinic for its whole life. Someone who works in several clinics and has to choose one gets a session
+  without a clinic first: it opens nothing but the list of their clinics, and ends after ``CHOOSE_SECONDS``.
 """
 
 import hashlib
@@ -27,6 +29,7 @@ from .repository import _clean, _query_all, new_id, now_iso
 # Two tabs (or the app and its WebView) refreshing at the same moment: the slower one presents the
 # secret that was just replaced. Within this many seconds that is a race, not theft.
 REUSE_GRACE_SECONDS = 20
+CHOOSE_SECONDS = 15 * 60
 
 
 class RefreshFailed(Exception):
@@ -52,7 +55,7 @@ def create(user: dict, member: dict, device: str = "", ip: str = "", client: str
            google_username: str = "") -> Tuple[dict, str]:
     """Start a session after the password (or Google) was checked. Returns (session, refresh_token)."""
     now = int(time.time())
-    _, max_age = _limits()
+    max_age = _limits()[1] if member["clinic_id"] else CHOOSE_SECONDS
     sid = new_id()
     secret = secrets.token_urlsafe(32)
     session = {
@@ -109,6 +112,13 @@ def revoke(sid: str, reason: str) -> None:
             raise
 
 
+def ended_code(session: dict) -> str:
+    """What to tell a device whose session was revoked."""
+    reason = session.get("revoke_reason", "")
+    return ("access_revoked" if reason in ("removed_from_clinic", "access_removed")
+            else "session_expired" if reason in ("expired", "logout") else "session_revoked")
+
+
 def list_for_user(user_id: str, active_only: bool = True) -> List[dict]:
     items = [_clean(i) for i in _query_all(IndexName="GSI1",
                                            KeyConditionExpression=Key("GSI1PK").eq(f"USERSESSIONS#{user_id}"))]
@@ -130,7 +140,7 @@ def revoke_all(user_id: str, reason: str, except_sid: str = "", clinic_id: str =
 
 def refresh(token: str) -> Tuple[dict, str]:
     """Swap a refresh token for a new one (rotation). Returns (session, new_refresh_token).
-    Raises RefreshFailed with code signed_out (no token), session_expired, refresh_race or session_revoked."""
+    Raises RefreshFailed with code signed_out (no token), session_expired, refresh_race, access_revoked or session_revoked."""
     sid, _, secret = (token or "").partition(".")
     if not sid or not secret:
         raise RefreshFailed("signed_out")
@@ -138,8 +148,7 @@ def refresh(token: str) -> Tuple[dict, str]:
     if session is None:
         raise RefreshFailed("session_expired")
     if session.get("revoked"):
-        reason = session.get("revoke_reason", "")
-        raise RefreshFailed("session_expired" if reason in ("expired", "logout") else "session_revoked")
+        raise RefreshFailed(ended_code(session))
     now = int(time.time())
     presented = _hash(secret)
     if hmac.compare_digest(presented, session.get("prev_rt_hash") or "-"):

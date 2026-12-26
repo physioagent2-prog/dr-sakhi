@@ -286,10 +286,15 @@ function toSessionUser(u) {
 
 /** Keeps the signed-in user. The access token stays in memory (DrSakhiSession); only the non-secret
  *  profile goes to localStorage, and a different user than last time wipes the previous user's data first. */
+function readStoredUser() { try { return JSON.parse(localStorage.getItem(AUTH_USER_KEY) || 'null'); } catch (e) { return null; } }
 function storeSession(tokenResponse, user) {
-    var previous = null;
-    try { previous = JSON.parse(localStorage.getItem(AUTH_USER_KEY) || 'null'); } catch (e) {}
-    if (previous && previous.id && previous.id !== user.id && window.wipeLocalData) window.wipeLocalData();
+    var previous = readStoredUser();
+    // Another person, or another clinic of the same person: nothing of the last one stays on this device
+    if (previous && previous.id && (previous.id !== user.id || (previous.clinic_id && previous.clinic_id !== user.clinic_id)) && window.wipeLocalData) {
+        var chosen = null; try { chosen = sessionStorage.getItem('mb_welcome'); } catch (e) {}
+        window.wipeLocalData();
+        if (chosen) window.Clinics.welcomeTo(chosen);
+    }
     try { localStorage.removeItem(AUTH_TOKEN_KEY); } catch (e) {}   // tokens from older versions
     if (tokenResponse && window.DrSakhiSession) window.DrSakhiSession.set(tokenResponse);
     localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
@@ -305,18 +310,27 @@ function showApp(user) {
     if (authPage) authPage.style.display = 'none';
     if (window.Access) window.Access.onSignedIn(user);
     if (typeof setupAuthenticatedUI === 'function') setupAuthenticatedUI();
-    if (window.Brand) window.Brand.onSignedIn(user);
+    var look = window.Brand && window.Brand.onSignedIn(user);
     if (window.StaffProfile) window.StaffProfile.onSignedIn();
     if (window.Notices) window.Notices.onSignedIn();
     // First sign-in: opens clinic onboarding when the doctor has no completed clinic profile yet
-    if (window.ClinicProfile) window.ClinicProfile.onSignedIn(user);
+    var clinic = window.ClinicProfile && window.ClinicProfile.onSignedIn(user);
+    if (window.ProfileNotice) window.ProfileNotice.onSignedIn(Promise.all([look, clinic]));
+}
+
+/** Signed in, but this person works in several clinics: they choose one first (clinics.js). */
+function chooseClinic(tokenResponse) {
+    window.DrSakhiSession.set(tokenResponse);
+    showAuthPage();
+    window.Clinics.choose();
 }
 
 /** Sign in with the v1 backend and open the app. */
 async function finalizeLogin(tokenResponse) {
+    if (tokenResponse.choose_clinic) { chooseClinic(tokenResponse); return; }
     var user = toSessionUser(tokenResponse.user);
     storeSession(tokenResponse, user);
-    if (window.DrSakhiSession) window.DrSakhiSession.announce('login', user.id);
+    if (window.DrSakhiSession) window.DrSakhiSession.announce('login', user.id + ':' + user.clinic_id);
     showApp(user);
 }
 
@@ -336,21 +350,22 @@ function clearSession() {
 }
 
 var LOGOUT_REASON_KEY = 'drsakhi_logout_reason';
-var SERVER_ENDED = { signed_out: 1, session_expired: 1, session_revoked: 1, access_revoked: 1, account_disabled: 1 };
+var SERVER_ENDED = { signed_out: 1, session_expired: 1, session_revoked: 1, access_revoked: 1, account_disabled: 1, switch_clinic: 1 };
 
 /** Sign out: ends the session on the server, wipes this device's copy of the clinic's data and reloads,
  *  so nothing from this account stays in memory for the next person who signs in. */
 var loggingOut = false;
-async function doLogout(reason) {
+async function doLogout(reason, about) {
     if (loggingOut) return;
     loggingOut = true;
     var userId = window.currentUser && window.currentUser.id;
+    if (reason === 'access_revoked') about = { name: (window.currentUser || {}).clinic_name || (window.ClinicProfile && window.ClinicProfile.clinicName()) || '' };
     if (!SERVER_ENDED[reason] && typeof API !== 'undefined' && API.endSession) await API.endSession();
     clearSession();
     if (window.DrSakhiSession) window.DrSakhiSession.announce('logout', userId);
     if (window.ClinicProfile) window.ClinicProfile.onSignedOut();
     if (window.Brand) window.Brand.onSignedOut();
-    try { if (reason) sessionStorage.setItem(LOGOUT_REASON_KEY, reason); } catch (e) {}
+    try { if (reason) sessionStorage.setItem(LOGOUT_REASON_KEY, JSON.stringify({ reason: reason, about: about || null })); } catch (e) {}
     if (window.AndroidBridge && typeof window.AndroidBridge.logout === 'function') {
         try { window.AndroidBridge.logout(); } catch (e) {}
         loggingOut = false;
@@ -361,11 +376,25 @@ async function doLogout(reason) {
 
 function takeLogoutReason() {
     var reason = null;
-    try { reason = sessionStorage.getItem(LOGOUT_REASON_KEY); sessionStorage.removeItem(LOGOUT_REASON_KEY); } catch (e) {}
+    try { reason = JSON.parse(sessionStorage.getItem(LOGOUT_REASON_KEY) || 'null'); sessionStorage.removeItem(LOGOUT_REASON_KEY); } catch (e) {}
     return reason;
 }
-function showLogoutReason(reason) {
-    if (reason && M.CODES[reason]) setAlert('login-alert', reason === 'clinic_updated' ? 'success' : 'warn', M.CODES[reason]);
+function showLogoutReason(kept) {
+    var reason = kept && kept.reason, about = kept && kept.about || {};
+    if (reason === 'switch_clinic') {
+        if (window.Clinics) window.Clinics.welcomeTo(about.clinic);
+        goToLoginWithEmail(about.email);
+        setAlert('login-alert', 'info', 'Sign in again to open <b>' + escapeHtml(about.name) + '</b>.');
+        if ($('login-password')) $('login-password').focus({ preventScroll: true });
+    } else if (reason === 'access_revoked') showRevoked(about.name);
+    else if (reason && M.CODES[reason]) setAlert('login-alert', reason === 'clinic_updated' ? 'success' : 'warn', M.CODES[reason]);
+}
+
+
+/** The clinic removed this person: say so clearly. Their account and their other clinics are still there. */
+function showRevoked(clinic) {
+    setAlert('login-alert', 'warn', 'Your access to <b>' + escapeHtml(clinic || 'this clinic') + '</b> was removed by the clinic administrator. ' +
+        'If you work with another clinic, sign in to open it.');
 }
 
 
@@ -381,9 +410,10 @@ async function checkSession() {
     try { localStorage.removeItem(AUTH_TOKEN_KEY); } catch (e) {}   // never keep tokens in storage
     try {
         var res = await window.DrSakhiSession.refresh();
+        clearTimeout(reconnectTimer);
+        if (res.choose_clinic) { chooseClinic(res); return; }
         var user = toSessionUser(res.user);
         storeSession(res, user);
-        clearTimeout(reconnectTimer);
         showApp(user);
     } catch (e) {
         if (e && e.code === 'network') {
@@ -394,11 +424,12 @@ async function checkSession() {
             reconnectTimer = setTimeout(checkSession, 5000);
             return;
         }
-        var reason = takeLogoutReason();   // before clearSession(), which empties the session storage
+        var reason = takeLogoutReason(), last = (readStoredUser() || {}).clinic_name;   // before clearSession(), which empties the session storage
         clearSession();
         showAuthPage();
         // A session that ended (expired, signed out elsewhere, access removed) says why; a first visit says nothing.
-        if (e && e.code && e.code !== 'signed_out' && M.CODES[e.code]) setAlert('login-alert', 'warn', M.CODES[e.code]);
+        if (e && e.code === 'access_revoked') showRevoked(last || (reason && reason.about || {}).name);
+        else if (e && e.code && e.code !== 'signed_out' && M.CODES[e.code]) setAlert('login-alert', 'warn', M.CODES[e.code]);
         else showLogoutReason(reason);
         if (redirect) redirect.after(); else resumePendingVerification();
     }
@@ -411,6 +442,7 @@ function listenToOtherTabs() {
         var msg = ev.data || {};
         var me = window.currentUser && window.currentUser.id;
         if (!me) return;
+        me += ':' + window.currentUser.clinic_id;
         if (msg.type === 'logout' || (msg.type === 'login' && msg.userId && msg.userId !== me)) window.location.reload();
     };
 }
@@ -1042,6 +1074,7 @@ function initAuth() {
         }
     });
 
+    wire('clinics-other', function() { doLogout(); });
     listenToOtherTabs();
     initLoginForm();
     initGoogleSignIn();
@@ -1085,4 +1118,4 @@ function initAuth() {
 }
 
 document.addEventListener('DOMContentLoaded', initAuth);
-window.AuthModule = { doLogout: doLogout, checkSession: checkSession };
+window.AuthModule = { doLogout: doLogout, checkSession: checkSession, finalizeLogin: finalizeLogin, showView: showView };

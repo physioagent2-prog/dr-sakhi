@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { demoSession } from "./session";
+import { demoSession, elsewhere } from "./session";
 
 // Staff access, recovery updates, notifications, patient feedback and monitoring, with the owner and a staff member at the same time.
 const APP = "http://127.0.0.1:8001/app/";
@@ -12,7 +12,7 @@ test.use({ actionTimeout: 8_000, ...(SHOTS ? { deviceScaleFactor: 2 } : {}) });
 const signIn = demoSession(API);
 const shot = async (page: Page, name: string) => { if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-mon-${name}.png` }); } };
 const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-const DONE = { onboarding: { status: "skipped", step: 0, tips_seen: ["dashboard", "register", "assessment", "treatment-plan", "billing", "admin"], updated_at: new Date().toISOString() } };
+const DONE = { onboarding: { status: "skipped", step: 0, tips_seen: ["tour3-clinic", "tour3-staff", "dashboard", "register", "assessment", "treatment-plan", "billing", "admin"], updated_at: new Date().toISOString() } };
 
 type Call = (path: string, method?: string, data?: object) => Promise<any>;
 const caller = (page: Page, headers: Record<string, string>): Call => async (path, method = "GET", data) => {
@@ -35,10 +35,11 @@ async function team(page: Page, browser: Browser, designation: string) {
   await call("/clinic/staff/invites", "POST", { email, full_name: name, designation });
   const window2 = await browser.newContext(test.info().project.use), staff = await window2.newPage(); watch(staff, errors);
   await staff.addLocatorHandler(staff.locator(".bw-hello:not(.bye)"), (hello) => hello.getByRole("button").click());
-  const joined = await staff.request.post(`${API}/auth/signup`, { data: { email, password: "Secret@123", full_name: name } });
+  const joined = await staff.request.post(`${API}/auth/signup`, { headers: elsewhere(), data: { email, password: "Secret@123", full_name: name } });
   expect(joined.ok(), await joined.text()).toBe(true);
   const me = await joined.json(), theirs = caller(staff, { Authorization: `Bearer ${me.access_token}` });
   await theirs("/auth/me", "PATCH", DONE);
+  await theirs("/staff/me", "PUT", { full_name: name, phone: "9800000000", date_of_birth: "1995-02-01", address: "12 Lake Road" });      // or the app opens this page first
   return { errors, call, theirs, tag, name, staff, id: me.user.id as string, close: () => window2.close() };
 }
 

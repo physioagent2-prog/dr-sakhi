@@ -13,7 +13,16 @@ changes out safely. Everything here uses free AWS features (IAM, STS, DynamoDB, 
 | Membership (user in clinic, with role) | — | `MEMBER#<user_id> / CLINIC#<clinic_id>` |
 | Invite (add a colleague by email) | — | `INVITE#<email> / CLINIC#<clinic_id>` |
 
-Every user works in exactly one clinic at a time.
+One account can belong to several clinics, and works in exactly one of them at a time:
+
+- A session belongs to one clinic. Its records, permissions and colours all come from that clinic, never from the request.
+- With several clinics and no choice yet, signing in opens a session **without** a clinic. It ends after 15 minutes and can
+  only list the person's own clinics (`GET /api/auth/clinics`) and choose one (`POST /api/auth/clinics/choose`). Every other
+  request is refused with `choose_clinic`. The choice is remembered (`last_clinic_id`).
+- **Switch Clinic** (`POST /api/auth/clinics/switch`) ends the session. The other clinic opens after a new sign-in.
+- When a clinic removes somebody, their next request is refused with `access_revoked` and every session in that clinic is
+  over. An open app asks every 30 seconds, so nobody keeps a page open for longer. The account and its other clinics stay.
+  The audit log keeps `staff.removed` and `access.revoked`.
 
 What a person may do is a list of single permissions (`backend/app/permissions.py`, the only place they are defined):
 
@@ -78,7 +87,7 @@ reloads the page, so nothing from the previous account stays in memory.
 Endpoints: `POST /api/auth/refresh`, `POST /api/auth/logout`, `POST /api/auth/logout-all`,
 `GET /api/auth/sessions`, `DELETE /api/auth/sessions/{id}`, `POST /api/auth/reauth`,
 `POST /api/auth/change-password`. Team: `GET/POST/PATCH/DELETE /api/clinic/staff...`,
-`POST /api/clinic/invites/accept`. Audit: `GET /api/clinic/audit?month=YYYY-MM`.
+`GET /api/auth/clinics`, `POST /api/auth/clinics/choose`, `POST /api/auth/clinics/switch`. Audit: `GET /api/clinic/audit?month=YYYY-MM`.
 
 ## 4. Several people at once
 

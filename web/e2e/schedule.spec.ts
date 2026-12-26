@@ -29,7 +29,7 @@ async function open(page: Page) {
     clinic: { name: "Sakhi Physio", type: "Physiotherapy clinic", address: "12 MG Road", city: "Surat", state: "Gujarat", pincode: "395001", phone: "+91 98765 43210", working_days: ["Mon"], opening_time: "09:00", closing_time: "19:00" },
     services: { selected: ["Orthopaedic"], custom: [] }, infrastructure: { treatment_rooms: 1, amenities: [] }, equipment: [], staff_counts: { physiotherapists: 1 }, staff: [],
     home_visit: { available: false }, capacity: { patients_per_day: 10, session_duration_mins: 45 }, trash_days: 60 });
-  await call("/auth/me", "PATCH", { onboarding: { status: "skipped", step: 0, tips_seen: ["dashboard", "register", "assessment", "treatment-plan", "billing", "admin"], updated_at: new Date().toISOString() } });
+  await call("/auth/me", "PATCH", { onboarding: { status: "skipped", step: 0, tips_seen: ["tour3-clinic", "tour3-staff", "dashboard", "register", "assessment", "treatment-plan", "billing", "admin"], updated_at: new Date().toISOString() } });
   const name = `Asha ${test.info().project.name} ${Date.now() % 1e6}`;
   const patient = await call("/patients", "POST", { full_name: name, gender: "Female", phone: `9${String(Date.now()).slice(-9)}` });
   const book = (data: object) => call("/appointments", "POST", { patient_id: patient.id, ...data });
@@ -108,7 +108,7 @@ test("a pending appointment is on its day until it is confirmed; one whose day h
   await page.click("#sched-done-btn");
   await expect(onBoard(page, c.name).locator(".a-badge")).toHaveText("Scheduled");
 
-  await c.call(`/appointments/${a.id}`, "PATCH", { date: inDays(-3), time, status: "Pending" });
+  await c.call(`/appointments/${a.id}`, "PATCH", { date: inDays(-4), time, status: "Pending" });      // not a day that billing.spec.ts books on
   await page.evaluate(() => (window as any).loadDashboard());
   await expect(row(page, c.name)).toContainText("Waiting for Session 3");
   expect(c.errors).toEqual([]);

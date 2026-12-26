@@ -7,6 +7,15 @@ The current version lives in the `VERSION` file.
 
 First structured version.
 
+- Treatment Assistant: a scroll bar on the right of the chat that is always visible, can be dragged with a finger, and a
+  Latest button, so earlier messages are easy to read again. The place stays while the doctor is reading.
+- One email in several clinics: after signing in a person chooses the clinic on cards (logo, name, owner, own designation),
+  and it is remembered. More > Switch Clinic changes it with a new sign-in. Removing a staff member ends their session at
+  once, with a clear message, and leaves their other clinics alone. See [docs/SECURITY.md](docs/SECURITY.md).
+- Clinics and staff from before the logo, letterpad and Staff Profile are told once, after signing in, what is still missing.
+  A card on the dashboard shows how much is done and goes away when it is complete, or not used. Nothing is blocked.
+- New guided tour with everything since 2.2.0. It opens the real pages, tapping the highlighted button goes on, and doctors
+  and staff each see only what they may use. It can be skipped, goes on where it was closed, and starts again from Help & guides.
 - Staff access: the clinic gives each staff member a designation, and the owner can switch 54 single permissions on or off
   for one person (More > Staff Access & Permissions), with a history. The app hides what a person may not use and the server refuses it.
   Staff have their own Staff Profile instead of the clinic's. See [docs/SECURITY.md](docs/SECURITY.md).

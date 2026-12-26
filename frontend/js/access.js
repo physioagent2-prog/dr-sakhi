@@ -45,7 +45,7 @@
   }
   /** Called by API for every answer of the server. */
   function seen(version) {
-    const a = mine();
+    const a = mine(); last = Date.now();
     if (version !== null && a && Number(version) !== a.version) refresh();
   }
 
@@ -212,11 +212,14 @@
   document.addEventListener('DOMContentLoaded', hookShow);
   if (document.readyState !== 'loading') hookShow();
   // A quiet look while the app is on the screen, so a change also reaches someone who is only reading. It brings new messages too.
-  setInterval(() => { if (!document.hidden && window.currentUser) tick(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && window.currentUser) tick(); });
+  // Somebody who was removed from the clinic is signed out by it, also when they only look at the screen or tap on something.
+  setInterval(() => { if (!document.hidden && window.currentUser) tick(20000); }, 30000);
+  document.addEventListener('pointerdown', () => { if (window.currentUser) tick(4000); }, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && window.currentUser) tick(1000); });
   let last = 0;
-  function tick() {
-    if (Date.now() - last < 20000) return;
+  /** Not when the server answered something less than `pause` milliseconds ago. */
+  function tick(pause) {
+    if (Date.now() - last < pause) return;
     last = Date.now();
     if (window.Notices) window.Notices.look(); else refresh();
   }

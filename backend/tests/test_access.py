@@ -13,7 +13,6 @@ OPEN = {
     "GET /api/clinic/profile",                                          # a short form without clinic.view
     "PUT /api/clinic/profile", "PUT /api/clinic/profile/draft",         # clinic.edit, checked inside with its own message
     "GET /api/clinic/staff",                                            # only themselves without staff.view
-    "POST /api/clinic/invites/accept",
     "GET /api/staff/me", "PUT /api/staff/me", "PUT /api/staff/me/photo", "DELETE /api/staff/me/photo",     # their own
     "GET /api/staff/{user_id}/photo",                                   # staff.view, checked inside
     "GET /api/notifications", "GET /api/notifications/summary", "POST /api/notifications/seen",             # their own
@@ -244,8 +243,7 @@ def test_a_clinic_in_use_is_not_left_by_itself(client, auth):
     h = bearer(signup(c, "sara@example.com", "Sara"))
     new_patient(c, h, "Asha")
     client.post("/api/clinic/staff/invites", headers=auth, json={"email": "sara@example.com", "designation": "doctor"})
-    user = login(c, "sara@example.com")["user"]
-    assert user["clinic_role"] == "owner" and user["clinic_id"] == user["id"]
+    assert login(c, "sara@example.com")["choose_clinic"]          # she has two clinics now, see test_my_clinics.py
 
 
 def test_a_removed_person_has_no_way_back_until_added_again(client, auth):

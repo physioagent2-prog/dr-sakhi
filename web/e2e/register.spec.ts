@@ -32,7 +32,7 @@ async function open(page: Page) {
     services: { selected: ["Orthopaedic"], custom: [] }, infrastructure: { treatment_rooms: 1, amenities: [] }, equipment: [], staff_counts: { physiotherapists: 1 }, staff: [],
     home_visit: { available: false }, capacity: { patients_per_day: 10, session_duration_mins: 45 } });
   expect(profile).toBeTruthy();
-  await call("/auth/me", "PATCH", { onboarding: { status: "skipped", step: 0, tips_seen: ["dashboard", "register", "assessment", "treatment-plan", "billing", "admin"], updated_at: new Date().toISOString() } });
+  await call("/auth/me", "PATCH", { onboarding: { status: "skipped", step: 0, tips_seen: ["tour3-clinic", "tour3-staff", "dashboard", "register", "assessment", "treatment-plan", "billing", "admin"], updated_at: new Date().toISOString() } });
   await page.goto(APP);
   await page.waitForSelector("#app-section", { state: "visible" });
   await page.locator('#a-nav [data-go="register"]').click();

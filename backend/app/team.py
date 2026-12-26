@@ -15,6 +15,7 @@ from .billing.calc import today_ist
 from .repository import new_id, now_iso
 
 REQUIRED = {"full_name": "Full name", "phone": "Mobile number", "date_of_birth": "Date of birth", "address": "Address"}
+SINCE = "2026-12-25T19:30"      # staff profiles went live: whoever joined before is told about them once (js/profile-notice.js)
 
 
 def missing(profile: dict) -> List[str]:
