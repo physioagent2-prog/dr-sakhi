@@ -51,7 +51,7 @@
     { t: 'Services', h: 'Clinical services', p: 'Pick the services you offer, add your own, and set home visits and daily capacity.' },
     { t: 'Facilities', h: 'Infrastructure & amenities', p: 'Rooms and facilities at the clinic, and how prepared you are for emergencies.' },
     { t: 'Equipment', h: 'Equipment inventory', p: 'Tick what you have and set quantities. Add anything that is not on the list.' },
-    { t: 'Team', h: 'Team', p: 'Who works at the clinic. Everyone signs in with their own email.' }
+    { t: 'Team', h: 'Workforce', p: 'How many people work at the clinic. Add named staff now or later.' }
   ];
 
   /* ---------------- state ---------------- */
@@ -445,11 +445,11 @@
         (s[3] ? req(1) + '<small>' + esc(err || s[3]) + '</small>' : '') + '</span>' + stepper(path, 999) + '</div>';
     }).join('');
     var total = STAFF.reduce(function (a, s) { return a + (Number(S.data.staff_counts[s[0]]) || 0); }, 0);
-    return teamCard() + card('Team size', 'req', '<div class="cp-summary"><span class="cp-pill">' + total + ' people</span></div>' + counts);
+    return card('Team size', 'req', '<div class="cp-summary"><span class="cp-pill">' + total + ' people</span></div>' + counts) + teamCard();
   }
   /** Everyone who works here, with everything the clinic can do with them. Changes are saved at once and never need a new sign-in. */
   function teamCard() {
-    return window.Access.can('staff.manage') ? '<div class="cp-card cp-team"><h3>Your team</h3><p class="cp-empty">Add everyone with the email they will sign in with. ' +
+    return window.Access.can('staff.manage') ? '<div class="cp-card cp-team"><h3>Team details</h3><p class="cp-empty">Add everyone with the email they will sign in with. ' +
       'They join your clinic by themselves, with the access of their designation. Every change here is saved at once.</p><div data-team></div></div>' : '';
   }
   function putTeam() {
@@ -793,7 +793,7 @@
         section('Equipment inventory', 4, d.equipment.length ? '<table class="cp-table"><thead><tr><th>Equipment</th><th>Category</th><th style="text-align:right">Qty</th></tr></thead><tbody>' +
           d.equipment.map(function (e) { return '<tr><td>' + esc(e.name) + '</td><td>' + esc(e.category || 'Other') + '</td><td class="q">' + esc(e.quantity) + '</td></tr>'; }).join('') + '</tbody></table>'
           : '<p class="cp-empty">No equipment added yet.</p>') +
-        section('Team size', 5, dl(STAFF.map(function (s) { return [s[1], sc[s[0]]]; })))) + teamCard() +
+        section('Workforce', 5, dl(STAFF.map(function (s) { return [s[1], sc[s[0]]]; })))) + teamCard() +
       '</div></div>';
     if (!canEdit) Array.prototype.forEach.call(r.querySelectorAll('.cp-edit-link'), function (x) { x.remove(); });
     putTeam();
@@ -837,7 +837,8 @@
     await openProfile();
     if (!S.root || !S.profile || S.profile.status !== 'completed') return;
     S.after = after || null; window.Page.closeAll();
-    if (window.Access.can('clinic.edit')) openEditor(5); else S.root.querySelector('.cp-team').scrollIntoView();
+    if (window.Access.can('clinic.edit')) openEditor(5);
+    var team = S.root.querySelector('.cp-team'); if (team) team.scrollIntoView();
   }
 
   function startOnboarding(p) {

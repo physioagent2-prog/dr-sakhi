@@ -29,8 +29,10 @@ test("the Team page of the clinic profile gives, changes and ends access", async
   await page.locator("#a-avatar").click(); await expect(page.locator("#a-sheet .it").filter({ hasText: /^Team/ })).toHaveCount(0); await shot(page, "1-more");
   await page.locator("#a-sheet [data-tour=menu-clinic]").click();
   await page.getByRole("button", { name: "✎ Edit Profile" }).click(); await page.locator(".cp-steps [data-goto='5']").click();
-  await expect(page.locator(".cp-top b")).toHaveText("Team"); await expect(row(page, "Dr. Team")).toContainText("Clinic owner");
-  await expect(row(page, "Riya Shah")).toContainText("Physiotherapist · MPT Ortho · 5 years"); await noSideScroll(page); await shot(page, "2-team");
+  await expect(page.locator(".cp-top b")).toHaveText("Workforce"); await expect(row(page, "Dr. Team")).toContainText("Clinic owner");
+  await expect(page.locator(".cp-head")).toContainText("How many people work at the clinic. Add named staff now or later."); await expect(page.locator(".cp-head")).toContainText("Fields marked * are required");
+  await expect(page.locator(".cp-body .cp-card h3")).toHaveText([/^Team size/, "Team details"]);
+  await expect(row(page, "Riya Shah")).toContainText("Physiotherapist · MPT Ortho · 5 years"); await noSideScroll(page); await shot(page, "2-team"); await page.locator(".cp-team").scrollIntoViewIfNeeded(); await shot(page, "2-team-details");
 
   // The old list: nobody has access until it is given, one by one, and never without an email
   await expect(row(page, "Riya Shah").getByRole("button", { name: "Add email" })).toBeVisible();
@@ -66,7 +68,7 @@ test("the Team page of the clinic profile gives, changes and ends access", async
 
   // "Add or remove staff" in Staff Access opens the same page, and goes back to where it was
   await menu(page, "menu-access"); await page.getByRole("button", { name: "Add or remove staff" }).click();
-  await expect(page.locator(".cp-top b")).toHaveText("Team"); await expect(page.locator(".pg")).toHaveCount(0);
+  await expect(page.locator(".cp-top b")).toHaveText("Workforce"); await expect(page.locator(".pg")).toHaveCount(0);
   await row(page, "Simran").getByRole("button", { name: "Edit" }).click(); await box(page).locator("[name=designation]").selectOption("physiotherapist");
   await box(page).locator("[name=experience_years]").fill("2"); await box(page).locator("[type=submit]").click(); await expect(row(page, "Simran")).toContainText("Physiotherapist · BCom · 2 years"); await shot(page, "4-changed");
   await staff.waitForTimeout(4200); await staff.mouse.click(5, 300); await expect(staff.locator('#a-nav [data-go="assessment"]')).toBeVisible({ timeout: 35_000 });      // works at once, without signing in
@@ -83,7 +85,7 @@ test("the team can be added while the clinic is set up for the first time", asyn
   const token = (await call(page.request, "", "/auth/signup", "POST", { email, password: PASSWORD, full_name: "Dr. New Owner", clinic_name: "New Clinic" })).access_token;
   await call(page.request, token, "/clinic/profile/draft", "PUT", { clinic: { name: "New Clinic", type: "Physiotherapy clinic", address: "1 Lake Road", city: "Surat", phone: "+91 98765 43210", working_days: ["Mon"], opening_time: "09:00", closing_time: "19:00" },
     services: { selected: ["Sports"] }, infrastructure: { treatment_rooms: 1 }, onboarding_step: 5 });
-  await page.goto(APP); await expect(page.locator(".cp-top b")).toHaveText("Team"); await expect(page.locator(".bw-hello")).toHaveCount(0);
+  await page.goto(APP); await expect(page.locator(".cp-top b")).toHaveText("Workforce"); await expect(page.locator(".bw-hello")).toHaveCount(0);
   await page.getByRole("button", { name: "Add a staff member" }).click();
   await box(page).locator("[name=full_name]").fill("Asha Desk"); await box(page).locator("[name=email]").fill(`asha.${tag}@example.com`); await box(page).locator("[type=submit]").click();
   await box(page).getByRole("button", { name: "Done" }).click(); await expect(row(page, "Asha Desk")).toContainText("Front desk");

@@ -177,6 +177,7 @@
     if (!root) return;
     cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(function () {
+      if (!root) return;      // closed in the meantime
       var s = steps[idx], card = $('.ds-tour-card', root), spot = $('.ds-tour-spot', root);
       var el = s && !s.center ? targetEl(s) : null;
       root.classList.toggle('centered', !el);
