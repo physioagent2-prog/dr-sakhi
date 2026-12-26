@@ -218,13 +218,6 @@ def list_memberships(user_id: str) -> List[dict]:
     return [_clean(i) for i in items]
 
 
-def active_membership(user_id: str) -> Optional[dict]:
-    for m in list_memberships(user_id):
-        if m.get("status", "active") == "active":
-            return m
-    return None
-
-
 def get_membership(user_id: str, clinic_id: str) -> Optional[dict]:
     resp = get_table().get_item(Key={"PK": f"MEMBER#{user_id}", "SK": f"CLINIC#{clinic_id}"}, ConsistentRead=True)
     return _clean(resp.get("Item"))
@@ -250,29 +243,70 @@ def set_membership_status(user_id: str, clinic_id: str, status: str, role: Optio
     )
 
 
-def resolve_clinic(user: dict) -> dict:
-    """Which clinic a user works in, and their role there. Called at every sign-in.
+def clinic_choices(user: dict) -> List[dict]:
+    """Every clinic this person may open now: {clinic_id, since} with `member` (they belong to it) or `invite` (the clinic added
+    their email and they did not come in yet). Clinics that removed them are not in it.
 
-    1. An active membership wins.
-    2. Otherwise a pending invite (by email) is accepted.
-    3. Otherwise a user who was removed from their only clinic gets no access (raises PermissionError).
-    4. Otherwise the user runs their own clinic, whose id is their user id (owner)."""
-    memberships = list_memberships(user["id"])
-    for m in memberships:
-        if m.get("status", "active") == "active":
-            if m.get("role") == "owner" and m["clinic_id"] == user["id"]:
-                joined = _join_instead(user, m)
-                if joined:
-                    return joined
-            if "status" not in m:  # made by an earlier version: fill in the new fields once
-                m = put_membership(user, m["clinic_id"], m.get("role", "owner"), created_at=m.get("created_at"))
-            return m
-    invite = pending_invite(user["email"])
-    if invite:
-        member = accept_invite(user, invite) or active_membership(user["id"])
-        if member:
-            return member
-    if memberships:
+    Somebody who made an account before their clinic added them has a clinic of their own that was never set up. It is left out
+    when there is another one."""
+    members = {m["clinic_id"]: m for m in list_memberships(user["id"]) if m.get("status", "active") == "active"}
+    out = [{"clinic_id": c, "member": m, "since": m.get("accepted_at") or m.get("created_at") or ""} for c, m in members.items()]
+    out += [{"clinic_id": i["clinic_id"], "invite": i, "since": i.get("created_at") or ""}
+            for i in pending_invites(user["email"]) if i["clinic_id"] not in members]
+    own = members.get(user["id"])
+    if own and len(out) > 1 and not _in_use(user, own):
+        out = [c for c in out if c["clinic_id"] != user["id"]]
+    return out
+
+
+def _in_use(user: dict, own: dict) -> bool:
+    clinic = ClinicRepo(own["clinic_id"], user["id"])
+    return ((clinic.get_clinic_profile() or {}).get("status") == "completed" or clinic.has_patients()
+            or any(m["user_id"] != user["id"] and m.get("status", "active") == "active" for m in clinic.list_staff()))
+
+
+def open_clinic(user: dict, choice: dict) -> Optional[dict]:
+    """The membership of a clinic from clinic_choices(). An invitation is accepted by it; None when the clinic took it back a
+    moment ago."""
+    if "invite" in choice:
+        member = accept_invite(user, choice["invite"])
+        if member is None:                                  # taken back, or just accepted on another device
+            member = get_membership(user["id"], choice["clinic_id"])
+            return member if member and member.get("status", "active") == "active" else None
+        own = get_membership(user["id"], user["id"])
+        if own and own.get("status", "active") == "active" and own["clinic_id"] != choice["clinic_id"] and not _in_use(user, own):
+            set_membership_status(user["id"], own["clinic_id"], "left")
+        return member
+    m = choice["member"]
+    if "status" not in m:  # made by an earlier version: fill in the new fields once
+        m = put_membership(user, m["clinic_id"], m.get("role", "owner"), created_at=m.get("created_at"))
+    return m
+
+
+def remember_clinic(user: dict, clinic_id: str) -> None:
+    """The next sign-ins open this clinic without asking, until they switch or another clinic adds them."""
+    update_user(user["email"], {"last_clinic_id": clinic_id, "clinic_chosen_at": now_iso()})
+
+
+def resolve_clinic(user: dict) -> Optional[dict]:
+    """Which clinic a sign-in opens, and the person's role there.
+
+    1. One clinic (as a member, or added by email): that one.
+    2. Several: the one they chose last. None = they have to choose: they never did, the chosen one removed them, or a clinic
+       added them since.
+    3. None at all: a user who was removed from their clinics gets no access (raises PermissionError), a new one runs their own
+       clinic, whose id is their user id (owner)."""
+    choices = clinic_choices(user)
+    if len(choices) > 1:
+        last = next((c for c in choices if c["clinic_id"] == user.get("last_clinic_id")), None)
+        chosen_at = user.get("clinic_chosen_at") or ""
+        if last is None or any("invite" in c and c is not last and c["since"] > chosen_at for c in choices):
+            return None
+        choices = [last]
+    if choices:
+        member = open_clinic(user, choices[0])
+        return member or resolve_clinic(user)
+    if list_memberships(user["id"]):
         raise PermissionError("access_revoked")
     try:
         _put(_member_item(user, user["id"], "owner"), Attr("PK").not_exists())
@@ -336,22 +370,6 @@ def accept_invite(user: dict, invite: dict) -> Optional[dict]:
             return None
         raise
     return _clean(item)
-
-
-def _join_instead(user: dict, own: dict) -> Optional[dict]:
-    """Somebody who made an account before their clinic added them has a clinic of their own that was never set up. The
-    invite then takes them to the clinic they work in. A clinic that is in use is never left this way."""
-    invite = pending_invite(user["email"])
-    if invite is None:
-        return None
-    clinic = ClinicRepo(own["clinic_id"], user["id"])
-    if ((clinic.get_clinic_profile() or {}).get("status") == "completed" or clinic.has_patients()
-            or any(m["user_id"] != user["id"] and m.get("status", "active") == "active" for m in clinic.list_staff())):
-        return None
-    member = accept_invite(user, invite)
-    if member:
-        set_membership_status(user["id"], own["clinic_id"], "left")
-    return member
 
 
 def change_member(user_id: str, clinic_id: str, changes: dict, expected: Optional[int] = None) -> dict:

@@ -564,6 +564,131 @@
         }
       }
     },
+    "/api/auth/clinics": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "My Clinics",
+        "description": "The clinics this person works in, or was added to. Works before a clinic is chosen.",
+        "operationId": "my_clinics_api_auth_clinics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ClinicCard"
+                  },
+                  "type": "array",
+                  "title": "Response My Clinics Api Auth Clinics Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/auth/clinics/choose": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Choose Clinic",
+        "description": "Right after signing in: opens one of the clinics and remembers it for the next sign-ins.",
+        "operationId": "choose_clinic_api_auth_clinics_choose_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClinicPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/auth/clinics/switch": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Switch Clinic",
+        "description": "More > Switch Clinic. Signs this device out of the clinic. The next sign-in opens the other one.",
+        "operationId": "switch_clinic_api_auth_clinics_switch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClinicPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicSwitched"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/auth/reauth": {
       "post": {
         "tags": [
@@ -2795,7 +2920,7 @@
           "Clinic profile"
         ],
         "summary": "Remove Member",
-        "description": "Removes a colleague. All their devices are signed out at once.",
+        "description": "Removes a colleague from this clinic: every device of theirs that has it open is signed out at once. Their account, and the other clinics they work in, stay as they are.",
         "operationId": "remove_member_api_clinic_staff__user_id__delete",
         "security": [
           {
@@ -2828,53 +2953,6 @@
             }
           }
         }
-      }
-    },
-    "/api/clinic/invites/accept": {
-      "post": {
-        "tags": [
-          "Clinic profile"
-        ],
-        "summary": "Accept Invite",
-        "description": "Join a clinic you were invited to. Allowed while your own clinic has no patients and no other members (nothing is deleted). Signs this device in to the new clinic.",
-        "operationId": "accept_invite_api_clinic_invites_accept_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptInvite"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TokenResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
       }
     },
     "/api/clinic/audit": {
@@ -3436,6 +3514,53 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BrandOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/clinic/brand/skip": {
+      "put": {
+        "tags": [
+          "Clinic look"
+        ],
+        "summary": "Skip Detail",
+        "description": "\"We don't use a letterhead\": clinics from before logos and letterpads are asked for them until they add or skip them.",
+        "operationId": "skip_detail_api_clinic_brand_skip_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkipIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -8906,21 +9031,6 @@
   },
   "components": {
     "schemas": {
-      "AcceptInvite": {
-        "properties": {
-          "clinic_id": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Clinic Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "clinic_id"
-        ],
-        "title": "AcceptInvite"
-      },
       "AccessIn": {
         "properties": {
           "on": {
@@ -9848,6 +9958,19 @@
                 "type": "null"
               }
             ]
+          },
+          "todo": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "logo",
+                "letterpad"
+              ]
+            },
+            "type": "array",
+            "title": "Todo",
+            "description": "For a clinic from before these details: what it has neither added nor skipped",
+            "default": []
           }
         },
         "type": "object",
@@ -10119,6 +10242,58 @@
           "reply"
         ],
         "title": "ChatResponse"
+      },
+      "ClinicCard": {
+        "properties": {
+          "clinic_id": {
+            "type": "string",
+            "title": "Clinic Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "owner_name": {
+            "type": "string",
+            "title": "Owner Name",
+            "default": ""
+          },
+          "designation": {
+            "type": "string",
+            "title": "Designation",
+            "description": "What this person is in that clinic, as people read it",
+            "default": ""
+          },
+          "logo": {
+            "type": "string",
+            "title": "Logo",
+            "description": "data: URL; empty = no logo",
+            "default": ""
+          },
+          "own_mark": {
+            "type": "boolean",
+            "title": "Own Mark",
+            "default": false
+          },
+          "invited": {
+            "type": "boolean",
+            "title": "Invited",
+            "description": "The clinic added their email; they join it by opening it",
+            "default": false
+          },
+          "current": {
+            "type": "boolean",
+            "title": "Current",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "clinic_id",
+          "name"
+        ],
+        "title": "ClinicCard",
+        "description": "One of the clinics a person may open."
       },
       "ClinicDraftIn": {
         "properties": {
@@ -10423,6 +10598,21 @@
         },
         "type": "object",
         "title": "ClinicInfo"
+      },
+      "ClinicPick": {
+        "properties": {
+          "clinic_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Clinic Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clinic_id"
+        ],
+        "title": "ClinicPick"
       },
       "ClinicProfile": {
         "properties": {
@@ -10742,6 +10932,30 @@
         },
         "type": "object",
         "title": "ClinicProfileIn"
+      },
+      "ClinicSwitched": {
+        "properties": {
+          "clinic_id": {
+            "type": "string",
+            "title": "Clinic Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clinic_id",
+          "name",
+          "email"
+        ],
+        "title": "ClinicSwitched",
+        "description": "The device is signed out. The next sign-in of this person opens the clinic they picked."
       },
       "ClinicalRecord": {
         "properties": {
@@ -12268,10 +12482,25 @@
             "title": "Missing",
             "default": []
           },
+          "needed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Needed",
+            "description": "Everything a complete profile has",
+            "default": []
+          },
           "joined_at": {
             "type": "string",
             "title": "Joined At",
             "default": ""
+          },
+          "earlier": {
+            "type": "boolean",
+            "title": "Earlier",
+            "description": "Joined the clinic before there were staff profiles",
+            "default": false
           },
           "clinic": {
             "$ref": "#/components/schemas/MyClinic"
@@ -12434,6 +12663,13 @@
             "minimum": 0.0,
             "title": "Step",
             "default": 0
+          },
+          "tour": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Tour",
+            "description": "Which tour `step` belongs to: they differ per kind of user",
+            "default": ""
           },
           "tips_seen": {
             "items": {
@@ -14188,6 +14424,29 @@
         ],
         "title": "SignupRequest"
       },
+      "SkipIn": {
+        "properties": {
+          "what": {
+            "type": "string",
+            "enum": [
+              "logo",
+              "letterpad"
+            ],
+            "title": "What"
+          },
+          "skip": {
+            "type": "boolean",
+            "title": "Skip",
+            "description": "true = this clinic does not use it, so the app stops asking",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "what"
+        ],
+        "title": "SkipIn"
+      },
       "SpokenText": {
         "properties": {
           "text": {
@@ -14783,6 +15042,12 @@
               }
             ],
             "title": "Refresh Token"
+          },
+          "choose_clinic": {
+            "type": "boolean",
+            "title": "Choose Clinic",
+            "description": "This person works in several clinics and has to choose one first: GET /api/auth/clinics, then POST /api/auth/clinics/choose. Nothing else is open until then.",
+            "default": false
           }
         },
         "type": "object",

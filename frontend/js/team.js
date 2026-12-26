@@ -33,12 +33,7 @@
         await reauth(() => api('/staff/' + m.user_id, 'DELETE'));
         window.showToast(`${E(m.full_name)} was removed.`, 'success'); load();
       },
-      join: async b => {
-        const res = await API.acceptInvite(b.dataset.id);
-        if (window.wipeLocalData) window.wipeLocalData();   // another clinic: nothing of the old one stays on the screen
-        if (window.DrSakhiSession) window.DrSakhiSession.set(res);
-        window.location.reload();
-      },
+      clinics: () => window.Clinics.open(),
     } });
     const person = b => team.members.find(m => m.user_id === b.dataset.id);
     await load();
@@ -50,7 +45,7 @@
       catch (err) { if (p.open) p.fail(err, 'load'); return; }
       if (!p.open) return;
       const manage = window.Access.can('staff.manage');
-      p.body.innerHTML = `${(me.pending_invites || []).map(i => `<div class="pg-note">${I('mail', 17)}<span>You are invited to join <b>${E(i.clinic_name || 'another clinic')}</b>.</span><button type="button" class="ds-btn ds-btn-primary" data-act="join" data-id="${E(i.clinic_id)}">Join</button></div>`).join('')}
+      p.body.innerHTML = `${(me.pending_invites || []).map(i => `<div class="pg-note">${I('mail', 17)}<span><b>${E(i.clinic_name || 'Another clinic')}</b> added you to its team. You can work with both clinics.</span><button type="button" class="ds-btn ds-btn-primary" data-act="clinics">Open</button></div>`).join('')}
         ${manage ? `<button type="button" class="ds-btn ds-btn-primary tm-add" data-act="add">${I('user-plus', 17)}<span>Add a staff member</span></button>` : ''}
         <div class="sa-list">${team.members.map(m => `<div class="sa-row tm">${window.Page.face(m, 46)}<span class="sa-who"><b>${E(m.full_name || m.email)}${m.you ? '<em>You</em>' : ''}</b><small>${E(m.designation_label)}${m.role === 'owner' || m.profile_complete ? '' : ' · profile not complete yet'}</small><small>${E(m.email)}</small></span>
           ${m.you || m.role === 'owner' ? '' : `<span class="tm-acts"><button type="button" class="pg-chip" data-act="access" data-id="${E(m.user_id)}" data-can="access.manage">${I('shield-check', 15)}Access</button>

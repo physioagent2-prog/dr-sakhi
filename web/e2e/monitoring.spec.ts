@@ -12,7 +12,7 @@ test.use({ actionTimeout: 8_000, ...(SHOTS ? { deviceScaleFactor: 2 } : {}) });
 const signIn = demoSession(API);
 const shot = async (page: Page, name: string) => { if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-mon-${name}.png` }); } };
 const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-const DONE = { onboarding: { status: "skipped", step: 0, tips_seen: ["dashboard", "register", "assessment", "treatment-plan", "billing", "admin"], updated_at: new Date().toISOString() } };
+const DONE = { onboarding: { status: "skipped", step: 0, tips_seen: ["tour3-clinic", "tour3-staff", "dashboard", "register", "assessment", "treatment-plan", "billing", "admin"], updated_at: new Date().toISOString() } };
 
 type Call = (path: string, method?: string, data?: object) => Promise<any>;
 const caller = (page: Page, headers: Record<string, string>): Call => async (path, method = "GET", data) => {

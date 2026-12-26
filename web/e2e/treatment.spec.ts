@@ -37,7 +37,7 @@ async function open(page: Page, assessment: object | null = {}) {
     services: { selected: ["Orthopaedic"], custom: [] }, infrastructure: { treatment_rooms: 1, amenities: [] }, equipment: [{ name: "Resistance bands", quantity: 4 }], staff_counts: { physiotherapists: 2 },
     staff: [{ name: `Neha ${tag}`, role: "Physiotherapist" }, { name: `Ravi ${tag}`, role: "Front desk" }],
     home_visit: { available: false }, capacity: { patients_per_day: 10, session_duration_mins: 45 }, trash_days: 60 });
-  await call("/auth/me", "PATCH", { onboarding: { status: "skipped", step: 0, tips_seen: ["dashboard", "register", "assessment", "treatment-plan", "billing", "admin"], updated_at: new Date().toISOString() } });
+  await call("/auth/me", "PATCH", { onboarding: { status: "skipped", step: 0, tips_seen: ["tour3-clinic", "tour3-staff", "dashboard", "register", "assessment", "treatment-plan", "billing", "admin"], updated_at: new Date().toISOString() } });
   const name = `Asha ${tag}`;
   const patient = await call("/patients", "POST", { full_name: name, gender: "Female", date_of_birth: "1970-05-01", phone: `9${String(Date.now()).slice(-9)}`, medical_history: "Type 2 diabetes" });
   if (assessment) await call(`/patients/${patient.id}/assessments`, "PUT", { session_number: 1, chief_complaint: "Right knee pain climbing stairs", pain_score: 5, onset: "3 months", range_of_motion: "Knee flexion 110", status: "completed", ...assessment });

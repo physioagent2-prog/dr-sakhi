@@ -34,7 +34,7 @@ test("a clinic's logo, name and letterpad become the look of the app", async ({ 
   await call("/clinic/profile", "PUT", profile);
   await call("/clinic/brand/logo", "DELETE"); await call("/clinic/brand/letterpad", "DELETE");
   const { version } = await (await call("/clinic/brand", "GET")).json();
-  await call("/auth/me", "PATCH", { onboarding: { status: "skipped", step: 0, tips_seen: ["dashboard", `welcome-${version}`], updated_at: new Date().toISOString() } });
+  await call("/auth/me", "PATCH", { onboarding: { status: "skipped", step: 0, tips_seen: ["tour3-clinic", "tour3-staff", "dashboard", `welcome-${version}`], updated_at: new Date().toISOString() } });
 
   await page.goto(APP);
   await expect(page.locator("#app-section .header-info h1")).toHaveText("Sakhi Physio");

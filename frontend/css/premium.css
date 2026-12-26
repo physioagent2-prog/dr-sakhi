@@ -956,9 +956,10 @@ body.cp-open .trash-fab { display: none !important; }
 .ds-tour-card h3 { margin: 0 0 6px; font-family: var(--ds-display); font-size: 18px; font-weight: 800; color: var(--ds-ink); letter-spacing: -.015em; }
 .ds-tour-card p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--ds-ink-2); }
 .ds-tour-list { list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.ds-tour-list li { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ds-ink); background: var(--ds-bg); border-radius: 10px; padding: 8px 10px; }
-.ds-tour-list li svg { color: var(--ds-p-700); }
-.ds-tour-dots { display: flex; gap: 5px; justify-content: center; margin: 14px 0 12px; }
+.ds-tour-list button { width: 100%; min-height: 42px; border: 1px solid var(--ds-line-2); font-family: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ds-ink); background: var(--ds-bg); border-radius: 10px; padding: 8px 10px; }
+.ds-tour-list button svg { flex: none; color: var(--ds-p-700); } .ds-tour-list button:hover { border-color: var(--ds-p-400); }
+.ds-news { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 7px; } .ds-news li { display: flex; align-items: center; gap: 10px; font-weight: 600; } .ds-news svg { flex: none; color: var(--ds-p-700); }
+.ds-tour-dots { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin: 14px 0 12px; }
 .ds-tour-dots span { width: 6px; height: 6px; border-radius: 6px; background: var(--ds-line); transition: width var(--ds-mid) var(--ds-ease), background var(--ds-mid); }
 .ds-tour-dots span.done { background: var(--ds-p-300); }
 .ds-tour-dots span.on { width: 18px; background: var(--ds-p-700); }
