@@ -160,6 +160,7 @@ async function openAuthReturn(params) {
   await check('B4 returning: right password signs in', async () => { await login(p, emailA); await appShown(p); });
   await check('B5 returning: app sign-in after an app update keeps working', async () => {
     const cur = device.webViews().find((w) => w.pkg() === PKG); lastPid = cur ? cur.pid() : -1;
+    await device.shell('input keyevent KEYCODE_HOME'); await sleep(1500);      // people leave the app to update it; that is when it saves the sign-in
     sh('adb install -r new.apk'); p = await launch(); await appShown(p);
   });
 
