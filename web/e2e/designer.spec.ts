@@ -31,7 +31,7 @@ async function start(page: Page) {
   await call("/clinic/profile", "PUT", { clinic: { name: "Sakhi Physio", type: "Physiotherapy clinic", address: "12 MG Road", city: "Surat", state: "Gujarat", pincode: "395001", phone: "+91 98765 43210", working_days: ["Mon"], opening_time: "09:00", closing_time: "19:00" },
     services: { selected: ["Orthopaedic"], custom: [] }, infrastructure: { treatment_rooms: 1 }, staff_counts: { physiotherapists: 1 } });
   const { version } = await call("/clinic/brand");
-  await call("/auth/me", "PATCH", { onboarding: { status: "skipped", step: 0, tips_seen: ["dashboard", `welcome-${version}`], updated_at: new Date().toISOString() } });
+  await call("/auth/me", "PATCH", { onboarding: { status: "skipped", step: 0, tips_seen: ["tour3-clinic", "tour3-staff", "dashboard", `welcome-${version}`], updated_at: new Date().toISOString() } });
   await page.goto(APP);
   await page.evaluate(() => (window as any).DSShell.openMenu());
   await page.locator("#a-sheet").getByRole("button", { name: /PDF and Invoice Design/ }).click();

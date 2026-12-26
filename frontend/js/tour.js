@@ -3,10 +3,14 @@
  * - The tour starts by itself once for a user who has never started it (after clinic setup is done),
  *   resumes where it stopped if the app was closed mid-tour, and never repeats once skipped or finished.
  *   It can be restarted any time from Help & guides.
+ * - There are two tours: one for those who run the clinic (owner, administrator, doctors who watch over others) and one for staff.
+ *   Each is remembered on its own ("tour3-clinic", "tour3-staff"), so somebody who works in two clinics sees the right one in each.
+ *   People who took the tour of an earlier version are offered the new one, once.
+ * - The tour walks through the app itself: it opens the menu and the pages, and a tap on the highlighted button is the same as Next.
  * - State lives on the user's own profile (PATCH /api/auth/me {onboarding}) so it follows them to
  *   every device, with a local copy for speed. It holds UI state only, never patient data.
- * - Every highlighted element is a real control in the app. Steps a role cannot use are left out
- *   (front-desk staff do not see the clinical steps).
+ * - Every highlighted element is a real control in the app. A step names the permission it needs (`can`), so nobody is shown
+ *   something they may not open.
  */
 (function () {
   'use strict';
@@ -19,7 +23,6 @@
   function user() { return window.currentUser || {}; }
   function can(k) { return window.Access.can(k); }
   function clinical() { return can('assessments.view') && can('plans.view'); }
-  function canEditClinic() { return can('clinic.edit'); }
   function localKey() { return 'ds_tour_' + uid; }
   function readLocal() { try { return JSON.parse(localStorage.getItem(localKey()) || 'null'); } catch (e) { return null; } }
   function writeLocal() { try { localStorage.setItem(localKey(), JSON.stringify(st)); } catch (e) { /* private mode */ } }
@@ -29,7 +32,7 @@
     clearTimeout(saveTimer);
     var send = function () {
       if (typeof API === 'undefined' || !API._fetch) return;
-      API._fetch('/auth/me', 'PATCH', { onboarding: { status: st.status, step: st.step, tips_seen: st.tips_seen.slice(0, 30), updated_at: st.updated_at } })
+      API._fetch('/auth/me', 'PATCH', { onboarding: { status: st.status, step: st.step, tour: st.tour || '', tips_seen: st.tips_seen.slice(0, 30), updated_at: st.updated_at } })
         .catch(function () { /* kept locally; sent again on the next change */ });
     };
     if (now) send(); else saveTimer = setTimeout(send, 800);
@@ -56,34 +59,78 @@
   /* ---------------- tour steps (real screens, real controls) ---------------- */
   function go(id) { if (window.DSShell) DSShell.go(id); else if (typeof window.show === 'function') window.show(id, null); }
   function wide() { return window.innerWidth >= 1024; }
+  function runsClinic() { return window.Access.isOwner() || ['clinic.edit', 'staff.manage', 'access.manage', 'monitoring.view'].some(can); }
+  function kind() { return runsClinic() ? 'clinic' : 'staff'; }
+  function doneKey() { return 'tour3-' + kind(); }
+
+  /* A step: `screen` = the page of the app, `menu` = a row of the More menu, `page` = a full page that is opened for it.
+   * `target` = what is highlighted, `can` = the permission it needs, `staff` = not for the owner. */
   function STEPS() {
-    var parts = (user().full_name || '').trim().split(/\s+/).filter(Boolean);
+    var parts = (user().full_name || '').trim().split(/\s+/).filter(Boolean), boss = runsClinic();
     var name = !parts.length ? '' : /^dr\.?$/i.test(parts[0]) ? 'Dr. ' + (parts[parts.length - 1] || '') : parts[0];
+    var MON = 'Monitoring', ACC = 'Access';
     var all = [
       { id: 'welcome', center: true, art: 'welcome', title: 'Welcome' + (name ? ', ' + name : ''),
-        body: 'A two-minute tour of how your clinic runs here: from registering a patient to an approved treatment plan PDF. You can skip it now and restart it any time from Help & guides.',
-        list: [['house', 'Dashboard'], ['user-plus', 'Patients'], ['clipboard-list', 'Assessments'], ['clipboard-check', 'Treatment plans'], ['calendar-days', 'Appointments'], ['file-down', 'PDF reports'], ['building-2', 'Clinic profile']] },
-      { id: 'dash', screen: 'dashboard', target: '[data-tour=dash-hero]', icon: 'house', title: 'Dashboard: your clinic today',
-        body: 'Today\'s summary and the three things you do most: register a patient, start an assessment, open treatment plans.' },
-      { id: 'dash-board', screen: 'dashboard', target: '[data-tour=dash-board]', icon: 'calendar-days', title: 'Appointments at a glance',
-        body: 'Switch between Today, Tomorrow, This Week or any date. View opens the patient\'s record; Reschedule changes the time. Saved patients still waiting are listed under New patients.' },
-      { id: 'register', screen: 'register', target: '[data-tour=nav-register]', icon: 'user-plus', title: 'Patient management',
-        body: 'Register saves a new patient; you can book the first session right after, or later from the dashboard. Open any patient from the dashboard to see their details and recovery journey, and to edit them or add medical history.' },
-      { id: 'assess', screen: 'assessment', target: '[data-tour=as-picker]', icon: 'clipboard-list', title: 'Patient assessments', clinical: true,
-        body: 'Search the patient, then scan your paper sheet with the camera. You can also fill the form or dictate voice notes. Save as draft to finish later; a completed assessment unlocks the treatment plan.' },
-      { id: 'plan', screen: 'treatment-plan', target: '[data-tour=plan-pick]', icon: 'clipboard-check', title: 'Treatment plans', clinical: true,
-        body: 'Choose a patient with a completed assessment. Your own instructions are optional. In the Treatment Assistant the first message is ready: tap Send. It asks for what is missing, then tap Proceed.' },
-      { id: 'sessions', screen: 'treatment-plan', target: '#txp-main', icon: 'calendar-days', title: 'Approve and book', clinical: true,
-        body: 'Edit the plan and approve it with the fee. Choose the staff member and book all sessions in one go. Tap any session later to change, reschedule or cancel it.' },
-      { id: 'pdf', screen: 'treatment-plan', target: '#txp-main', icon: 'file-down', title: 'PDF on your letterhead', clinical: true,
-        body: 'At the bottom: the Appointment Plan with every date and time, and the treatment plan for the patient.' },
-      { id: 'clinic', screen: 'dashboard', target: '[data-tour=nav-more]', icon: 'building-2', title: 'Clinic profile and settings',
-        body: (canEditClinic() ? 'More holds Staff & Patient Monitoring, Staff Access & Permissions, Clinic Profile (your logo, name and letterpad, hours, services, rooms and equipment used for the plans), Team, Devices & security and Admin.'
-          : 'More holds your Staff Profile, your notifications, Team and Devices & security. The clinic owner decides what you can open.') + ' Help & guides is there too.' },
-      { id: 'done', target: '#a-help', icon: 'circle-check', title: 'You\'re all set',
-        body: 'Tap this help button any time for quick guides, answers to common questions, or to take this tour again.', finish: true }
+        body: boss ? 'A short walk through your clinic\'s app, on the real pages. Start at the beginning, or tap the part you want to see.'
+          : 'A short walk through the pages you work with. Start at the beginning, or tap the part you want to see.' },
+
+      { part: 'Your day', ic: 'house', id: 'dash', screen: 'dashboard', target: '[data-tour=dash-hero]', icon: 'house', title: boss ? 'Your clinic today' : 'Your day',
+        body: 'Today in one look, with buttons for what you do most.' },
+      { id: 'dash-board', can: 'appointments.view', screen: 'dashboard', target: '[data-tour=dash-board]', icon: 'calendar-days', title: 'Appointments',
+        body: 'Choose Today, Tomorrow, This Week or a date.' + (can('appointments.status') ? ' When a session is over, mark it here as Completed or Missed. Patient progress and reports count from this.' : ' Tap View to open the patient.') },
+      { id: 'bell', screen: 'dashboard', target: '#a-bell', icon: 'bell', title: 'Notifications',
+        body: 'The number shows what is new: questions, answers, concerns about a patient' + (can('recovery.submit') ? ', and sessions that still need your recovery update.' : ' and patient feedback.') },
+
+      { part: 'Patients', ic: 'user-plus', id: 'register', can: 'patients.register', screen: 'register', target: '[data-tour=nav-register]', icon: 'user-plus', title: 'Register a patient',
+        body: 'Fill in the personal details and save. Then book the first appointment, now or later from the dashboard.' },
+      { id: 'assess', can: 'assessments.view', screen: 'assessment', target: '[data-tour=as-picker]', icon: 'clipboard-list', title: 'Assessment',
+        body: 'Search the patient. Then scan the paper sheet, fill the form or speak. A completed assessment opens the way to the treatment plan.' },
+      { id: 'plan', can: 'plans.view', screen: 'treatment-plan', target: '[data-tour=plan-pick]', icon: 'clipboard-check', title: 'Treatment plan',
+        body: can('plans.generate') ? 'Choose a patient and add your own instructions. The Treatment Assistant asks for what is missing, then prepares strategy, phases, exercises and home programme.'
+          : 'Choose a patient to read the approved plan: strategy, phases, exercises, home programme and safety.' },
+      { id: 'approve', can: 'plans.approve', screen: 'treatment-plan', target: '[data-tour=plan-pick]', icon: 'calendar-days', title: 'Approve and book',
+        body: 'Change what you want, then approve the plan with the fee. After that you choose the staff member and book all sessions in one go. The PDFs for the patient are at the bottom.' },
+      { id: 'write', can: 'recovery.submit', page: 'Notices', arg: 'write', target: '.nt-page .pg-tabs', icon: 'pencil', title: 'Recovery updates',
+        body: 'After each session write a short update: how the patient is, pain from 0 to 10 and your comment. The sessions still waiting for one are under To write. ' + (can('monitoring.review') ? '' : 'You can also ask a doctor a question here.') },
+
+      { part: 'Billing', ic: 'receipt-indian-rupee', id: 'billing', can: 'billing.view', screen: 'billing', target: '[data-tour=nav-billing]', icon: 'receipt-indian-rupee', title: 'Billing',
+        body: 'Make an invoice from finished sessions, send it by email and record payments.' + (can('billing.prices') ? ' Prices, GST and how patients pay are under Settings here.' : '') },
+
+      { part: 'Monitoring', ic: 'chart-no-axes-combined', id: 'mon-menu', can: 'monitoring.view', screen: 'dashboard', menu: 'menu-monitoring', icon: 'chart-no-axes-combined', title: 'Staff & Patient Monitoring',
+        body: 'Everything else is under More. This page shows how your patients and your staff are doing.' },
+      { id: 'mon-overview', can: 'monitoring.view', page: MON, arg: 'overview', target: '.mo-page .mo-cards', icon: 'chart-no-axes-combined', title: 'The clinic in numbers',
+        body: 'Patients under treatment, plans, sessions and who needs attention. Tap a number to see what is behind it.' },
+      { id: 'mon-staff', can: 'monitoring.staff', page: MON, arg: 'staff', target: '.mo-page .pg-tabs [data-id=staff]', icon: 'users', title: 'Staff activity and performance',
+        body: 'For each person: patients, sessions completed, updates still to write and feedback. Open somebody to see the details. Nobody is ranked.' },
+      { id: 'mon-recovery', can: 'monitoring.recovery', page: MON, arg: 'recovery', target: '.mo-page .pg-tabs [data-id=recovery]', icon: 'heart-pulse', title: 'Patient recovery and progress',
+        body: 'The updates your staff wrote after the sessions. Under Attention you find patients who get worse, missed sessions or have no update.' },
+
+      { part: 'Your team', ic: 'shield-check', id: 'team', can: 'staff.manage', screen: 'dashboard', menu: 'menu-team', icon: 'users', title: 'Team',
+        body: 'Add people with their email and designation. They join by themselves when they sign in. When you remove somebody, they lose access at once.' },
+      { id: 'acc-menu', can: 'access.manage', screen: 'dashboard', menu: 'menu-access', icon: 'shield-check', title: 'Staff Access & Permissions',
+        body: 'You decide for each person what they can open and do.' },
+      { id: 'acc-page', can: 'access.manage', page: ACC, target: '.pg .sa-list', icon: 'shield-check', title: 'One switch for everything',
+        body: 'Open a person and switch things on or off. It works at once, without signing in again. History shows who changed what.' },
+
+      { part: boss ? 'Your clinic' : 'Your profile', ic: boss ? 'building-2' : 'user', id: 'clinic', can: 'clinic.edit', screen: 'dashboard', menu: 'menu-clinic', icon: 'building-2', title: 'Clinic Profile',
+        body: 'Your logo, clinic name and letterhead. The app, your PDFs and emails take their look from them. Hours, services and equipment are here too.' },
+      { id: 'design', can: 'documents.design', screen: 'dashboard', menu: 'menu-design', icon: 'layout-template', title: 'PDF and Invoice Design',
+        body: 'Choose how treatment plans, invoices and receipts look: sections, colours, texts and your signature, with a live preview.' },
+      { id: 'profile-menu', staff: true, screen: 'dashboard', menu: 'menu-profile', icon: 'user', title: 'Staff Profile',
+        body: 'Everything about you is under More. Your own profile is here.' },
+      { id: 'profile-page', staff: true, page: 'StaffProfile', target: '.pg .sp-top', icon: 'user', title: 'Keep your profile complete',
+        body: 'Add a photo, your phone number, date of birth and address. The bar shows what is still missing. The clinic gives you your designation.' },
+      { id: 'switch', screen: 'dashboard', menu: 'menu-switch', icon: 'arrow-left-right', title: 'Switch Clinic',
+        body: 'Do you work in more than one clinic with the same email? Choose the other one here and sign in again. Each clinic keeps its own data.' },
+      { id: 'done', screen: 'dashboard', target: '#a-help', icon: 'circle-check', title: 'You\'re all set',
+        body: 'Tap this button any time for short guides, answers to common questions, or to take this tour again.', finish: true }
     ];
-    return all.filter(function (s) { return !s.clinical || clinical(); });
+    // Every step belongs to the part named last; a part starts at its first step that is left
+    var part = '', ic = '', last = '';
+    all.forEach(function (s) { if (s.part) { part = s.part; ic = s.ic; } s.part = part; s.ic = ic; });
+    all = all.filter(function (s) { return (!s.can || can(s.can)) && (!s.staff || !window.Access.isOwner()); });
+    all.forEach(function (s) { s.starts = !!s.part && s.part !== last; last = s.part; });
+    return all;
   }
 
   /* ---------------- tour UI ---------------- */
@@ -96,7 +143,12 @@
       '<div class="ds-tour-card" role="dialog" aria-modal="true" aria-labelledby="ds-tour-t" tabindex="-1"></div>';
     document.body.appendChild(root);
     root.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-act]'); if (!b) return;
+      var b = e.target.closest('[data-act]');
+      if (!b) {   // a tap on the highlighted button does what Next does
+        var box = $('.ds-tour-spot', root).getBoundingClientRect(), s = steps[idx];
+        if (!e.target.closest('.ds-tour-card') && !s.center && !root.classList.contains('centered') && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom) next();
+        return;
+      }
       var a = b.getAttribute('data-act');
       if (a === 'next') next(); else if (a === 'back') back(); else if (a === 'skip') skip(); else if (a === 'finish') finish();
       else if (a === 'goto') showStep(+b.getAttribute('data-i'));
@@ -131,7 +183,9 @@
       if (!el) { spot.style.opacity = '0'; card.style.left = card.style.top = ''; return; }
       var r = el.getBoundingClientRect(), pad = 6;
       var top = Math.max(4, r.top - pad), left = Math.max(4, r.left - pad);
-      var w = Math.min(window.innerWidth - left - 4, r.width + pad * 2), h = Math.min(window.innerHeight - top - 4, r.height + pad * 2);
+      var w = Math.min(window.innerWidth - left - 4, r.width + pad * 2), h = Math.min(window.innerHeight - top - 4, r.height + pad * 2, window.innerHeight * .44);   // the top of something tall is enough
+      var free = window.innerHeight - top - card.offsetHeight - 26;                 // and the card still fits below it
+      if (h > window.innerHeight * .3 && h > free && free > 90) h = free;
       spot.style.opacity = '1';
       spot.style.transform = 'translate(' + left + 'px,' + top + 'px)';
       spot.style.width = w + 'px'; spot.style.height = h + 'px';
@@ -139,7 +193,7 @@
       var cy, cx;
       if (vw < 640) {   // phones: dock above or below the highlight
         cx = 12;
-        cy = (r.top + r.height / 2 > vh / 2) ? Math.max(12, top - ch - gap) : Math.min(vh - ch - 12, top + h + gap);
+        cy = (top + h / 2 > vh / 2) ? Math.max(12, top - ch - gap) : Math.min(vh - ch - 12, top + h + gap);
       } else {
         var below = top + h + gap, above = top - ch - gap, right = left + w + gap;
         if (below + ch < vh - 8) { cy = below; cx = left; }
@@ -158,11 +212,11 @@
       ? '<div class="ds-tour-art">' + (window.DS ? DS.art(s.art) : '') + '</div>'
       : '<div class="ds-tour-ic">' + I(s.icon, 20) + '</div>';
     card.innerHTML =
-      '<div class="ds-tour-top"><span class="ds-tour-count">' + (s.center ? 'Getting started' : 'Step ' + idx + ' of ' + (n - 1)) + '</span>' +
+      '<div class="ds-tour-top"><span class="ds-tour-count">' + (s.center ? 'Getting started' : E(s.part) + ' · ' + idx + ' of ' + (n - 1)) + '</span>' +
       '<button type="button" class="ds-tour-x" data-act="skip" aria-label="Skip the tour">' + I('x', 18) + '</button></div>' +
       '<div class="ds-tour-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="Tour progress"><i style="width:' + pct + '%"></i></div>' +
       head + '<h3 id="ds-tour-t">' + E(s.title) + '</h3><p>' + E(s.body) + '</p>' +
-      (s.list ? '<ul class="ds-tour-list">' + s.list.map(function (x) { return '<li>' + I(x[0], 16) + E(x[1]) + '</li>'; }).join('') + '</ul>' : '') +
+      (s.center ? '<div class="ds-tour-list">' + steps.map(function (x, i) { return x.starts ? '<button type="button" data-act="goto" data-i="' + i + '">' + I(x.ic, 16) + E(x.part) + '</button>' : ''; }).join('') + '</div>' : '') +
       '<div class="ds-tour-dots" aria-hidden="true">' + steps.map(function (_, i) { return '<span class="' + (i === idx ? 'on' : i < idx ? 'done' : '') + '"></span>'; }).join('') + '</div>' +
       '<div class="ds-tour-acts">' +
       (idx === 0 ? '<button type="button" class="ds-btn ds-btn-ghost" data-act="skip">Skip for now</button><button type="button" class="ds-btn ds-btn-primary" data-act="next">Start the tour ' + I('chevron-right', 16) + '</button>'
@@ -174,25 +228,36 @@
     place();
     setTimeout(function () { var f = card.querySelector('[data-act=next],[data-act=finish]'); (f || card).focus({ preventScroll: true }); }, 30);
   }
-  function showStep(i) {
-    idx = Math.max(0, Math.min(steps.length - 1, i));
-    var s = steps[idx];
+  var opened = null, turn = 0;      // the page the tour opened, and a number to notice that somebody already went on
+  /** Brings the app to where this step is. */
+  async function goTo(s) {
+    var want = s.page ? s.page + ':' + (s.arg || '') : '';
+    if (opened && opened !== want) { window.Page.closeAll(); opened = null; }
     if (s.screen) {
       var cur = $('#app-section .section.active');
       if (!cur || cur.id !== s.screen) go(s.screen);
     }
-    if (window.DSShell) DSShell.closeMenu();
-    st.status = 'in_progress'; st.step = idx; save();
-    // let the screen render, then bring the target into view and highlight it
-    setTimeout(function () {
-      var el = !s.center && targetEl(s);
-      if (el && el.scrollIntoView) {
-        var r = el.getBoundingClientRect();
-        if (r.top < 70 || r.bottom > window.innerHeight - 90) el.scrollIntoView({ block: 'center', behavior: window.DS && DS.reduceMotion ? 'auto' : 'smooth' });
-      }
-      render();
-      setTimeout(place, 350);
-    }, s.screen ? 260 : 0);
+    if (window.DSShell) { if (s.menu) DSShell.openMenu(); else DSShell.closeMenu(); }
+    if (want && opened !== want) { opened = want; Promise.resolve(window[s.page].open(s.arg)).catch(function () { /* the page says it itself */ }); }
+  }
+  async function showStep(i) {
+    idx = Math.max(0, Math.min(steps.length - 1, i));
+    var s = steps[idx], mine = ++turn, sel = s.menu ? '#a-sheet [data-tour=' + s.menu + ']' : s.target, tries = 0;
+    s.target = sel;
+    st.status = 'in_progress'; st.step = idx; st.tour = kind(); save();
+    await goTo(s);
+    // Until the page is there (a page that has to load its data gets a few seconds), then highlight it
+    await new Promise(function (r) { setTimeout(r, s.center ? 0 : s.menu || s.page ? 320 : 200); });
+    while (!s.center && !targetEl(s) && tries++ < 40 && mine === turn && root) await new Promise(function (r) { setTimeout(r, 100); });
+    if (mine !== turn || !root) return;
+    var el = !s.center && targetEl(s);
+    if (el) {
+      var r = el.getBoundingClientRect();
+      el.style.scrollMarginTop = '84px';      // below the header
+      if (s.menu || s.page || r.top < 70 || r.bottom > window.innerHeight - 90) el.scrollIntoView({ block: r.height > window.innerHeight * .4 ? 'start' : 'center', behavior: 'auto' });
+    }
+    render();
+    setTimeout(place, 350);
   }
   function open(fromStep) {
     if (!$('#app-section') || getComputedStyle($('#app-section')).display === 'none') return;
@@ -205,6 +270,9 @@
   }
   function close() {
     if (!root) return;
+    turn++;
+    if (opened) { opened = null; window.Page.closeAll(); }
+    if (window.DSShell) DSShell.closeMenu();
     root.classList.remove('on');
     document.body.classList.remove('ds-touring');
     setTimeout(function () { if (root && !root.classList.contains('on')) { root.remove(); root = null; } }, 250);
@@ -212,21 +280,22 @@
   }
   function next() { if (idx < steps.length - 1) showStep(idx + 1); else finish(); }
   function back() { if (idx > 0) showStep(idx - 1); }
+  function tick(k) { if (st.tips_seen.indexOf(k) < 0) st.tips_seen.push(k); }
   function skip() {
-    st.status = 'skipped'; st.step = idx; save(true); close();
+    st.status = 'skipped'; st.step = idx; tick(doneKey()); save(true); close();
     if (window.DS) DS.toast('Tour skipped. Restart it any time from Help &amp; guides.', 'info');
   }
   function finish() {
     st.status = 'completed'; st.step = steps.length - 1;
     // the tour already explained these screens, so their first-visit tips are not needed
-    ['dashboard', 'register', 'assessment', 'treatment-plan'].forEach(function (k) { if (st.tips_seen.indexOf(k) < 0) st.tips_seen.push(k); });
+    ['dashboard', 'register', 'assessment', 'treatment-plan', doneKey()].forEach(tick);
     save(true); close();
     go('dashboard');
     celebrate();
   }
   function celebrate() {
     if (!window.DS) return;
-    DS.toast('Tour complete. You\'re ready to see patients.', 'success');
+    DS.toast('Tour complete. You can see it again any time under Help &amp; guides.', 'success');
   }
 
   /* ---------------- first sign-in trigger ---------------- */
@@ -243,20 +312,37 @@
       if (!(await load())) return;
       // Wait for clinic setup (and any open dialog) to close, however long a new clinic takes to fill it in.
       // Stops waiting only if the user signs out.
-      while (!appReady() && signedIn()) await new Promise(function (r) { setTimeout(r, 1000); });
+      while (!appReady() && signedIn()) await new Promise(function (r) { setTimeout(r, 600); });
       if (!appReady() || api._suppress) return;
       var joined = await window.StaffProfile.joined(st.tips_seen);      // staff who come into the clinic for the first time
-      var hello = window.Brand && await window.Brand.welcome(st.tips_seen, joined);
+      var hello = window.Brand && await window.Brand.welcome(st.tips_seen, joined, window.Clinics.justChosen());
       if (hello && hello.length) {
-        st.tips_seen = st.tips_seen.filter(function (k) { return k.indexOf('welcome-') !== 0; }).slice(0, 28).concat(hello); save();
+        // the look of the last three clinics is enough to remember
+        var looks = st.tips_seen.filter(function (k) { return k.indexOf('welcome-') === 0 && hello.indexOf(k) < 0; }).slice(-2);
+        st.tips_seen = st.tips_seen.filter(function (k) { return k.indexOf('welcome-') !== 0 && hello.indexOf(k) < 0; }).slice(-26).concat(looks, hello); save();
         if (joined && !joined.complete) await window.StaffProfile.open();   // until they close it
       }
       while (!appReady() && signedIn()) await new Promise(function (r) { setTimeout(r, 500); });
       if (!appReady() || api._suppress) return;
-      if (st.status === 'not_started' || !st.status) open(0);
-      else if (st.status === 'in_progress') open(Math.min(st.step || 0, STEPS().length - 1));
-      else tipFor(currentScreen());
+      var news = await window.ProfileNotice.show(st.tips_seen);         // new details to fill in, for clinics and staff from before
+      if (news.length) { news.forEach(tick); save(); }
+      while (!appReady() && signedIn()) await new Promise(function (r) { setTimeout(r, 500); });
+      if (!appReady() || api._suppress) return;
+      if (st.status === 'in_progress') open(st.tour === kind() ? Math.min(st.step || 0, STEPS().length - 1) : 0);
+      else if (st.tips_seen.indexOf(doneKey()) > -1) tipFor(currentScreen());
+      else if (st.status === 'not_started' || !st.status) open(0);
+      else await offer();
     } finally { checking = false; }
+  }
+
+  /** For somebody who knows the tour of an earlier version, or of their other work: the new one, if they like. */
+  async function offer() {
+    var other = st.tips_seen.some(function (k) { return k.indexOf('tour3-') === 0; });      // knows the tour of their other work
+    var whatsNew = STEPS().filter(function (s) { return ['bell', 'write', 'mon-menu', 'acc-menu', 'clinic', 'design', 'profile-menu', 'switch'].indexOf(s.id) > -1; }).slice(0, 7);
+    tick(doneKey()); save();
+    if (await window.Page.ask({ title: other ? 'A tour for your work here' : 'See what is new', ok: 'Take the tour', cancel: 'Not now',
+      html: '<p>' + (other ? 'In this clinic you can open other pages than in your last tour:' : 'The app has new pages since your last tour:') + '</p><ul class="ds-news">' + whatsNew.map(function (s) { return '<li>' + I(s.icon, 18) + '<span>' + E(s.title) + '</span></li>'; }).join('') + '</ul><p>The tour takes about two minutes. You can also start it later from Help &amp; guides.</p>' })) open(0);
+    else tipFor(currentScreen());
   }
 
   /* ---------------- first-visit tips (contextual help) ---------------- */
@@ -324,7 +410,27 @@
       'Generate Appointment Plan PDF lists every session with date, day, time and status. Make it again after a change.',
       'Treatment plan PDF opens a preview. Change the wording if needed, then tap Generate PDF.',
       'The letterhead uses your Clinic Profile and the logo under Billing → Settings. On the Android app PDFs are saved to Downloads.'] },
-    { id: 'billing', icon: 'receipt-indian-rupee', t: 'Billing, invoices and payments', s: 'From a finished session to a paid invoice', steps: [
+    { id: 'recovery', icon: 'heart-pulse', can: 'recovery.view', t: 'Recovery updates and progress', s: 'After every session', steps: [
+      'When a session is over, mark it on the dashboard as Completed or Missed.',
+      'Tap the bell, then To write. Choose how the patient is, the pain from 0 to 10, and write a comment.',
+      'Open a patient and tap Recovery to see all updates, the pain over time, the timeline and the notes.',
+      'Questions and notes, under the bell, is where doctors and staff write to each other about a patient.',
+      'Ask for feedback makes a link that the patient can open without signing in.'] },
+    { id: 'monitoring', icon: 'chart-no-axes-combined', can: 'monitoring.view', t: 'Staff & Patient Monitoring', s: 'How patients and staff are doing', steps: [
+      'More → Staff & Patient Monitoring. Choose the period, a staff member or More filters.',
+      'Overview has the numbers of the clinic. Tap one to see what is behind it.',
+      'Staff shows patients, sessions, updates and feedback for each person. Nobody is ranked.',
+      'Attention lists patients who get worse, missed sessions or have no update. Mark them as reviewed when you looked at them.'] },
+    { id: 'profile', icon: 'user', staff: true, t: 'Your Staff Profile', s: 'Photo, phone and details', steps: [
+      'More → Staff Profile. Tap Edit to change something, then Save.',
+      'Phone number, date of birth and address are needed. The bar shows what is still missing.',
+      'Your designation and what you can open are given by the clinic.'] },
+    { id: 'clinics', icon: 'arrow-left-right', t: 'Working in more than one clinic', s: 'One email, several clinics', steps: [
+      'Each clinic adds you with the same email and gives you your designation there.',
+      'The first time, you choose the clinic after signing in. The app remembers it.',
+      'More → Switch Clinic shows all your clinics. Choose one and sign in again to open it.',
+      'You see only the patients and settings of the clinic that is open.'] },
+    { id: 'billing', icon: 'receipt-indian-rupee', can: 'billing.view', t: 'Billing, invoices and payments', s: 'From a finished session to a paid invoice', steps: [
       'First time: Billing → Settings for GST status, invoice numbers and how patients pay. Billing → Prices for what you charge. Only the owner (or someone they allow) can change these.',
       'Tap Create invoice, choose the patient and tick their sessions. A session can be on one invoice only.',
       'Tap Review invoice and check every line. Generate invoice gives it a number; after that its lines can\'t change.',
@@ -332,7 +438,7 @@
       'Record each payment as you receive it. Part payments are fine; every payment has its own receipt.',
       'A mistake? The owner (or someone they allow) cancels the invoice, which makes a credit note, then makes a corrected one.'] },
     { id: 'admin', icon: 'building-2', t: 'Clinic profile and settings', s: 'Clinic details, team, security', steps: [
-      'More → Clinic Profile: hours, services, rooms, equipment and how long cancelled appointments are kept. Plans only use equipment you have.',
+      'More → Clinic Profile: logo, name, letterhead, hours, services, rooms, equipment and how long cancelled appointments are kept. Plans only use equipment you have.',
       'More → PDF and Invoice Design: how your treatment plans, invoices and receipts look, with a live preview. Your signature is there too.',
       'More → Team: add colleagues by email and choose their designation. They sign up or sign in with that email and join your clinic by themselves.',
       'More → Staff Access & Permissions: switch on or off what one person can open and do. It works at once.',
@@ -348,11 +454,12 @@
     ['Can I use voice instead of typing?', 'Yes. In Assess choose Voice notes, record or upload audio, and your words appear in a box. Proceed shows a few details you may want to add; you can add them or just continue.'],
     ['Can I edit an invoice after generating it?', 'No, so your records stay correct for tax. The owner (or someone they allow) can cancel it, which makes a credit note, and then make a corrected invoice.'],
     ['Can I change how invoices and treatment plans look?', 'Yes. The owner (or someone they allow) opens More → PDF and Invoice Design, picks a ready-made design or changes sections, colours, fonts and texts, and presses Save Changes. New PDFs are printed with it. Reset to Standard goes back at any time.'],
+    ['What happens when a staff member is removed?', 'They lose access to your clinic at once, on every device. What they wrote stays with your patients. Their own account and other clinics they work in are not touched.'],
     ['How do I see the tour again?', 'Open Help & guides and tap Restart the tour.']
   ];
   var helpRoot = null;
   function helpHtml(focus) {
-    var g = GUIDES.filter(function (x) { return !x.clinical || clinical(); });
+    var g = GUIDES.filter(function (x) { return (!x.clinical || clinical()) && (!x.can || can(x.can)) && (!x.staff || !window.Access.isOwner()); });
     var flow = [['user-plus', 'Register'], ['calendar-days', 'Schedule'], ['clipboard-list', 'Assess'], ['clipboard-check', 'Plan'], ['circle-check', 'Approve'], ['activity', 'Sessions'], ['file-down', 'PDF']]
       .filter(function (x, i) { return clinical() || i < 2; });
     return '<div class="ds-help-panel" role="dialog" aria-modal="true" aria-labelledby="ds-help-t">' +
@@ -420,7 +527,7 @@
   /* ---------------- public API + wiring ---------------- */
   var Tour = {
     start: function () { open(0); },
-    restart: async function () { if (!loaded) await load(); st.status = 'in_progress'; st.step = 0; open(0); },
+    restart: async function () { if (!loaded) await load(); var at = st.status === 'in_progress' && st.tour === kind() ? st.step : 0; open(Math.min(at, STEPS().length - 1)); },
     get state() { return JSON.parse(JSON.stringify(st)); },
     _suppress: false
   };

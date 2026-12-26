@@ -63,7 +63,7 @@ async function openAssess(page: Page, patient = "Asha Mehta") {
     services: { selected: ["Orthopaedic"], custom: [] }, infrastructure: { treatment_rooms: 1, amenities: [] }, equipment: [], staff_counts: { physiotherapists: 1 }, staff: [],
     home_visit: { available: false }, capacity: { patients_per_day: 10, session_duration_mins: 45 } } });
   expect(setUp.ok()).toBe(true);
-  await page.request.patch(`${api}/auth/me`, { headers: auth, data: { onboarding: { status: "skipped", step: 0, tips_seen: ["assessment"], updated_at: new Date().toISOString() } } });
+  await page.request.patch(`${api}/auth/me`, { headers: auth, data: { onboarding: { status: "skipped", step: 0, tips_seen: ["tour3-clinic", "tour3-staff", "assessment"], updated_at: new Date().toISOString() } } });
   await page.goto(APP);
   await page.waitForSelector("#app-section", { state: "visible" });
   await page.evaluate((id) => (window as any).addAssessmentFor(id, 1), p.id);

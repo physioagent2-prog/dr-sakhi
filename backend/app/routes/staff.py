@@ -69,7 +69,9 @@ class MyProfile(ProfileIn):
     photo: str = Field(default="", description="Changes with the picture. Empty = no picture")
     complete: bool = False
     missing: List[str] = []
+    needed: List[str] = Field(default=[], description="Everything a complete profile has")
     joined_at: str = ""
+    earlier: bool = Field(default=False, description="Joined the clinic before there were staff profiles")
     clinic: MyClinic
 
 
@@ -79,13 +81,14 @@ def _me(ctx: Context, member: dict) -> dict:
     saved = team.profile(ctx.repo, ctx.user_id)
     owner = next((m for m in ctx.repo.list_staff() if m["role"] == "owner"), {})
     d = permissions.designation_of(member)
+    joined = member.get("accepted_at") or member.get("created_at", "")
     out = {"phone": member.get("phone", ""), **saved, "full_name": member.get("full_name", "")}
     return {
         **{k: v for k, v in out.items() if k in MyProfile.model_fields}, "user_id": ctx.user_id, "email": ctx.email,
         "designation": d.key if d else "owner", "designation_label": permissions.title_of(member),
         "age": team.age(saved.get("date_of_birth")),
-        "missing": team.missing(out), "complete": not team.missing(out),
-        "joined_at": member.get("accepted_at") or member.get("created_at", ""),
+        "needed": list(team.REQUIRED.values()), "missing": team.missing(out), "complete": not team.missing(out),
+        "joined_at": joined, "earlier": joined < team.SINCE,
         "clinic": {"name": clinic.get("name") or ctx.repo.clinic_name(), "owner_name": owner.get("full_name", ""),
                    "address": ", ".join(str(clinic[k]) for k in ("address", "city", "state", "pincode") if clinic.get(k)),
                    "ready": profile.get("status") == "completed"},

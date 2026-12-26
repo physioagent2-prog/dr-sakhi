@@ -299,7 +299,6 @@ const API = {
 
     // TEAM (more in team.js and access.js)
     async getStaff() { return this._fetch('/clinic/staff', 'GET'); },
-    async acceptInvite(clinicId) { return this._fetch('/clinic/invites/accept', 'POST', { clinic_id: clinicId }); },
 
     // PATIENTS (the whole clinic's patients)
     async getPatients() {

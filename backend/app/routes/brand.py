@@ -1,7 +1,7 @@
 """The clinic's own look: name, logo, colours and letterpad (backend/app/brand.py). Everyone reads it; the owner and admins
 change it on the clinic details page."""
 
-from typing import Dict, Optional
+from typing import Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, model_validator
@@ -14,6 +14,9 @@ router = APIRouter()
 manager = require("clinic.edit")
 MAX_UPLOAD = 4 * 1024 * 1024
 PICTURE = {"requestBody": {"required": True, "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}}}
+
+
+Detail = Literal["logo", "letterpad"]
 
 
 class PadArea(BaseModel):
@@ -36,6 +39,12 @@ class BrandOut(BaseModel):
     theme: Dict[str, str] = Field(description="CSS variables; empty = the app's standard colours")
     pad_id: str
     pad_area: Optional[PadArea] = None
+    todo: List[Detail] = Field(default=[], description="For a clinic from before these details: what it has neither added nor skipped")
+
+
+class SkipIn(BaseModel):
+    what: Detail
+    skip: bool = Field(default=True, description="true = this clinic does not use it, so the app stops asking")
 
 
 class LogoPreview(BaseModel):
@@ -54,14 +63,19 @@ class PadIn(BaseModel):
 
 
 def _open(ctx: Context) -> tuple:
-    name = ((ctx.repo.get_clinic_profile(ctx.role) or {}).get("clinic") or {}).get("name") or ""
+    """(store, clinic name, brand record, whether the clinic was set up before it was asked for a logo and a letterpad)"""
+    profile = ctx.repo.get_clinic_profile(ctx.role) or {}
+    name = (profile.get("clinic") or {}).get("name") or ""
     st = BillingStore(ctx.repo)
-    return st, name, brand.read(st, name)
+    return st, name, brand.read(st, name), "" < (profile.get("completed_at") or "") < brand.ASKED_SINCE
 
 
-def _out(name: str, record: dict) -> dict:
-    return {"name": name, "version": brand.version(name, record), "logo_id": record.get("logo_id") or "",
-            "own_mark": not record.get("logo_id") and letterhead.is_move_better(name), "theme": record.get("theme") or {},
+def _out(name: str, record: dict, old: bool) -> dict:
+    own = not record.get("logo_id") and letterhead.is_move_better(name)
+    has = {"logo": bool(record.get("logo_id")) or own, "letterpad": bool(record.get("pad_id"))}
+    return {"todo": [k for k, there in has.items() if old and not there and k not in (record.get("skipped") or [])],
+            "name": name, "version": brand.version(name, record), "logo_id": record.get("logo_id") or "",
+            "own_mark": own, "theme": record.get("theme") or {},
             "pad_id": record.get("pad_id") or "", "pad_area": record.get("pad_area") if record.get("pad_id") else None}
 
 
@@ -85,8 +99,16 @@ def _image(data: Optional[bytes]) -> Response:
 
 @router.get("", response_model=BrandOut)
 def read_brand(ctx: Context = Depends(get_context)):
-    _, name, record = _open(ctx)
-    return _out(name, record)
+    _, name, record, old = _open(ctx)
+    return _out(name, record, old)
+
+
+@router.put("/skip", response_model=BrandOut)
+def skip_detail(body: SkipIn, ctx: Context = Depends(manager)):
+    """"We don't use a letterhead": clinics from before logos and letterpads are asked for them until they add or skip them."""
+    st, name, record, old = _open(ctx)
+    skipped = set(record.get("skipped") or []) - {body.what} | ({body.what} if body.skip else set())
+    return _out(name, brand.save(st, record, {"skipped": sorted(skipped)}), old)
 
 
 @router.get("/logo", response_class=Response)
@@ -111,25 +133,25 @@ async def save_logo(request: Request, ctx: Context = Depends(manager)):
         image = brand.logo_picture(await _upload(request))
     except brand.BadPicture as exc:
         raise _bad(exc) from None
-    st, name, record = _open(ctx)
+    st, name, record, old = _open(ctx)
     st.save_picture("LOGO", image)
     record = brand.save(st, record, brand.logo_fields(image, name))
     ctx.audit("clinic.logo_saved", "clinic", ctx.clinic_id)
-    return _out(name, record)
+    return _out(name, record, old)
 
 
 @router.delete("/logo", response_model=BrandOut)
 def delete_logo(ctx: Context = Depends(manager)):
-    st, name, record = _open(ctx)
+    st, name, record, old = _open(ctx)
     st.save_picture("LOGO", None)
     record = brand.save(st, record, brand.logo_fields(None, name))
     ctx.audit("clinic.logo_removed", "clinic", ctx.clinic_id)
-    return _out(name, record)
+    return _out(name, record, old)
 
 
 @router.get("/letterpad", response_class=Response)
 def read_letterpad(ctx: Context = Depends(get_context)):
-    st, _, record = _open(ctx)
+    st, _, record, _ = _open(ctx)
     return _image(brand.letterpad(st, record))
 
 
@@ -145,7 +167,7 @@ async def prepare_letterpad(request: Request, ctx: Context = Depends(manager)):
 
 @router.put("/letterpad", response_model=BrandOut)
 def save_letterpad(body: PadIn, ctx: Context = Depends(manager)):
-    st, name, record = _open(ctx)
+    st, name, record, old = _open(ctx)
     changes: dict = {"pad_area": body.area.model_dump()}
     if body.image:
         try:
@@ -159,13 +181,13 @@ def save_letterpad(body: PadIn, ctx: Context = Depends(manager)):
         raise HTTPException(404, {"code": "not_found", "message": "Choose a picture of the letterpad first."})
     record = brand.save(st, record, changes)
     ctx.audit("clinic.letterpad_saved", "clinic", ctx.clinic_id)
-    return _out(name, record)
+    return _out(name, record, old)
 
 
 @router.delete("/letterpad", response_model=BrandOut)
 def delete_letterpad(ctx: Context = Depends(manager)):
-    st, name, record = _open(ctx)
+    st, name, record, old = _open(ctx)
     st.save_picture("LETTERPAD", None)
     record = brand.save(st, record, {"pad_id": "", "pad_area": None})
     ctx.audit("clinic.letterpad_removed", "clinic", ctx.clinic_id)
-    return _out(name, record)
+    return _out(name, record, old)

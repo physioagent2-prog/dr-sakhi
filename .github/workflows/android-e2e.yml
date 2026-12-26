@@ -37,7 +37,7 @@ jobs:
         env:
           DRSAKHI_API_URL: http://10.0.2.2:8000
           VERSION_CODE: "3"
-          VERSION_NAME: 2.2.0-test
+          VERSION_NAME: 2.4.0-test
         run: ./gradlew --no-daemon assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk ../new.apk
 
       - name: Build it once more for "localhost", the only plain-http address where Android lets a page use the camera
@@ -45,16 +45,16 @@ jobs:
         env:
           DRSAKHI_API_URL: http://localhost:8000
           VERSION_CODE: "3"
-          VERSION_NAME: 2.2.0-test
+          VERSION_NAME: 2.4.0-test
         run: ./gradlew --no-daemon assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk ../scan.apk
 
-      - name: Build the previous app version (to test updating over it)
+      - name: Build version 2.2.0, which some phones still have (to use the new pages in it, and to test updating over it)
         env:
           DRSAKHI_API_URL: http://10.0.2.2:8000
           VERSION_CODE: "2"
-          VERSION_NAME: 2.1.1-test
+          VERSION_NAME: 2.2.0-test
         run: |
-          git worktree add ../old ${{ github.event.pull_request.base.sha || 'HEAD~1' }}
+          git worktree add ../old android-v2.2.0
           cd ../old/android-app && ./gradlew --no-daemon assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/old.apk"
 
       - name: Start the local server
@@ -85,7 +85,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated
           script: |
-            (adb logcat -v time > apk-screens-logcat.txt 2>&1 &) ; OUT=apk-screens node android-app/e2e/apk-e2e.js
+            (adb logcat -v time > apk-screens-logcat.txt 2>&1 &) ; OUT=apk-screens NEW_VERSION=$(cat android-app/RELEASE_VERSION) node android-app/e2e/apk-e2e.js
             OUT=apk-screens node android-app/e2e/scan-e2e.js
 
       - name: Show results, crash lines and screenshots in the log

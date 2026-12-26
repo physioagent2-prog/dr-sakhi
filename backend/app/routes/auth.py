@@ -9,11 +9,15 @@ import jwt
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from .. import cognito, email_check, repository, sessions
+from .. import brand, cognito, email_check, letterhead, permissions, repository, sessions
+from ..billing.store import BillingStore
 from ..config import get_settings
-from ..error_messages import SUCCESS, api_error, from_cognito, message
+from ..error_messages import SUCCESS, api_error, from_cognito
 from ..schemas import (
     ChangePasswordRequest,
+    ClinicCard,
+    ClinicPick,
+    ClinicSwitched,
     EmailCheck,
     EmailRequest,
     LoginRequest,
@@ -43,6 +47,7 @@ from ..security import (
     create_purpose_token,
     get_context,
     get_current_user,
+    get_person,
     hash_password,
     public_user,
     read_purpose_token,
@@ -102,10 +107,11 @@ def _clear_refresh_cookie(response: Response) -> None:
 
 
 def _session_tokens(session: dict, refresh_token: str, user: dict, request: Request, response: Response) -> dict:
-    member = repository.get_membership(session["user_id"], session["clinic_id"])
+    member = repository.get_membership(session["user_id"], session["clinic_id"]) if session["clinic_id"] else None
     if member:
         session = {**session, "role": member["role"]}
     body = {
+        "choose_clinic": not session["clinic_id"],
         "access_token": create_access_token(session),
         "expires_in": get_settings().ACCESS_TOKEN_MINUTES * 60,
         "user": public_user(user, session, member),
@@ -118,21 +124,30 @@ def _session_tokens(session: dict, refresh_token: str, user: dict, request: Requ
     return body
 
 
-def _start_session(user: dict, request: Request, response: Response, client: str = "") -> dict:
-    """After the password (or Google) was checked: pick the user's clinic, open a session, hand out tokens."""
+def _open_session(user: dict, request: Request, client: str, member: Optional[dict] = None, google_username: str = "", **details) -> tuple:
+    """(session, refresh token) for the user's clinic. When they have to choose one, the session has no clinic yet."""
     if user.get("disabled"):
         raise api_error("account_disabled")
-    try:
-        member = repository.resolve_clinic(user)
-    except PermissionError:
-        raise api_error("access_revoked") from None
-    session, refresh_token = sessions.create(user, member, _device_label(request), _client_ip(request),
-                                             client or _client_kind(request))
-    _audit(session, "auth.login", request, client=session["client"])
+    if member is None:
+        try:
+            member = repository.resolve_clinic(user) or {"clinic_id": "", "role": ""}
+        except PermissionError:
+            raise api_error("access_revoked") from None
+    session, refresh_token = sessions.create(user, member, _device_label(request), _client_ip(request), client, google_username)
+    if session["clinic_id"]:
+        _audit(session, "auth.login", request, client=client, **details)
+    return session, refresh_token
+
+
+def _start_session(user: dict, request: Request, response: Response, client: str = "") -> dict:
+    """After the password was checked: pick the user's clinic, open a session, hand out tokens."""
+    session, refresh_token = _open_session(user, request, client or _client_kind(request))
     return _session_tokens(session, refresh_token, user, request, response)
 
 
 def _audit(session: dict, action: str, request: Optional[Request] = None, **details) -> None:
+    if not session["clinic_id"]:        # not in a clinic yet
+        return
     try:
         repository.ClinicRepo(session["clinic_id"], session["user_id"]).audit(
             action, {"user_id": session["user_id"], "email": session["email"], "session_id": session["id"],
@@ -473,15 +488,11 @@ def google_callback(request: Request, state: str = "", code: str = "", error_des
     if not email:
         return _finish_redirect(client, page=True, error="Your Google account did not share an email address.")
     user = _local_profile(email, info.get("name", ""))
-    if user.get("disabled"):
-        return _finish_redirect(client, page=True, error=message("account_disabled"))
     try:
-        member = repository.resolve_clinic(user)
-    except PermissionError:
-        return _finish_redirect(client, page=True, error=message("access_revoked"))
-    session, refresh_token = sessions.create(user, member, _device_label(request), _client_ip(request), client,
-                                             google_username=str(info.get("cognito:username", "")))
-    _audit(session, "auth.login", request, client=client, method="google")
+        session, refresh_token = _open_session(user, request, client, google_username=str(info.get("cognito:username", "")),
+                                               method="google")
+    except HTTPException as exc:
+        return _finish_redirect(client, page=True, error=exc.detail["message"])
     return _finish_redirect(client, page=True, token=create_access_token(session), refresh_token=refresh_token)
 
 
@@ -489,7 +500,7 @@ def google_callback(request: Request, state: str = "", code: str = "", error_des
 
 def _auth_failure(code: str, clear_cookie: bool) -> JSONResponse:
     err = api_error(code)
-    resp = JSONResponse({"detail": err.detail}, status_code=err.status_code)
+    resp = JSONResponse({"detail": err.detail}, status_code=401 if code == "access_revoked" else err.status_code)
     if clear_cookie:
         _clear_refresh_cookie(resp)
     return resp
@@ -523,16 +534,18 @@ def refresh(request: Request, response: Response, body: Optional[RefreshRequest]
             ok = cognito.user_enabled(session["email"], session.get("google_username", ""))
         except cognito.CognitoError:
             ok = True  # Cognito briefly unreachable: keep the doctor working; the session check still applies
-    member = repository.get_membership(session["user_id"], session["clinic_id"]) if ok else None
-    if not ok or member is None or member.get("status", "active") != "active":
+    choosing = not session["clinic_id"]
+    member = repository.get_membership(session["user_id"], session["clinic_id"]) if ok and not choosing else None
+    if not ok or not choosing and (member is None or member.get("status", "active") != "active"):
         sessions.revoke(session["id"], "access_removed")
         return _auth_failure("access_revoked" if ok else "account_disabled", clear_cookie=from_cookie)
-    if member["role"] != session["role"]:  # the owner changed this person's role: the new one applies now
+    if member and member["role"] != session["role"]:  # the owner changed this person's role: the new one applies now
         repository.get_table().update_item(Key={"PK": f"SESSION#{session['id']}", "SK": "SESSION"},
                                            UpdateExpression="SET #r = :r", ExpressionAttributeNames={"#r": "role"},
                                            ExpressionAttributeValues={":r": member["role"]})
         session["role"] = member["role"]
     body_out = {
+        "choose_clinic": choosing,
         "access_token": create_access_token(session),
         "expires_in": get_settings().ACCESS_TOKEN_MINUTES * 60,
         "user": public_user(user, session, member),
@@ -601,6 +614,67 @@ def revoke_session(session_id: str, ctx: Context = Depends(get_context)):
     sessions.revoke(session_id, "revoked_by_user")
     ctx.audit("auth.session_revoked", "session", session_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------- one person, several clinics ----------
+
+def _card(user: dict, choice: dict, current: str) -> dict:
+    """What a person may know of a clinic before opening it: its name, logo and owner, and what they are there."""
+    clinic = repository.ClinicRepo(choice["clinic_id"], user["id"])
+    store, place = BillingStore(clinic), choice.get("member") or choice["invite"]
+    name = clinic.clinic_name() or place.get("clinic_name") or (user.get("clinic_name") if choice["clinic_id"] == user["id"] else "")
+    logo = store.logo()
+    owner = next((m for m in clinic.list_staff() if m["role"] == "owner" and m.get("status", "active") == "active"), {})
+    return {"clinic_id": choice["clinic_id"], "name": name or "Clinic", "owner_name": owner.get("full_name", ""),
+            "designation": permissions.title_of(place), "logo": brand.as_data_url(logo) if logo else "",
+            "own_mark": not logo and letterhead.is_move_better(name), "invited": "invite" in choice,
+            "current": choice["clinic_id"] == current}
+
+
+def _pick(user: dict, clinic_id: str) -> dict:
+    """Only a clinic from this person's own list. Anyone else's looks the same as one that does not exist."""
+    found = next((c for c in repository.clinic_choices(user) if c["clinic_id"] == clinic_id), None)
+    if found is None:
+        raise api_error("clinic_gone")
+    return found
+
+
+@router.get("/clinics", response_model=List[ClinicCard],
+            description="The clinics this person works in, or was added to. Works before a clinic is chosen.")
+def my_clinics(person: tuple = Depends(get_person)):
+    session, user = person
+    _limit((f"clinics:{user['id']}", 60, 600))
+    return sorted((_card(user, c, session["clinic_id"]) for c in repository.clinic_choices(user)), key=lambda c: c["name"].casefold())
+
+
+@router.post("/clinics/choose", response_model=TokenResponse,
+             description="Right after signing in: opens one of the clinics and remembers it for the next sign-ins.")
+def choose_clinic(body: ClinicPick, request: Request, response: Response, person: tuple = Depends(get_person)):
+    session, user = person
+    if session["clinic_id"]:        # already in a clinic: another one needs a new sign-in
+        raise api_error("reauth_required")
+    member = repository.open_clinic(user, _pick(user, body.clinic_id))
+    if member is None:
+        raise api_error("clinic_gone")
+    repository.remember_clinic(user, member["clinic_id"])
+    sessions.revoke(session["id"], "clinic_chosen")
+    opened, refresh_token = _open_session(user, request, session["client"], member, session.get("google_username", ""))
+    return _session_tokens(opened, refresh_token, user, request, response)
+
+
+@router.post("/clinics/switch", response_model=ClinicSwitched,
+             description="More > Switch Clinic. Signs this device out of the clinic. The next sign-in opens the other one.")
+def switch_clinic(body: ClinicPick, response: Response, ctx: Context = Depends(get_context), user: dict = Depends(get_current_user)):
+    _limit((f"switch:{ctx.user_id}", 20, 600))
+    choice = _pick(user, body.clinic_id)
+    if choice["clinic_id"] == ctx.clinic_id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": "same_clinic", "message": "This clinic is already open."})
+    repository.remember_clinic(user, choice["clinic_id"])
+    ctx.audit("auth.clinic_switched", "user", ctx.user_id)      # not to which one: that is not this clinic's business
+    sessions.revoke(ctx.session_id, "clinic_switched")
+    _clear_refresh_cookie(response)
+    card = _card(user, choice, "")
+    return {"clinic_id": card["clinic_id"], "name": card["name"], "email": user["email"]}
 
 
 def _password_ok(user: dict, password: str) -> bool:

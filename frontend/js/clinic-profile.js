@@ -848,6 +848,12 @@
     freshLook(); renderWizard();
   }
 
+  /** Straight to the logo, the name and the letterpad of a clinic that is already set up. */
+  async function editLook() {
+    await openProfile();
+    if (S.root && S.profile && S.profile.status === 'completed') openEditor(1);
+  }
+
   function startOnboarding(p) {
     freshLook();
     S.mode = 'onboard'; S.profile = p; S.data = toData(p); S.errors = {}; S.open = {}; S.eqSearch = ''; S.svcSearch = '';
@@ -946,6 +952,7 @@
     onSignedIn: onSignedIn,
     onSignedOut: onSignedOut,
     openProfile: openProfile,
+    editLook: editLook,
     clinicName: clinicName,
     clinicInitials: clinicInitials,
     smaller: smaller,

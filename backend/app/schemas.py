@@ -75,6 +75,31 @@ class TokenResponse(BaseModel):
     session_id: str = ""
     # Only for the Android app (header X-Client: android). Browsers get it as an HttpOnly cookie instead.
     refresh_token: Optional[str] = None
+    choose_clinic: bool = Field(default=False, description="This person works in several clinics and has to choose one first: "
+                                "GET /api/auth/clinics, then POST /api/auth/clinics/choose. Nothing else is open until then.")
+
+
+class ClinicCard(BaseModel):
+    """One of the clinics a person may open."""
+    clinic_id: str
+    name: str
+    owner_name: str = ""
+    designation: str = Field(default="", description="What this person is in that clinic, as people read it")
+    logo: str = Field(default="", description="data: URL; empty = no logo")
+    own_mark: bool = False
+    invited: bool = Field(default=False, description="The clinic added their email; they join it by opening it")
+    current: bool = False
+
+
+class ClinicPick(BaseModel):
+    clinic_id: str = Field(min_length=1, max_length=64)
+
+
+class ClinicSwitched(BaseModel):
+    """The device is signed out. The next sign-in of this person opens the clinic they picked."""
+    clinic_id: str
+    name: str
+    email: str
 
 
 class RefreshRequest(BaseModel):
@@ -153,6 +178,7 @@ class OnboardingState(BaseModel):
     """Where this user is in the in-app guided tour. UI state only, never patient data."""
     status: Literal["not_started", "in_progress", "skipped", "completed"] = "not_started"
     step: int = Field(default=0, ge=0, le=50)
+    tour: str = Field(default="", max_length=20, description="Which tour `step` belongs to: they differ per kind of user")
     # Screens whose one-time help tip the user has already dismissed, e.g. "assessment"
     tips_seen: List[str] = Field(default=[], max_length=30)
     updated_at: str = Field(default="", max_length=40)

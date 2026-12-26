@@ -65,16 +65,17 @@
   }
   function toDataUrl(blob) { return new Promise(function (ok, no) { var f = new FileReader(); f.onload = function () { ok(f.result); }; f.onerror = no; f.readAsDataURL(blob); }); }
 
+  function who() { var u = window.currentUser || {}; return (u.id || '') + ':' + (u.clinic_id || ''); }   // a look belongs to one clinic
   /** Keeps what the server says and shows it. The logo is only fetched when it changed. */
   async function keep(b) {
-    var me = window.currentUser && window.currentUser.id, old = cur || readCache();
+    var me = window.currentUser && who(), old = cur || readCache();
     if (b.logo_id) {
       b.logo = old && old.logo_id === b.logo_id && old.logo ? old.logo : await toDataUrl(await (await call('GET', '/logo')).blob());
       b.wide = await wide(b.logo);
     }
     b.name = b.name || window.currentUser && window.currentUser.clinic_name || "";
-    if (!me || me !== (window.currentUser && window.currentUser.id)) return b;   // signed out meanwhile
-    b.uid = me; cur = b;
+    if (!me || me !== (window.currentUser && who())) return b;   // signed out meanwhile
+    b.uid = who(); cur = b;
     try { localStorage.setItem(KEY, JSON.stringify(b)); } catch (e) {}
     show(b);
     return b;
@@ -84,7 +85,7 @@
   /** After every sign-in and app start. Without a connection the kept look stays. */
   function onSignedIn(user) {
     var had = readCache();
-    if (had && had.uid === (user && user.id)) { cur = had; }
+    if (had && had.uid === who()) { cur = had; }
     else cur = { name: (user && user.clinic_name) || '', theme: {}, own_mark: false };
     show(cur);
     return load().catch(function () { return cur; });
@@ -122,11 +123,11 @@
   }
 
   /** The animated welcome, once for every new look of the clinic, and once for staff who just joined it (`joined`: see
-   *  staff-profile.js). Resolves with what to remember. */
-  async function welcome(seen, joined) {
+   *  staff-profile.js), and after choosing or switching to a clinic (`chosen`). Resolves with what to remember. */
+  async function welcome(seen, joined, chosen) {
     if (!cur || !cur.version) await load().catch(function () {});
     var key = cur && cur.version ? 'welcome-' + cur.version : '', rays = '', petals = '', name = cur && cur.name || joined && joined.clinic;
-    if (!name || !joined && (!key || seen.indexOf(key) > -1)) return [];
+    if (!name || !joined && !chosen && (!key || seen.indexOf(key) > -1)) return [];
     for (var i = 0; i < 12; i++) rays += '<i style="--r:' + i * 30 + 'deg;--d:' + (i % 3) * 90 + 'ms"></i>';
     for (i = 0; i < 18; i++) petals += '<i style="--x:' + ((i * 37) % 100) + '%;--d:' + ((i * 53) % 40) / 10 + 's;--s:' + (8 + (i * 7) % 10) + 'px;--t:' + (6 + (i * 5) % 5) + 's"></i>';
     return new Promise(function (ok) {
@@ -135,6 +136,7 @@
           '<span class="bw-logo ds-brand-tile"><i class="ds-brand-mark"></i></span></div>' +
         '<p class="bw-hi">Welcome' + (doctorName() ? ', ' + esc(doctorName()) : '') + '</p><h2 id="bw-title">' + esc(name) + '</h2><span class="bw-line" aria-hidden="true"></span>' +
         (joined ? '<p class="bw-joined">You have successfully joined <b>' + esc(joined.clinic || name) + '</b> as <b>' + esc(joined.designation) + '</b>.</p>'
+          : chosen ? '<p class="bw-joined">You are signed in as <b>' + esc(((window.currentUser || {}).access || {}).title || 'a member') + '</b>.</p><p class="bw-ready">You see only this clinic\'s patients, staff and settings.</p>'
           : '<p class="bw-ready">Everything here now carries your clinic\'s own name, logo and colours.</p>') +
         '<p class="bw-thanks">Thank you, from the bottom of our heart. Every day you help someone stand, walk and live with less pain. It is an honour to stand beside you in that work.</p>' +
         (joined && !joined.complete ? '<p class="bw-ready">Please complete your staff profile to continue.</p>' : '') +
@@ -151,7 +153,7 @@
     /** Shows colours and a logo that are not saved yet; without an argument the saved ones come back. */
     preview: function (draft) { if (cur) show(draft ? Object.assign({}, cur, draft) : cur); },
     logoFor: function (name) { return logoOf(cur && (cur.logo || cur.own_mark) ? cur : { name: name }); },
-    get current() { return cur; }, APP_NAME: APP_NAME
+    logoOf: logoOf, get current() { return cur; }, APP_NAME: APP_NAME
   };
 
   var first = readCache();

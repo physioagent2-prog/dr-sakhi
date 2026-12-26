@@ -35,6 +35,9 @@ MAX_PIXELS = 40_000_000
 PAD_AREA = {"top": 0.24, "bottom": 0.90}    # the part of a letterpad to write on, when it can't be measured
 
 
+ASKED_SINCE = "2026-12-25T19:30"     # clinics that finished their profile before this were never asked for a logo or a letterpad
+
+
 class BadPicture(ValueError):
     """The text is for the person who chose the picture."""
 

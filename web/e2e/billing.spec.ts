@@ -33,7 +33,7 @@ async function clinic(page: Page, request: APIRequestContext) {
     clinic: { name: "Sakhi Physio", type: "Physiotherapy clinic", address: "12 MG Road", city: "Surat", state: "Gujarat", pincode: "395001", phone: "+91 98765 43210", working_days: ["Mon"], opening_time: "09:00", closing_time: "19:00" },
     services: { selected: ["Orthopaedic", "Home visit"], custom: [] }, infrastructure: { treatment_rooms: 1, amenities: [] }, equipment: [], staff_counts: { physiotherapists: 1 }, staff: [],
     home_visit: { available: false }, capacity: { patients_per_day: 10, session_duration_mins: 45 } }, "PUT");
-  await post("/auth/me", { onboarding: { status: "skipped", step: 0, tips_seen: ["billing"], updated_at: new Date().toISOString() } }, "PATCH");
+  await post("/auth/me", { onboarding: { status: "skipped", step: 0, tips_seen: ["tour3-clinic", "tour3-staff", "billing"], updated_at: new Date().toISOString() } }, "PATCH");
   const settings = async (more: object) => post("/billing/settings", { ...(await post("/billing/settings", {}, "GET")).settings, gst_mode: "not_set", gstin: "", due_days: 0, ...more }, "PUT");
   await settings({});
   for (const s of await post("/billing/services", {}, "GET")) if (s.active) await post(`/billing/services/${s.id}`, { ...s, active: false }, "PUT");

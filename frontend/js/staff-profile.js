@@ -11,6 +11,7 @@
   async function joined(seen) {
     if (window.Access.isOwner() || seen.includes(joinedKey())) return null;
     try { me = await api(); } catch (_) { return null; }
+    if (me.earlier) return null;      // was here before staff profiles: see profile-notice.js
     return { key: joinedKey(), clinic: me.clinic.name, designation: me.designation_label, complete: me.complete };
   }
 
@@ -58,7 +59,7 @@
       }
 
       function draw(keep) {
-        const typed = keep && edit && form() ? values() : null, v = typed || me, total = 4, left = me.missing.length, c = me.clinic;
+        const typed = keep && edit && form() ? values() : null, v = typed || me, total = me.needed.length, left = me.missing.length, c = me.clinic;
         p.title('Staff Profile', c.name);
         const f = (name, label, attrs, hint) => `<label class="pg-f" data-f="${name}"><span>${label}</span><input name="${name}" value="${E(v[name] || '')}" ${attrs || 'type="text"'}>${hint ? `<small>${hint}</small>` : ''}<small class="pg-bad" hidden></small></label>`;
         const row = (label, value) => `<div><dt>${label}</dt><dd>${value ? E(value) : '<i>Not filled in</i>'}</dd></div>`;
@@ -148,5 +149,5 @@
     return n.getFullYear() - b.getFullYear() - (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate()) ? 1 : 0);
   }
 
-  window.StaffProfile = { open, joined, onSignedIn };
+  window.StaffProfile = { open, joined, onSignedIn, get mine() { return me; } };
 })();

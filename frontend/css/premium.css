@@ -808,7 +808,16 @@ html body.in-app .txp-gen-btn, .txp-gen .btn-primary.txp-big { background: linea
 .txp-howto b { display: block; color: var(--ds-ink); font-size: 12.5px; }
 @media (max-width: 600px) { .txp-howto { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* chat */
-.txp-chat .txp-msgs { background: var(--ds-bg); border-radius: 16px; padding: 12px !important; }
+.txp-chat .txp-msgs { background: var(--ds-bg); border-radius: 16px; padding: 12px 30px 12px 12px !important; }
+.txp-msgs:focus-visible { outline: 2px solid var(--ds-p-500); outline-offset: 2px; }
+/* the bar is 8px wide, the area to take hold of it 28px */
+.txp-rail { position: absolute; top: 8px; right: 0; bottom: 8px; width: 28px; touch-action: none; cursor: pointer; }
+.txp-rail[hidden], .txp-latest[hidden] { display: none; }
+.txp-rail:before { content: ''; position: absolute; top: 0; bottom: 0; right: 8px; width: 8px; border-radius: 99px; background: var(--ds-line); }
+.txp-rail i { position: absolute; top: 0; right: 8px; width: 8px; border-radius: 99px; background: var(--ds-p-500); transition: background var(--ds-fast); }
+.txp-rail:hover i, .txp-rail.on i { background: var(--ds-p-700); }
+.txp-latest { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 99px;
+  background: var(--ds-p-700); color: #fff; font: 600 13px var(--ds-font); box-shadow: var(--ds-sh-2); cursor: pointer; }
 .txp-chat-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px; color: var(--ds-ink-3); font-size: 13px; text-align: center; }
 .txp-msg { animation: dsIn var(--ds-mid) var(--ds-ease) both; }
 .txp-bubble { background: #fff !important; border: 1px solid var(--ds-line-2); border-radius: 16px 16px 16px 4px !important; box-shadow: var(--ds-sh-1); line-height: 1.5; }
@@ -956,9 +965,10 @@ body.cp-open .trash-fab { display: none !important; }
 .ds-tour-card h3 { margin: 0 0 6px; font-family: var(--ds-display); font-size: 18px; font-weight: 800; color: var(--ds-ink); letter-spacing: -.015em; }
 .ds-tour-card p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--ds-ink-2); }
 .ds-tour-list { list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.ds-tour-list li { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ds-ink); background: var(--ds-bg); border-radius: 10px; padding: 8px 10px; }
-.ds-tour-list li svg { color: var(--ds-p-700); }
-.ds-tour-dots { display: flex; gap: 5px; justify-content: center; margin: 14px 0 12px; }
+.ds-tour-list button { width: 100%; min-height: 42px; border: 1px solid var(--ds-line-2); font-family: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ds-ink); background: var(--ds-bg); border-radius: 10px; padding: 8px 10px; }
+.ds-tour-list button svg { flex: none; color: var(--ds-p-700); } .ds-tour-list button:hover { border-color: var(--ds-p-400); }
+.ds-news { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 7px; } .ds-news li { display: flex; align-items: center; gap: 10px; font-weight: 600; } .ds-news svg { flex: none; color: var(--ds-p-700); }
+.ds-tour-dots { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin: 14px 0 12px; }
 .ds-tour-dots span { width: 6px; height: 6px; border-radius: 6px; background: var(--ds-line); transition: width var(--ds-mid) var(--ds-ease), background var(--ds-mid); }
 .ds-tour-dots span.done { background: var(--ds-p-300); }
 .ds-tour-dots span.on { width: 18px; background: var(--ds-p-700); }

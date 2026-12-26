@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 os.environ.update(
     AWS_ACCESS_KEY_ID="test", AWS_SECRET_ACCESS_KEY="test", AWS_DEFAULT_REGION="ap-southeast-2",
-    AUTH_PROVIDER="cognito", COGNITO_POOL_NAME="drsakhi-test", APP_ENV="local",
+    AUTH_PROVIDER="cognito", COGNITO_POOL_NAME="drsakhi-test", APP_ENV="local", AI_MOCK="true",
     PUBLIC_URL=os.environ.get("PUBLIC_URL", "http://10.0.2.2:8000"),
 )
 

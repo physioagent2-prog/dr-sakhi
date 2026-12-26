@@ -11,13 +11,12 @@ POST /api/clinic/staff/invites  add a colleague by email (owner/admin, password 
 from datetime import datetime, timezone
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, EmailStr, Field
 
 from .. import permissions, repository, sessions, team
 from ..clinic_models import ClinicDraftIn, ClinicProfile, ClinicProfileIn, missing_required
 from ..error_messages import api_error
-from ..schemas import TokenResponse
 from ..security import Context, get_context, get_current_user, no_access, require, require_recent_auth
 from . import access
 from .patients import stale
@@ -52,10 +51,6 @@ class PositionChange(Position):
     full_name: Optional[str] = Field(default=None, min_length=1, max_length=120)
     keep_access: bool = Field(default=False, description="true = what they may do stays exactly as it is now; "
                               "false = the usual access of the new designation")
-
-
-class AcceptInvite(BaseModel):
-    clinic_id: str = Field(min_length=1, max_length=64)
 
 
 class StaffMemberOut(BaseModel):
@@ -258,37 +253,19 @@ def change_position(user_id: str, body: PositionChange, ctx: Context = Depends(s
 
 
 @router.delete("/staff/{user_id}", status_code=status.HTTP_204_NO_CONTENT,
-               description="Removes a colleague. All their devices are signed out at once.")
+               description="Removes a colleague from this clinic: every device of theirs that has it open is signed out at once. "
+               "Their account, and the other clinics they work in, stay as they are.")
 def remove_member(user_id: str, ctx: Context = Depends(staff_admin), _recent: Context = Depends(require_recent_auth)):
     member = _target_member(ctx, user_id)
-    repository.set_membership_status(user_id, ctx.clinic_id, "removed")
+    by = ctx.member.get("full_name") or ctx.email
+    repository.change_member(user_id, ctx.clinic_id, {"status": "removed", "removed_at": repository.now_iso(), "removed_by": ctx.user_id})
     count = sessions.revoke_all(user_id, "removed_from_clinic", clinic_id=ctx.clinic_id)
-    ctx.audit("staff.removed", "user", user_id, email=member.get("email"), sessions_signed_out=count)
+    ctx.audit("staff.removed", "user", user_id, email=member.get("email"), designation=permissions.title_of(member))
+    ctx.audit("access.revoked", "user", user_id, sessions_signed_out=count)
+    ctx.repo.log_access({"user_id": user_id, "name": member.get("full_name") or member.get("email", ""), "by": ctx.user_id, "by_name": by,
+                         "note": f"Removed from the clinic. All access ended, {count} {'device' if count == 1 else 'devices'} signed out",
+                         "reason": "", "changes": []})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.post("/invites/accept", response_model=TokenResponse,
-             description="Join a clinic you were invited to. Allowed while your own clinic has no patients "
-             "and no other members (nothing is deleted). Signs this device in to the new clinic.")
-def accept_invite(body: AcceptInvite, request: Request, response: Response, ctx: Context = Depends(get_context),
-                  user: dict = Depends(get_current_user)):
-    from .auth import _start_session
-
-    inv = repository.pending_invite(user["email"], body.clinic_id)
-    if inv is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Invite not found")
-    others = [m for m in ctx.repo.list_staff() if m["user_id"] != ctx.user_id and m.get("status", "active") == "active"]
-    if ctx.role != "owner" or others or ctx.repo.has_patients():
-        raise HTTPException(status.HTTP_409_CONFLICT, {
-            "code": "clinic_in_use",
-            "message": "Your current clinic already has patients or team members, so it can't be left from here. "
-                       "Contact support to move clinics."})
-    if repository.accept_invite(user, inv) is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Invite not found")
-    repository.set_membership_status(ctx.user_id, ctx.clinic_id, "left")
-    ctx.audit("staff.left_for_invite", "clinic", inv["clinic_id"])
-    sessions.revoke_all(ctx.user_id, "clinic_switched")
-    return _start_session(user, request, response)
 
 
 # ---------- audit log ----------

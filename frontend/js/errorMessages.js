@@ -36,7 +36,7 @@
         account_disabled: 'This account has been disabled. Please contact support.',
         session_expired: 'Your session has expired. Please log in again.',
         session_revoked: 'You were signed out on this device. Please log in again.',
-        access_revoked: 'Your access to this clinic was removed. Ask the clinic owner if this is a mistake.',
+        access_revoked: 'Your access to this clinic was removed by the clinic administrator. Ask them if this is a mistake.',
         reauth_required: 'For your security, please enter your password again.',
         password_wrong: 'Your current password is wrong.',
         forbidden_role: "Your role in this clinic can't do this. Ask the clinic owner or an admin.",
