@@ -26,6 +26,21 @@ module.exports = async function features(t) {
   const inside = async (sel) => t.page().then((p) => p.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { h: Math.round(r.height), ok: r.height > 100 && r.top >= -1 && r.bottom <= innerHeight + 1, r: [r.top, r.bottom, innerHeight].map(Math.round).join() }; }, sel));
   const must = (ok, what) => { if (!ok) throw new Error(what); };
   const tap = async (sel) => (await t.page()).evaluate((s) => document.querySelector(s).click(), sel);
+  // The emulator's Google services crash now and then and Android closes the app with them (see check() in apk-e2e.js). A check that runs
+  // again goes on from what is on the screen: 'login', 'choose' or 'app'.
+  const now = async (p) => (await p.waitForFunction(() => {
+    const seen = (s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; };
+    return seen('#app-section') ? 'app' : seen('#view-clinics .cc-card') ? 'choose' : seen('#view-login') ? 'login' : '';
+  }, null, { timeout: 45000 })).jsonValue();
+  const clear = async (p) => { await p.waitForTimeout(4000); await p.evaluate(() => { const b = document.querySelector('.bw-hello:not(.bye) .bw-go'); if (b) b.click(); }); await p.waitForTimeout(3000); await p.evaluate(() => window.Page.closeAll()); };
+  /** Signed in, whatever was going on when it was closed (in the middle of renewing the sign-in, the server asks for a new one). */
+  const inApp = async (p) => { if (await now(p) === 'login') { await t.login(p, email); await p.waitForSelector('#app-section', { state: 'visible', timeout: 45000 }); } await clear(p); };
+  const openPlan = async (p) => {
+    await p.evaluate(() => window.DSShell.go('treatment-plan')); await p.waitForSelector('#txp-search', { state: 'visible', timeout: 45000 });
+    await p.locator('.txp-pt', { hasText: 'Ravi Shah' }).first().evaluate((b) => b.click()); await p.waitForSelector('#txp-rail', { state: 'visible', timeout: 30000 });
+  };
+  const opens = async (p, title) => p.waitForFunction((n) => document.querySelector('.header-info h1').textContent.includes(n), title, { timeout: 30000 });
+  const tries = {}, again = (k) => { tries[k] = (tries[k] || 0) + 1; return tries[k] > 1; };
   const welcome = async (p, text) => {
     await p.waitForSelector('.bw-joined', { timeout: 45000 }); const said = await p.textContent('.bw-joined'); must(said.includes(text), 'welcome: ' + said);
     await shot(`F-${v}-welcome`); await tap('.bw-go');
@@ -44,13 +59,17 @@ module.exports = async function features(t) {
     await call('POST', `${url}/generate`, { acknowledge_flags: true }, alpha); await call('POST', `${url}/show`, {}, alpha);
   });
   await check(name(1) + 'signing in asks which clinic to open, and the chosen one says welcome', async () => {
-    const p = await t.page(); await t.login(p, email);
+    const p = await t.page(), retry = again('choose'), at = await now(p);
+    if (at === 'app') { must(retry, 'signed in without asking'); await clear(p); return opens(p, 'Alpha Physio'); }
+    if (at === 'login') await t.login(p, email);
     await p.waitForSelector('.cc-card', { timeout: 45000 }); must(await p.locator('.cc-card').count() === 2, 'not two clinics');
     await shot(`F-${v}-which-clinic`); await p.locator('.cc-card', { hasText: 'Alpha Physio' }).evaluate((b) => b.click());
     await welcome(p, 'Alpha Physio as Doctor');
   });
   await check(name(2) + 'the guided tour fits on the screen, step by step', async () => {
-    const p = await t.page(); await p.waitForSelector('.ds-tour.on', { timeout: 20000 });
+    const p = await t.page();
+    if (again('tour')) { await inApp(p); if (!await p.locator('.ds-tour.on').count()) { await tap('#a-help'); await p.waitForSelector('.ds-help-tour'); await tap('.ds-help-tour'); } }
+    await p.waitForSelector('.ds-tour.on', { timeout: 20000 });
     for (let i = 0; i < 6; i++) {
       await p.waitForTimeout(1500); const c = await inside('.ds-tour-card'); must(c.ok, `step ${i}: ${c.r}`); if (i === 2) await shot(`F-${v}-tour`);
       await tap('.ds-tour-acts [data-act=next]');
@@ -58,8 +77,7 @@ module.exports = async function features(t) {
     await p.waitForTimeout(1500); await tap('.ds-tour-x'); await p.waitForSelector('.ds-tour.on', { state: 'hidden' });
   });
   await check(name(3) + 'the Treatment Assistant: the bar on the right goes back to the first message', async () => {
-    const p = await t.page(); await p.evaluate(() => window.DSShell.go('treatment-plan')); await p.waitForSelector('#txp-search', { state: 'visible' });
-    await p.locator('.txp-pt', { hasText: 'Ravi Shah' }).first().evaluate((b) => b.click()); await p.waitForSelector('#txp-rail', { state: 'visible', timeout: 30000 });
+    const p = await t.page(); if (again('chat')) await inApp(p); await openPlan(p);
     await p.locator('#txp-msgs').evaluate((b) => b.scrollIntoView({ block: 'center' })); await p.waitForTimeout(800);
     must(await p.locator('#txp-msgs').evaluate((b) => b.scrollHeight - b.clientHeight - b.scrollTop) < 4, 'not at the newest message');
     const r = await p.locator('#txp-rail').boundingBox(), i = await p.locator('#txp-rail i').boundingBox();
@@ -68,19 +86,24 @@ module.exports = async function features(t) {
     await tap('#txp-latest'); await p.waitForTimeout(1200); must(await p.locator('#txp-latest').isHidden(), 'Latest did not go to the end');
   });
   await check(name(4) + 'the Approve Treatment Plan window is on the screen, not only a blur', async () => {
-    const p = await t.page(); await tap('#txp-approve'); await p.waitForSelector('#txa', { state: 'visible', timeout: 20000 }); await p.waitForTimeout(800);
+    const p = await t.page(); if (again('approve')) { await inApp(p); await openPlan(p); } await tap('#txp-approve'); await p.waitForSelector('#txa', { state: 'visible', timeout: 20000 }); await p.waitForTimeout(800);
     const w = await inside('.txo .sched-modal'); await shot(`F-${v}-approve`); must(w.ok && w.h > 300, JSON.stringify(w)); await p.reload();
   });
   await check(name(5) + 'Switch Clinic signs out, and the next sign-in opens the other clinic', async () => {
-    let p = await t.page(); await p.waitForSelector('#app-section', { state: 'visible', timeout: 45000 }); await p.evaluate(() => window.DSShell.openMenu()); await tap('[data-tour=menu-switch]');
+    let p = await t.page(); const retry = again('switch');
+    if (retry) {      // it was closed on the way: the server knows how far it came
+      await inApp(p); if (/Beta/.test(await p.textContent('.header-info h1'))) return;
+    }
+    await p.waitForSelector('#app-section', { state: 'visible', timeout: 45000 }); await p.evaluate(() => window.DSShell.openMenu()); await tap('[data-tour=menu-switch]');
     await p.waitForSelector('.cc-page .cc-card'); await shot(`F-${v}-switch`);
     await p.locator('.cc-page .cc-card', { hasText: 'Beta Rehab' }).evaluate((b) => b.click()); await p.waitForSelector('.pg-ask [type=submit]'); await tap('.pg-ask [type=submit]');
     await p.waitForFunction(() => /Sign in again to open Beta Rehab/.test((document.getElementById('login-alert') || {}).textContent), null, { timeout: 45000 });
     p = await t.page(); await t.login(p, email); await welcome(p, 'Beta Rehab as Front desk');
   });
   await check(name(6) + 'removed by the clinic: signed out with the reason, and the other clinic is still there', async () => {
-    let p = await t.page(); const who = (await call('GET', '/clinic/staff', undefined, beta)).members.find((m) => m.email === email);
-    await call('DELETE', `/clinic/staff/${who.user_id}`, undefined, beta);
+    let p = await t.page(); if (again('removed') && await now(p) === 'app' && /Alpha/.test(await p.textContent('.header-info h1'))) return;
+    const who = (await call('GET', '/clinic/staff', undefined, beta)).members.find((m) => m.email === email);
+    if (who) await call('DELETE', `/clinic/staff/${who.user_id}`, undefined, beta);      // already gone when the check runs again
     await p.waitForFunction(() => /access to Beta Rehab was removed by the clinic administrator/.test((document.getElementById('login-alert') || {}).textContent), null, { timeout: 60000 });
     await shot(`F-${v}-removed`); p = await t.page(); await t.login(p, email);
     await p.waitForSelector('#app-section', { state: 'visible', timeout: 45000 });

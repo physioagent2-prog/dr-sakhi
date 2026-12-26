@@ -108,7 +108,7 @@ test("a pending appointment is on its day until it is confirmed; one whose day h
   await page.click("#sched-done-btn");
   await expect(onBoard(page, c.name).locator(".a-badge")).toHaveText("Scheduled");
 
-  await c.call(`/appointments/${a.id}`, "PATCH", { date: inDays(-3), time, status: "Pending" });
+  await c.call(`/appointments/${a.id}`, "PATCH", { date: inDays(-4), time, status: "Pending" });      // not a day that billing.spec.ts books on
   await page.evaluate(() => (window as any).loadDashboard());
   await expect(row(page, c.name)).toContainText("Waiting for Session 3");
   expect(c.errors).toEqual([]);

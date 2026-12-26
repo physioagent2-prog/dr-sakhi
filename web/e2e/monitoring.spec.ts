@@ -39,6 +39,7 @@ async function team(page: Page, browser: Browser, designation: string) {
   expect(joined.ok(), await joined.text()).toBe(true);
   const me = await joined.json(), theirs = caller(staff, { Authorization: `Bearer ${me.access_token}` });
   await theirs("/auth/me", "PATCH", DONE);
+  await theirs("/staff/me", "PUT", { full_name: name, phone: "9800000000", date_of_birth: "1995-02-01", address: "12 Lake Road" });      // or the app opens this page first
   return { errors, call, theirs, tag, name, staff, id: me.user.id as string, close: () => window2.close() };
 }
 
