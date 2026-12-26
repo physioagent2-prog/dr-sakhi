@@ -123,6 +123,8 @@ test("typed age, a shared number, booking right after saving, and editing", asyn
 
   await page.click("#reg-book");
   await expect(page.locator("#s-name")).toHaveText(second);
+  await expect(page.locator("#status-pill-row .status-pill:visible")).toHaveText([/Scheduled/, /Cancelled/]);
+  await expect(page.locator("#sched-session-number")).toBeHidden();
   await expect(page.locator("#status-pill-row .active")).toContainText("Scheduled");
   await page.evaluate(() => (window as any).changeMonth(1));
   await page.locator("#cal-grid .cal-date:not(.disabled):not(.empty)").nth(test.info().project.name === "mobile" ? 11 : 10).click();

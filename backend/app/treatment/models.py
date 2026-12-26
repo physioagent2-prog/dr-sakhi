@@ -213,6 +213,7 @@ class ApproveIn(_M):
     fee_paise: int = Field(default=0, ge=0, le=100_000_000, description="Fee for one session; an estimate, not a bill")
     doctor_id: str = Field(default="", max_length=64, description="Assigned doctor; empty = who approves")
     note: str = Field(default="", max_length=500)
+    notes_seen: bool = Field(default=False, description="The doctor read the notes on the exercises and approves anyway")
 
 
 class StaffIn(_M):

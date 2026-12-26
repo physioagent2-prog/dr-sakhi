@@ -318,14 +318,16 @@ def save_plan(patient_id: str, plan_id: str, body: SavePlanIn, ctx: Context = De
 @router.post("/patients/{patient_id}/plans/{plan_id}/approve")
 def approve_plan(patient_id: str, plan_id: str, body: ApproveIn, ctx: Context = Depends(require("plans.approve"))):
     """The doctor's approval: locks this version of the plan and keeps its duration, sessions, fee and doctor in `care`,
-    which the appointments, the dashboard and the PDF use. A staff member chosen earlier stays."""
+    which the appointments, the dashboard and the PDF use. A staff member chosen earlier stays. Notes on the exercises are
+    advice: they are shown once, and the doctor decides (`notes_seen`)."""
     plan = _loaded(ctx, patient_id, plan_id, body.version)
     if not plan.get("content"):
         raise _err(422, "There is no plan to approve yet.", err_code="nothing_to_approve")
     pctx, res, fl = _clinical(ctx, patient_id, plan["assessment_session"])
     content, issues = service.check_plan(PlanContent.model_validate(plan["content"]).model_dump(), res, fl)
-    if issues:
-        raise _err(422, "Fix or reject these exercises before approving.", err_code="plan_has_issues", issues=issues)
+    if issues and not body.notes_seen:
+        raise _err(422, "Please check these exercises. You can change them, or approve the plan as it is.",
+                   err_code="plan_has_notes", issues=issues)
     kept = [e for e in content["exercises"] if e.get("review") != "rejected"]
     if not kept:
         raise _err(422, "Keep at least one exercise in the plan.", err_code="plan_has_issues", issues=[])
@@ -344,12 +346,13 @@ def approve_plan(patient_id: str, plan_id: str, body: ApproveIn, ctx: Context = 
             "doctor_designation": doctor["qualification"] or doctor["designation"], "fee_paise": body.fee_paise,
             "duration_weeks": strategy["duration_weeks"], "sessions_per_week": strategy["sessions_per_week"],
             "total_sessions": strategy["estimated_sessions"], "approved_at": repository.now_iso()}
-    plan = _save_version(ctx, plan, body.version, content, plan.get("content_source") or "doctor", body.note or "Approved",
+    plan = _save_version(ctx, plan, body.version, content, plan.get("content_source") or "doctor",
+                         body.note or ("Approved after reading the notes" if issues else "Approved"),
                          state="approved", care=care, proposed=False)
     if replaced:
         _store(ctx).mark_version(patient_id, plan_id, replaced, "superseded")
     ctx.audit("treatment.plan.approve", "patient", patient_id, plan_id=plan_id, version=plan["approved_version_no"],
-              fee_paise=body.fee_paise)
+              fee_paise=body.fee_paise, notes_accepted=len(issues))
     return {"plan": plan}
 
 

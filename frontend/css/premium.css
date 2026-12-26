@@ -911,7 +911,7 @@ html body .cp-root .cp-foot, .cp-foot { -webkit-backdrop-filter: blur(10px); bac
 .time-pill { border-radius: 10px !important; transition: background var(--ds-fast), border-color var(--ds-fast), color var(--ds-fast) !important; }
 .time-pill.selected { background: var(--ds-p-700) !important; border-color: var(--ds-p-700) !important; color: #fff !important; }
 .status-pill { border-radius: 99px !important; font-family: inherit; min-height: 44px; }
-.status-pill[hidden] { display: none; }
+.status-pill[hidden], .sched-summary [hidden] { display: none; }
 body.cp-open .trash-fab { display: none !important; }
 .ds-dialog { margin: auto; width: min(420px, calc(100vw - 32px)); padding: 22px; border: 0; border-radius: 20px; background: #fff; color: var(--ds-ink-2); font-size: 14px; line-height: 1.55; box-shadow: 0 24px 60px rgba(14, 35, 56, .28); }
 .ds-dialog::backdrop { background: rgba(14, 35, 56, .5); }

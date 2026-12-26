@@ -4406,7 +4406,7 @@
           "AI treatment planning"
         ],
         "summary": "Approve Plan",
-        "description": "The doctor's approval: locks this version of the plan and keeps its duration, sessions, fee and doctor in `care`,\nwhich the appointments, the dashboard and the PDF use. A staff member chosen earlier stays.",
+        "description": "The doctor's approval: locks this version of the plan and keeps its duration, sessions, fee and doctor in `care`,\nwhich the appointments, the dashboard and the PDF use. A staff member chosen earlier stays. Notes on the exercises are\nadvice: they are shown once, and the doctor decides (`notes_seen`).",
         "operationId": "approve_plan_api_treatment_patients__patient_id__plans__plan_id__approve_post",
         "security": [
           {
@@ -9520,6 +9520,12 @@
             "maxLength": 500,
             "title": "Note",
             "default": ""
+          },
+          "notes_seen": {
+            "type": "boolean",
+            "title": "Notes Seen",
+            "description": "The doctor read the notes on the exercises and approves anyway",
+            "default": false
           }
         },
         "type": "object",

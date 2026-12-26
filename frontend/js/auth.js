@@ -374,6 +374,7 @@ function clearSession() {
 
 var LOGOUT_REASON_KEY = 'drsakhi_logout_reason';
 var SERVER_ENDED = { signed_out: 1, session_expired: 1, session_revoked: 1, access_revoked: 1, account_disabled: 1, switch_clinic: 1 };
+var ENDED_ALONE = { signed_out: 1, session_expired: 1, session_revoked: 1 };
 
 /** Sign out: ends the session on the server, wipes this device's copy of the clinic's data and reloads,
  *  so nothing from this account stays in memory for the next person who signs in. */
@@ -435,7 +436,8 @@ async function checkSession() {
     if (redirect && redirect.forceAuth) { showAuthPage(); redirect.after(); return; }
     try { localStorage.removeItem(AUTH_TOKEN_KEY); } catch (e) {}   // never keep tokens in storage
     var left = !redirect && takeLogoutReason();      // just signed out on this device: nothing to restore, straight to the sign-in page
-    if (left) { clearSession(); showAuthPage(); showLogoutReason(left); return; }
+    // A session that ended by itself may already have a successor: the same person signed in again in another tab
+    if (left && !ENDED_ALONE[left.reason]) { clearSession(); showAuthPage(); showLogoutReason(left); return; }
     try {
         var res = await window.DrSakhiSession.refresh();
         clearTimeout(reconnectTimer);
@@ -452,7 +454,7 @@ async function checkSession() {
             reconnectTimer = setTimeout(checkSession, 5000);
             return;
         }
-        var reason = takeLogoutReason(), last = (readStoredUser() || {}).clinic_name;   // before clearSession(), which empties the session storage
+        var reason = left || takeLogoutReason(), last = (readStoredUser() || {}).clinic_name;   // before clearSession(), which empties the session storage
         clearSession();
         showAuthPage();
         // A session that ended (expired, signed out elsewhere, access removed) says why; a first visit says nothing.

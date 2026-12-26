@@ -7,6 +7,9 @@ The current version lives in the `VERSION` file.
 
 First structured version.
 
+- Approving a treatment plan: notes on exercises (equipment, sets, missing steps) are advice. They are shown once, and the doctor
+  can change the exercises or press "Approve anyway". "None (…)" as equipment is no longer read as something the clinic lacks.
+- The first appointment after registration is always the assessment: Scheduled or Cancelled, and no session to choose.
 - Signing in, opening the app again, signing out and switching the clinic without a flash of other colours: the clinic's name, logo
   and colours are there with the first screen, and the welcome comes before the dashboard. A new logo or name shows only after the
   next sign-in (or the next opening, for the rest of the team), never while somebody works.

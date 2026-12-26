@@ -549,7 +549,7 @@
     box.innerHTML = `
       <div class="txp-card" id="txp-editor" data-tour="plan-editor">
         <div class="txp-row-between"><h3>Generated Treatment Plan</h3><span id="txp-state">${stateHtml()}</span></div>
-        ${issues.length ? `<div class="txp-flag amber"><b>Please check</b><ul>${issues.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+        ${issues.length && !approvedNow() ? `<div class="txp-flag amber"><b>Please check</b><ul>${issues.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
         <div class="txp-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${S.tab === k}" class="${S.tab === k ? 'on' : ''}" onclick="TreatmentAI.tabTo('${k}')">${l}</button>`).join('')}</div>
         <div id="txp-tab">${tabHtml()}</div>
         <div class="txp-savebar"><span id="txp-save-state" class="txp-muted">Saved</span>
@@ -638,7 +638,7 @@
       <details class="txp-ex ${out ? 'rejected' : ''} ${(e.flags || []).length && !out ? 'flagged' : ''}" data-ex="${esc(e.id)}" ${S.openEx.has(e.id) ? 'open' : ''}>
         <summary><span class="txp-ex-t"><b>${esc(e.name)}</b><small>${esc(dose(e))}</small></span>
           <span class="txp-badge ${out ? 'rej' : ''}">${out ? 'Left out' : PLACES[e.setting] || ''}</span></summary>
-        ${(e.flags || []).length ? `<div class="txp-flag red small">${e.flags.map(esc).join('<br>')}</div>` : ''}
+        ${(e.flags || []).length ? `<div class="txp-flag amber small">${e.flags.map(esc).join('<br>')}</div>` : ''}
         ${F('Exercise', p + '.name', e.name)}
         <div class="txp-grid4">${F('Sets', p + '.sets', e.sets, { type: 'int' })}${F('Reps', p + '.reps', e.reps)}${F('Hold or time', p + '.hold_or_duration', e.hold_or_duration)}${F('Rest', p + '.rest', e.rest)}
           ${F('How often', p + '.frequency', e.frequency)}${F('Intensity', p + '.intensity', e.intensity)}${F('Where', p + '.setting', e.setting, { select: Object.entries(PLACES) })}${F('Equipment', p + '.equipment', e.equipment, { type: 'csv' })}</div>
@@ -830,7 +830,7 @@
       <label class="txp-f"><span>Fee per session (₹)</span><input id="txa-fee" class="txp-input" inputmode="decimal" autocomplete="off" value="${fee ? fee / 100 : ''}" placeholder="0"></label>
       ${prices.length ? `<div class="txp-quick">${prices.slice(0, 6).map(s => `<button type="button" class="txp-chip" data-fee="${s.rate_paise}">${esc(s.name)} ${rupees(s.rate_paise)}</button>`).join('')}</div>` : ''}
       <div class="txa-total"><span>Estimated total</span><b id="txa-total"></b><small>An estimate, not a payment received.</small></div>
-      <div id="txa-msg" role="alert"></div>`,
+      <div id="txa-notes" role="status"></div><div id="txa-msg" role="alert"></div>`,
       `<button type="button" class="btn-outline" onclick="TreatmentAI.closeOverlay()">Back</button><button type="button" class="btn btn-primary" id="txa-ok" onclick="TreatmentAI.approveNow()">Approve</button>`);
     const input = $('#txa-fee', box), total = () => { const f = feeOf(input.value); $('#txa-msg', box).innerHTML = ''; $('#txa-total', box).textContent = f === null ? '–' : rupees(f * st.estimated_sessions); };
     input.addEventListener('input', total);
@@ -846,9 +846,10 @@
   async function approveNow() {
     const fee = feeOf($('#txa-fee').value), btn = $('#txa-ok'), doctor = $('#txa-doctor');
     if (fee === null) { $('#txa-msg').innerHTML = '<div class="txp-flag red small">Write the fee as a number, for example 500.</div>'; $('#txa-fee').focus(); return; }
+    const seen = Boolean($('#txa-notes').innerHTML);   // the notes are on screen: this tap is "Approve anyway"
     btn.disabled = true; btn.textContent = 'Approving…';
     try {
-      const r = await api(pbase() + '/approve', 'POST', { version: S.plan.version, fee_paise: fee, doctor_id: doctor ? doctor.value : '' });
+      const r = await api(pbase() + '/approve', 'POST', { version: S.plan.version, fee_paise: fee, doctor_id: doctor ? doctor.value : '', notes_seen: seen });
       S.plan = r.plan;
       closeOverlay();
       renderPlan(); renderContext(); renderCare(); refreshSoon();
@@ -857,9 +858,14 @@
     } catch (e) {
       const d = e.detail || {};
       if (e.code === 'stale_version') { closeOverlay(); conflict(); return; }
-      btn.disabled = false; btn.textContent = 'Approve';
-      $('#txa-msg').innerHTML = `<div class="txp-flag red small">${esc(errMsg(e))}${(d.issues || []).length ? `<ul>${d.issues.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-        <button type="button" class="txp-link" onclick="TreatmentAI.closeOverlay();TreatmentAI.tabTo('exercises')">Go to the exercises</button>` : ''}</div>`;
+      btn.disabled = false; btn.textContent = seen ? 'Approve anyway' : 'Approve';
+      if (e.code !== 'plan_has_notes') { $('#txa-msg').innerHTML = `<div class="txp-flag red small">${esc(errMsg(e))}</div>`; return; }
+      // Advice, not a stop: the doctor reads it once and decides
+      $('#txa-notes').innerHTML = `<div class="txp-flag amber small"><b>Please check these exercises</b><ul>${d.issues.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+        <p>You can change them, or approve the plan as it is.</p>
+        <button type="button" class="txp-link" onclick="TreatmentAI.closeOverlay();TreatmentAI.tabTo('exercises')">Go to the exercises</button></div>`;
+      btn.textContent = 'Approve anyway';
+      $('#txa-notes').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'nearest' });
     }
   }
 

@@ -78,6 +78,8 @@ FORM_ANSWERS = ("diagnosis", "body_part", "affected_side", "blood_pressure", "du
 
 HOME_ITEMS = {"none", "bodyweight", "body weight", "no equipment", "chair", "wall", "towel", "pillow", "bed",
               "stairs", "step at home", "table", "kitchen counter", "water bottle", "floor", "sofa", "door frame"}
+# "None (use a soft ball if you have one)": the exercise needs nothing, whatever is written after it
+NOT_NEEDED = re.compile(r"(none|nil|nothing|not (needed|required|applicable)|n a|no (special |extra )?equipment)\b")
 UNIVERSAL_CLINIC = {"none", "bodyweight", "body weight", "no equipment", "chair", "wall", "towel", "pillow",
                     "floor", "table"}
 
@@ -142,7 +144,7 @@ def clinic_resources(repo) -> dict:
 
 def equipment_available(name: str, resources: dict, setting: str = "clinic") -> bool:
     n = _norm(name)
-    if not n:
+    if not n or NOT_NEEDED.match(n):
         return True
     allowed = HOME_ITEMS if setting == "home" else UNIVERSAL_CLINIC
     if n in allowed or any(n == _norm(a) for a in allowed):
