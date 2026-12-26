@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { demoSession } from "./session";
+import { demoSession, elsewhere } from "./session";
 
 // Staff access, recovery updates, notifications, patient feedback and monitoring, with the owner and a staff member at the same time.
 const APP = "http://127.0.0.1:8001/app/";
@@ -35,7 +35,7 @@ async function team(page: Page, browser: Browser, designation: string) {
   await call("/clinic/staff/invites", "POST", { email, full_name: name, designation });
   const window2 = await browser.newContext(test.info().project.use), staff = await window2.newPage(); watch(staff, errors);
   await staff.addLocatorHandler(staff.locator(".bw-hello:not(.bye)"), (hello) => hello.getByRole("button").click());
-  const joined = await staff.request.post(`${API}/auth/signup`, { data: { email, password: "Secret@123", full_name: name } });
+  const joined = await staff.request.post(`${API}/auth/signup`, { headers: elsewhere(), data: { email, password: "Secret@123", full_name: name } });
   expect(joined.ok(), await joined.text()).toBe(true);
   const me = await joined.json(), theirs = caller(staff, { Authorization: `Bearer ${me.access_token}` });
   await theirs("/auth/me", "PATCH", DONE);

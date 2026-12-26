@@ -4,6 +4,7 @@
 const { _android } = require('playwright');
 const { execSync } = require('child_process');
 const fs = require('fs');
+const features = require('./features');
 
 const PKG = 'com.movebetter.physio';
 const API = 'http://127.0.0.1:8000';           // the server, as the test runner sees it
@@ -96,15 +97,22 @@ async function openAuthReturn(params) {
   let p;
   relaunch = async () => { const cur = device.webViews().find((w) => w.pkg() === PKG); lastPid = cur ? cur.pid() : -1; await device.shell(`am force-stop ${PKG}`); await sleep(1500); p = await launch(); };
 
-  // U. Installing the new APK over the old one (the version with the blue native login)
+  const newest = (v) => features({ v, check, shot, link: verifyLink, login, page: async () => (p = await samePage()) });
+  // U. Working in version 2.2.0, which some phones still have, and installing the new APK over it
   if (fs.existsSync('old.apk')) {
     await check('U1 old app (before update) installs and opens', async () => {
-      sh('adb install -r old.apk'); await device.shell(`am start -W -n ${PKG}/.MainActivity`); await sleep(6000); await shot('0-old-app-before-update');
+      sh('adb install -r old.apk'); p = await launch(); await loginPage(p); await shot('0-old-app-before-update');
     });
+    await newest('2.2.0');
   }
-  await check('U2 new APK installs over the old one (update, no uninstall)', async () => { sh('adb install -r new.apk'); });
+  await check('U2 new APK installs over the old one (update, no uninstall), and stays signed in', async () => {
+    const cur = device.webViews().find((w) => w.pkg() === PKG); lastPid = cur ? cur.pid() : -1;
+    await device.shell('input keyevent KEYCODE_HOME'); await sleep(1500);
+    sh('adb install -r new.apk'); p = await launch();
+    if (fs.existsSync('old.apk')) { await appShown(p); await p.evaluate(() => window.AuthModule.doLogout()); p = await samePage(); }
+  });
   await check('U3 after the update the app opens straight on the one Dr. Sakhi sign-in (no blue screen)', async () => {
-    p = await launch(); await loginPage(p);
+    p = await samePage(); await loginPage(p);
     const t = await p.evaluate(() => document.title + ' ' + document.body.innerText);
     if (!/Dr\. Sakhi/.test(t) || /Move Better/i.test(t)) throw new Error('old name on screen');
     await shot('1-sign-in');
@@ -214,6 +222,9 @@ async function openAuthReturn(params) {
     console.log('   sizes ' + JSON.stringify(size));
     if (size.modal < 300 || size.vh < 300) throw new Error(JSON.stringify(size));
   });
+
+  // F. The newest features in the current app
+  await newest(process.env.NEW_VERSION || 'new');
 
   await global.stopRecording();
   await device.close();

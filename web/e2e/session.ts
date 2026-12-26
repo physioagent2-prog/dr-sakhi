@@ -11,11 +11,14 @@ const fileFor = (api: string) => join(tmpdir(), `drsakhi-e2e-${new URL(api).port
  *  The welcome after a new clinic look (tested in brand.spec.ts) is closed whenever it is in the way. */
 export function demoSession(api: string, { closeWelcome = true } = {}) {
   const file = fileFor(api);
+  let used = false;                                       // a test with accounts of its own must not hand those on
   test.afterEach(async ({ context }) => {
-    const cookies = await context.cookies();
+    const cookies = used ? await context.cookies() : [];
+    used = false;
     if (cookies.length) writeFileSync(file, JSON.stringify(cookies));
   });
   return async (page: Page): Promise<{ Authorization: string }> => {
+    used = true;
     if (closeWelcome) await page.addLocatorHandler(page.locator(".bw-hello:not(.bye)"), (hello) => hello.getByRole("button").click());
     if (test.info().project.name === "mobile") await likeTheApp(page);
     let answer;
@@ -28,6 +31,9 @@ export function demoSession(api: string, { closeWelcome = true } = {}) {
     return { Authorization: `Bearer ${(await answer.json()).access_token}` };
   };
 }
+
+/** For creating accounts: the server allows ten an hour from one address, and every test plays other people somewhere else. */
+export const elsewhere = () => ({ "X-Forwarded-For": `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 254) + 1).join(".")}` });
 
 /** pdf.js and the text reader come from a CDN. SCAN_CDN_DIR = a folder with the same npm packages, for machines that can't reach it. */
 export async function localCdn(page: Page) {

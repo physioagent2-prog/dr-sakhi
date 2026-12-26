@@ -342,18 +342,52 @@
   const showAnswer = () => { const row = $('.txp-chat-in'); if (row) row.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'nearest' }); };
   const grow = box => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 2, 130) + 'px'; };
 
+  /** The bar on the right of the chat. Phones hide their own one, so nobody saw that there is more above. It can be dragged with a
+   *  finger or the mouse, tapped, and the messages themselves still scroll as before. `top` = where to start, null = the newest message. */
+  function scroller(top) {
+    const box = $('#txp-msgs'), rail = $('#txp-rail'), thumb = rail.firstElementChild, latest = $('#txp-latest');
+    const room = () => box.scrollHeight - box.clientHeight, path = () => rail.clientHeight - thumb.offsetHeight;
+    let end = top === null, grab = null;
+    const draw = () => {
+      const more = room();
+      rail.hidden = more < 4;
+      latest.hidden = more - box.scrollTop < 90;
+      if (rail.hidden) return;
+      thumb.style.height = Math.max(44, rail.clientHeight * box.clientHeight / box.scrollHeight) + 'px';
+      thumb.style.transform = `translateY(${path() * Math.min(1, box.scrollTop / more)}px)`;
+    };
+    const drag = e => { box.scrollTop = (e.clientY - rail.getBoundingClientRect().top - grab) / Math.max(1, path()) * room(); };
+    box.addEventListener('scroll', () => { end = room() - box.scrollTop < 4; draw(); }, { passive: true });
+    rail.addEventListener('pointerdown', e => {
+      e.preventDefault(); rail.setPointerCapture(e.pointerId); rail.classList.add('on');
+      const t = thumb.getBoundingClientRect(), on = e.clientY >= t.top && e.clientY <= t.bottom;
+      grab = on ? e.clientY - t.top : t.height / 2; if (!on) drag(e);
+    });
+    rail.addEventListener('pointermove', e => { if (grab !== null) drag(e); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => rail.addEventListener(n, () => { grab = null; rail.classList.remove('on'); }));
+    latest.addEventListener('click', () => box.scrollTo({ top: box.scrollHeight, behavior: calm() ? 'auto' : 'smooth' }));
+    const settle = () => { if (end) box.scrollTop = box.scrollHeight; draw(); };
+    if (top !== null) box.scrollTop = top;
+    settle();
+    if (window.ResizeObserver) new ResizeObserver(settle).observe(box);      // turned phone, or the page was not on the screen yet
+  }
+
   function renderChat() {
     const box = $('#txp-chat');
     if (!S.session) { box.innerHTML = ''; return; }
     const old = $('#txp-q') ? $('#txp-q').value : '', typed = !old || old === S.opener ? opener() : old, last = [...S.chat].reverse().find(m => m.role === 'assistant');
     const asking = last && ['ready', 'question'].includes(last.kind) && last === S.chat[S.chat.length - 1] && !S.making;
     const confirm = proposed() && !S.making && !(asking && last.kind === 'ready');
+    // An answer or a question of ours goes to the newest message; anything else leaves the doctor where they are reading
+    const was = $('#txp-msgs'), of = [S.planId, S.chat.length, !!(S.sending || S.chatBusy)].join(), top = was && was.dataset.of === of ? was.scrollTop : null;
     const known = ((S.plan || {}).last_generation || {}).red_flags_ok || [], flags = S.ctx.flags.red_flags.some(f => !known.includes(f)), off = S.overview && !S.overview.ai_enabled;
     box.innerHTML = `
       <div class="txp-card txp-chat" data-can="assistant.chat" data-tour="plan-chat">
         <h3 class="txp-hic"><span class="txp-bot">${ic('message-square-text', 17)}</span>Treatment Assistant</h3>
-        <div class="txp-msgs" id="txp-msgs" aria-live="polite">${S.chat.map(msgHtml).join('')
+        <div class="txp-scroll"><div class="txp-msgs" id="txp-msgs" data-of="${of}" role="log" aria-live="polite" aria-label="Messages with the Treatment Assistant" tabindex="0">${S.chat.map(msgHtml).join('')
           || (S.sending ? '' : `<div class="txp-chat-empty">Tap Send to start. You can change the message first.</div>`)}${S.sending || S.chatBusy ? '<div class="txp-msg assistant"><div class="txp-bubble txp-dots"><i></i><i></i><i></i></div></div>' : ''}</div>
+          <div class="txp-rail" id="txp-rail" aria-hidden="true" hidden><i></i></div>
+          <button type="button" class="txp-latest" id="txp-latest" hidden>${ic('chevron-down', 16)}Latest</button></div>
         ${confirm && !S.sending && !S.chatBusy ? `<div class="txp-proceed">
           <button class="btn btn-outline txp-big" onclick="TreatmentAI.wantChange()">Change</button>
           <button class="btn btn-primary txp-big" id="txp-show" onclick="TreatmentAI.showPlan()">Proceed</button></div>` : ''}
@@ -369,7 +403,7 @@
     S.opener = opener();
     $('#txp-q').value = typed;
     grow($('#txp-q'));
-    const m = $('#txp-msgs'); m.scrollTop = m.scrollHeight;
+    scroller(top);
   }
 
   function changeText(ch) {

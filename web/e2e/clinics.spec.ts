@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { demoSession } from "./session";
+import { demoSession, elsewhere } from "./session";
 
 // One person in two clinics: choosing, switching, losing one of them. New details for older clinics. The two guided tours.
 const APP = "http://127.0.0.1:8001/app/";
@@ -9,12 +9,13 @@ const SHOTS = process.env.TX_SHOTS, PASSWORD = "Secret@123";
 
 test.describe.configure({ timeout: 60_000 });
 test.use({ actionTimeout: 8_000, ...(SHOTS ? { deviceScaleFactor: 2 } : {}) });
+const signIn = demoSession(API);
 const shot = async (page: Page, name: string) => { if (SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-cc-${name}.png` }); } };
 const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 const seen = (...more: string[]) => ({ onboarding: { status: "skipped", step: 0, tips_seen: ["tour3-clinic", "tour3-staff", "dashboard", ...more], updated_at: new Date().toISOString() } });
 
 async function call(request: APIRequestContext, token: string, path: string, method = "GET", data?: object) {
-  const r = await request.fetch(API + path, { method, data, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const r = await request.fetch(API + path, { method, data, headers: token ? { Authorization: `Bearer ${token}` } : elsewhere() });
   expect(r.ok(), `${path}: ${await r.text()}`).toBe(true);
   return r.status() === 204 ? null : r.json();
 }
@@ -101,7 +102,6 @@ test("an older clinic is told once about the new details, until they are filled 
   await request.dispose();
 });
 
-const signIn = demoSession(API);
 test("the tour walks through the real pages, only through what somebody may open", async ({ page, browser }) => {
   const errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message));
   const token = (await signIn(page)).Authorization.slice(7), tag = `${test.info().project.name}${Date.now() % 1e6}`, email = `desk.${tag}@example.com`;

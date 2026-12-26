@@ -7,6 +7,8 @@ The current version lives in the `VERSION` file.
 
 First structured version.
 
+- Treatment Assistant: a scroll bar on the right of the chat that is always visible, can be dragged with a finger, and a
+  Latest button, so earlier messages are easy to read again. The place stays while the doctor is reading.
 - One email in several clinics: after signing in a person chooses the clinic on cards (logo, name, owner, own designation),
   and it is remembered. More > Switch Clinic changes it with a new sign-in. Removing a staff member ends their session at
   once, with a clear message, and leaves their other clinics alone. See [docs/SECURITY.md](docs/SECURITY.md).

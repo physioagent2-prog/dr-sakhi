@@ -320,3 +320,31 @@ test("voice, red flags and a patient without an assessment", async ({ page }) =>
   await expect(page.locator("#txp-editor")).toBeVisible();
   expect(c.errors).toEqual([]);
 });
+
+test("earlier messages of the Treatment Assistant: the bar on the right, a drag, and back to the newest one", async ({ page }) => {
+  const c = await open(page);
+  const at = `/treatment/patients/${c.patient.id}/plans`, plan = await c.call(at, "POST", { assessment_session: 1 }), url = `${at}/${plan.id}`;
+  for (let i = 1; i <= 7; i++) await c.call(`${url}/chat`, "POST", { message: `Message number ${i}: she had some pain after the last session and rested for a day, then walked again.` });
+  await c.go(); await c.pick();
+  const box = page.locator("#txp-msgs"), rail = page.locator("#txp-rail"), thumb = rail.locator("i"), latest = page.locator("#txp-latest"), first = page.locator(".txp-msg").first();
+  const top = () => box.evaluate((b) => Math.round(b.scrollTop)), end = () => box.evaluate((b) => Math.round(b.scrollHeight - b.clientHeight - b.scrollTop));
+  await page.locator("#txp-chat").scrollIntoViewIfNeeded();
+  await expect(rail).toBeVisible(); await expect(latest).toBeHidden();
+  await expect.poll(end).toBeLessThanOrEqual(1);                                    // it opens at the newest message
+  await page.locator(".txp-chat-in").scrollIntoViewIfNeeded();
+  const t = (await thumb.boundingBox())!, r = (await rail.boundingBox())!, b = (await box.boundingBox())!;
+  expect(t.y + t.height).toBeGreaterThan(r.y + r.height - 3); expect(r.x + r.width).toBeLessThanOrEqual(b.x + b.width + 1);
+  await page.mouse.move(t.x + 4, t.y + t.height / 2); await page.mouse.down(); await page.mouse.move(t.x + 4, r.y - 40, { steps: 6 }); await page.mouse.up();
+  expect(await top()).toBe(0); await expect(first).toContainText("Message number 1"); await expect(latest).toBeVisible();
+  await shot(page, "chat-scroll");
+  // writing an answer does not take the doctor away from what they are reading; sending it does
+  await page.fill("#txp-q", "Is that enough?"); expect(await top()).toBe(0);
+  await page.mouse.click(r.x + r.width - 10, r.y + r.height / 2); expect(await top()).toBeGreaterThan(100);      // a tap on the bar
+  await box.evaluate((x) => { x.scrollTop = 0; });
+  await latest.click(); await expect.poll(end).toBeLessThanOrEqual(3); await expect(latest).toBeHidden();
+  await box.evaluate((x) => { x.scrollTop = 0; });
+  await page.keyboard.press("Tab"); await page.locator("#txp-q").press("Enter");
+  await expect(page.locator(".txp-msg.user").last()).toContainText("Is that enough?"); await expect.poll(end).toBeLessThanOrEqual(1);
+  await noSideScroll(page);
+  expect(c.errors).toEqual([]);
+});
