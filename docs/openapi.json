@@ -642,6 +642,53 @@
         ]
       }
     },
+    "/api/auth/clinics/own": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Start Own Clinic",
+        "description": "'I own a clinic', for somebody who signed in and is in no clinic: makes theirs and opens it.",
+        "operationId": "start_own_clinic_api_auth_clinics_own_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnClinic"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/auth/clinics/switch": {
       "post": {
         "tags": [
@@ -12186,6 +12233,11 @@
             "title": "Onboarding",
             "default": {}
           },
+          "start": {
+            "type": "string",
+            "title": "Start",
+            "default": ""
+          },
           "pending_invites": {
             "items": {
               "additionalProperties": true,
@@ -12858,6 +12910,21 @@
           "fields"
         ],
         "title": "OrganisedText"
+      },
+      "OwnClinic": {
+        "properties": {
+          "clinic_name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Clinic Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clinic_name"
+        ],
+        "title": "OwnClinic"
       },
       "PadArea": {
         "properties": {
@@ -14592,6 +14659,12 @@
             "maxLength": 200,
             "title": "Clinic Name",
             "default": ""
+          },
+          "joining": {
+            "type": "boolean",
+            "title": "Joining",
+            "description": "'My clinic added me': they never get a clinic of their own by signing in",
+            "default": false
           }
         },
         "type": "object",
@@ -15242,7 +15315,7 @@
           "choose_clinic": {
             "type": "boolean",
             "title": "Choose Clinic",
-            "description": "This person works in several clinics and has to choose one first: GET /api/auth/clinics, then POST /api/auth/clinics/choose. Nothing else is open until then.",
+            "description": "No clinic is open yet. GET /api/auth/clinics: several = choose one with POST /api/auth/clinics/choose. None = no clinic added them yet (user.start), or they start their own with POST /api/auth/clinics/own. Nothing else is open until then.",
             "default": false
           }
         },
@@ -15550,6 +15623,11 @@
             "type": "object",
             "title": "Onboarding",
             "default": {}
+          },
+          "start": {
+            "type": "string",
+            "title": "Start",
+            "default": ""
           }
         },
         "type": "object",

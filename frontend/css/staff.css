@@ -186,6 +186,18 @@ html body.in-app .a-row.ds-arow[data-status=missed]:before { background: var(--d
 
 /* ---------- which clinic (js/clinics.js): on the sign-in screen and under More, Switch Clinic ---------- */
 #view-clinics .auth-heading, #view-clinics .auth-subtext { text-align: left; }
+/* How somebody works with Dr. Sakhi: at the top of Create account, and after a first Google sign-in */
+.auth-view [hidden] { display: none !important; }
+.su-who { display: grid; gap: 10px; margin: 0 0 18px; }
+.su-who button { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 66px; padding: 11px 14px; border: 1.5px solid #D0DDE8; border-radius: 15px; background: #fff; color: var(--ds-ink); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--ds-fast), background var(--ds-fast); }
+.su-who button:hover { border-color: var(--ds-p-500); } .su-who button:focus-visible { outline: 2px solid var(--ds-p-500); outline-offset: 2px; }
+.su-who button > i, .su-who button > svg { flex: none; display: grid; place-items: center; color: var(--ds-p-700); } .su-who span { flex: 1; min-width: 0; }
+.su-who b { display: block; font: 700 15px/1.3 var(--ds-display); } .su-who small { display: block; margin-top: 1px; color: var(--ds-ink-2); font-size: 12.5px; line-height: 1.35; }
+.su-who [role=radio]::after { content: ''; flex: none; box-sizing: border-box; width: 20px; height: 20px; border: 2px solid #B4C5D4; border-radius: 50%; background: #fff; }
+.su-who [aria-checked=true] { border-color: var(--ds-p-700); background: var(--ds-p-50); } .su-who [aria-checked=true]::after { border: 6px solid var(--ds-p-700); }
+.su-tip { margin: 0 0 16px; padding: 10px 13px; border-radius: 12px; background: var(--ds-p-50); color: var(--ds-ink-2); font-size: 13px; line-height: 1.5; text-align: left !important; }
+.su-steps { margin: 0 0 14px; padding: 0 0 0 20px; color: var(--ds-ink); font-size: 14px; line-height: 1.55; text-align: left; } .su-steps li { margin-bottom: 7px; }
+#clinics-box .auth-link.loading .auth-btn-spinner, #clinics-box .auth-link .auth-btn-spinner { display: none; }
 .cc-list { display: grid; gap: 12px; margin-bottom: 14px; } .cc-page .cc-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
 .cc-card { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 92px; padding: 14px; border: 1.5px solid var(--ds-line); border-radius: 18px; background: #fff; color: var(--ds-ink); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; transition: border-color .15s, box-shadow .15s; }
 .cc-card:not(.on):hover { border-color: var(--ds-p-500); box-shadow: 0 10px 24px -14px rgba(14, 35, 56, .5); } .cc-card:focus-visible { outline: 2px solid var(--ds-p-500); outline-offset: 2px; }

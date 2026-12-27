@@ -380,6 +380,27 @@ def test_google_only_account_stays_signed_in(cclient, monkeypatch):
     assert r.json()["user"]["email"] == "google.only@example.com"
 
 
+def test_a_first_google_sign_in_makes_no_clinic_until_they_say_they_own_one(cclient, monkeypatch):
+    _fake_cognito_users(monkeypatch, {"Google_1234567890": True})
+    _google_sign_in(cclient, monkeypatch)
+    t = _refresh(cclient).json()
+    assert t["choose_clinic"] and t["user"]["start"] == "ask"
+    h = {"Authorization": f"Bearer {t['access_token']}"}
+    t = cclient.post("/api/auth/clinics/own", headers=h, json={"clinic_name": "Google Physio"}).json()
+    assert t["user"]["clinic_role"] == "owner" and _refresh(cclient).json()["user"]["clinic_id"] == t["user"]["clinic_id"]
+    _google_sign_in(cclient, monkeypatch)                                       # the next sign-ins open it without asking
+    assert not _refresh(cclient).json()["choose_clinic"]
+
+
+def test_signing_up_for_a_clinic_that_added_me_keeps_no_clinic_name(cclient):
+    from app import repository
+
+    cclient.post("/api/auth/signup", json={"email": "new@example.com", "password": "Str0ng!Pass", "full_name": "Sara", "clinic_name": "x",
+                                           "joining": True})
+    user = repository.get_user_by_email("new@example.com")
+    assert (user["start"], user["clinic_name"]) == ("team", "")
+
+
 @pytest.mark.parametrize("users", [
     {"Google_1234567890": False},  # the Google account was disabled
     {},  # it was deleted

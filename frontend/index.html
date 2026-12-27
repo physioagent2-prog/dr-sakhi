@@ -79,7 +79,7 @@
     <link rel="stylesheet" href="css/scan.css?v=4">
     <link rel="stylesheet" href="css/billing.css?v=4">
     <link rel="stylesheet" href="css/designer.css?v=1">
-    <link rel="stylesheet" href="css/staff.css?v=3">
+    <link rel="stylesheet" href="css/staff.css?v=4">
     <link rel="stylesheet" href="css/webview-fix.css?v=2">
     <script>
       /* Real window height for layouts (see css/webview-fix.css). */
@@ -189,8 +189,8 @@
 
                 <!-- ======== VIEW: WHICH CLINIC ======== (js/clinics.js) -->
                 <div id="view-clinics" class="auth-view">
-                    <h1 class="auth-heading">Which clinic do you want to open?</h1>
-                    <p class="auth-subtext">You work with more than one clinic. We remember your choice, and you can change it later under More, Switch Clinic.</p>
+                    <h1 id="clinics-title" class="auth-heading">Which clinic do you want to open?</h1>
+                    <p id="clinics-sub" class="auth-subtext"></p>
                     <div id="clinics-alert" class="auth-alert" role="alert"></div>
                     <div id="clinics-box" aria-live="polite"></div>
                     <div class="auth-footer-row"><button id="clinics-other" type="button" class="auth-link">Sign in with another account</button></div>
@@ -200,8 +200,13 @@
                 <div id="view-signup" class="auth-view">
                     <h1 class="auth-heading">Create your account</h1>
                     <p class="auth-subtext">Get started with Dr. Sakhi to manage your clinic and patient workflows.</p>
+                    <div id="signup-who" class="su-who" role="radiogroup" aria-label="How do you work with Dr. Sakhi?">
+                        <button type="button" role="radio" data-who="own" aria-checked="false"><i data-ds-icon="building-2" data-size="22"></i><span><b>I own a clinic</b><small>Set it up and add your team</small></span></button>
+                        <button type="button" role="radio" data-who="team" aria-checked="false"><i data-ds-icon="users" data-size="22"></i><span><b>My clinic added me</b><small>Join the clinic you work for</small></span></button>
+                    </div>
                     <div id="signup-alert" class="auth-alert" role="alert"></div>
-                    <form id="signup-form" class="auth-form" novalidate autocomplete="off">
+                    <form id="signup-form" class="auth-form" novalidate autocomplete="off" hidden>
+                        <p id="signup-team-note" class="su-tip" hidden>Use exactly the email that you gave to your clinic. You choose your own password; your clinic never sees it.</p>
 
                         <!-- Section A: Personal -->
                         <div class="auth-field">
@@ -237,7 +242,7 @@
                             <span id="signup-phone-msg" class="auth-field-msg hint show">Optional — click Verify to confirm via SMS OTP</span>
                         </div>
 
-                        <div class="auth-field">
+                        <div id="signup-clinic-field" class="auth-field">
                             <label class="auth-label" for="signup-clinic">Clinic name<span class="auth-req">*</span></label>
                             <input id="signup-clinic" class="auth-input" type="text" name="clinic_name"
                                    placeholder="Your clinic name" required>
@@ -1178,8 +1183,8 @@
     <!-- Auth module must load before app.js -->
     <div id="auth-toast" class="auth-toast" role="status" aria-live="polite"></div>
     <script src="js/errorMessages.js?v=6"></script>
-    <script src="js/auth.js?v=15"></script>
-    <script src="js/api.js?v=1011"></script>
+    <script src="js/auth.js?v=16"></script>
+    <script src="js/api.js?v=1012"></script>
     <script src="js/brand.js?v=5"></script>
     <script src="js/slots.js?v=2"></script>
     <script src="js/assessment-fields.js?v=1"></script>
@@ -1189,8 +1194,8 @@
     <script src="js/ui-kit.js?v=9"></script>
     <script src="js/page.js?v=2"></script>
     <script src="js/access.js?v=3"></script>
-    <script src="js/team.js?v=3"></script>
-    <script src="js/clinics.js?v=2"></script>
+    <script src="js/team.js?v=4"></script>
+    <script src="js/clinics.js?v=3"></script>
     <script src="js/profile-notice.js?v=2"></script>
     <script src="js/staff-profile.js?v=3"></script>
     <script src="js/recovery.js?v=1"></script>
@@ -1207,7 +1212,7 @@
     <script src="js/assessment-scan.js?v=5"></script>
     <script src="js/billing.js?v=6"></script>
     <script src="js/doc-designer.js?v=1"></script>
-    <script src="js/tour.js?v=16"></script>
+    <script src="js/tour.js?v=17"></script>
 
     <!-- TRASH BIN FAB -->
     <div id="trash-fab" class="trash-fab" data-can="appointments.cancel" onclick="toggleTrashDrawer()" role="button" tabindex="0" aria-label="Trash bin: cancelled sessions and registrations" data-tip="Trash: restore cancelled items within 2 months">

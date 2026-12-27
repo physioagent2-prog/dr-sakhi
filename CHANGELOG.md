@@ -7,6 +7,8 @@ The current version lives in the `VERSION` file.
 
 First structured version.
 
+- Creating an account asks first: "I own a clinic" or "My clinic added me". The second one needs no clinic name, and an email that no
+  clinic added waits on a page with "Check again" instead of getting an empty clinic. A first Google sign-in asks the same.
 - Approving a treatment plan: notes on exercises (equipment, sets, missing steps) are advice. They are shown once, and the doctor
   can change the exercises or press "Approve anyway". "None (…)" as equipment is no longer read as something the clinic lacks.
 - The first appointment after registration is always the assessment: Scheduled or Cancelled, and no session to choose.
