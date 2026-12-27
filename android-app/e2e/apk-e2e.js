@@ -121,7 +121,7 @@ async function openAuthReturn(params) {
   // A. First-time user
   const emailA = uniq('first');
   await check('A1 first-time: create account in the app shows "waiting for you to verify"', async () => {
-    await p.click('#goto-signup');
+    await p.click('#goto-signup'); await p.click('#signup-who [data-who=own]');
     await p.fill('#signup-name', 'Asha Mehta'); await p.fill('#signup-email', emailA); await p.fill('#signup-phone-num', '9876543210');
     await p.fill('#signup-clinic', 'Sakhi Physio Care'); await p.fill('#signup-password', PW); await p.fill('#signup-confirm', PW);
     await p.check('#signup-consent'); await sleep(1500); await shot('2-create-account');

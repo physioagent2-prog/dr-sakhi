@@ -96,7 +96,7 @@
       if (!v) return;
       await load();
       if (o.known) { window.showToast('Saved.', 'success'); return; }
-      if (await window.Page.ask({ title: `${v.full_name} is added`, html: `<p>They now open the app and sign up with <b>${E(v.email)}</b>. They join your clinic by themselves and only fill in their own profile.</p>`, ok: 'Tell them', cancel: 'Done' })) await share(v.full_name);
+      if (await window.Page.ask({ title: `${v.full_name} is added`, html: `<p>They now open the app, tap <b>Create account</b>, choose <b>My clinic added me</b> and use <b>${E(v.email)}</b>. With a Google email they can tap <b>Continue with Google</b> instead. They join your clinic by themselves and only fill in their own profile.</p>`, ok: 'Tell them', cancel: 'Done' })) await share(v.full_name);
     }
   }
   const training = m => `<div class="tm-two"><label class="pg-f"><span>Qualification <i>optional</i></span><input type="text" name="qualification" maxlength="120" autocomplete="off" placeholder="For example: BPT" value="${E(m.qualification)}"></label>
@@ -108,7 +108,7 @@
   };
 
   function share(name) {
-    const clinic = window.ClinicProfile.clinicName(), text = `Hello${name ? ' ' + name : ''}, you are added to the team of ${clinic}. Please open ${appLink()} and sign up (or sign in) with the email address that you gave us.`;
+    const clinic = window.ClinicProfile.clinicName(), text = `Hello${name ? ' ' + name : ''}, you are added to the team of ${clinic}. Please open ${appLink()}, tap "Create account", choose "My clinic added me" and use the email address that you gave us. If you already have an account, just sign in.`;
     return window.Page.share(text);
   }
 

@@ -339,11 +339,11 @@ async function showApp(user) {
 /** The app or the sign-in page is on the screen: the opening screen can go. */
 function opened() { document.documentElement.classList.remove('opening', 'signin'); }
 
-/** Signed in, but this person works in several clinics: they choose one first (clinics.js). */
+/** Signed in, but no clinic is open yet: they choose one of several, or no clinic added them so far (clinics.js). */
 function chooseClinic(tokenResponse) {
     window.DrSakhiSession.set(tokenResponse);
     showAuthPage();
-    window.Clinics.choose();
+    window.Clinics.choose(tokenResponse.user);
 }
 
 /** Sign in with the v1 backend and open the app. */
@@ -602,11 +602,40 @@ function signupPhoneProblem(v) {
     return n && !/^\d{7,15}$/.test(n) ? M.FIELD.phoneInvalid : null;
 }
 
+/** Who creates the account: "own" = a clinic owner, "team" = somebody their clinic added: the clinic already
+ *  wrote their name, and they have no clinic name to give.
+ *  The rest of the form comes after this choice. */
+var signupFor = '';
+function chooseSignupFor(who) {
+    signupFor = who;
+    document.querySelectorAll('#signup-who [data-who]').forEach(function(b) {
+        b.setAttribute('aria-checked', b.dataset.who === who);
+        b.tabIndex = !who || b.dataset.who === who ? 0 : -1;
+    });
+    $('signup-form').hidden = !who;
+    ['name', 'clinic'].forEach(function(f) { $('signup-' + f + '-field').hidden = $('signup-' + f).disabled = who === 'team'; });
+    $('signup-team-note').hidden = who !== 'team';
+    $('signup-email').placeholder = who === 'team' ? 'The email you gave to your clinic' : 'you@clinic.com';
+    refreshSignupButton();
+}
+function initSignupChoice() {
+    var box = $('signup-who');
+    box.addEventListener('click', function(e) { var b = e.target.closest('[data-who]'); if (b) chooseSignupFor(b.dataset.who); });
+    box.addEventListener('keydown', function(e) {      // the arrow keys, as in any group of choices
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) < 0) return;
+        e.preventDefault();
+        var other = box.querySelector('[data-who="' + (e.target.dataset.who === 'own' ? 'team' : 'own') + '"]');
+        chooseSignupFor(other.dataset.who); other.focus();
+    });
+    chooseSignupFor('');
+}
+
 function signupFormValid() {
     var val = function(id) { return $(id) ? $(id).value : ''; };
     var pw = val('signup-password');
     var rules = updateRules('', pw, val('signup-confirm'));
-    return rules && !validateFullName(val('signup-name')).msg && !validateClinicName(val('signup-clinic')).msg &&
+    return rules && !!signupFor &&
+        (signupFor === 'team' || (!validateFullName(val('signup-name')).msg && !validateClinicName(val('signup-clinic')).msg)) &&
         !signupEmailProblem(val('signup-email')) && !signupPhoneProblem(val('signup-phone-num')) &&
         !confirmProblem(pw, val('signup-confirm')) && !!($('signup-consent') && $('signup-consent').checked);
 }
@@ -645,6 +674,7 @@ function initSignupForm() {
     if (emailInput) emailInput.addEventListener('blur', function() { if (emailInput.value.trim()) checkSignupEmail(); });
     var consent = $('signup-consent');
     if (consent) consent.addEventListener('change', refresh);
+    initSignupChoice();
     var pwInput = $('signup-password');
     if (pwInput) pwInput.addEventListener('focus', function() { updateStrengthBar(pwInput.value); });
     refresh();
@@ -675,14 +705,13 @@ function initSignupForm() {
         }
 
         var emailVal = validateEmail(val('signup-email')).val;
-        var nameVal = validateFullName(val('signup-name')).val;
-        var clinicVal = validateClinicName(val('signup-clinic')).val;
+        var joining = signupFor === 'team', nameVal = joining ? '' : validateFullName(val('signup-name')).val, clinicVal = joining ? '' : validateClinicName(val('signup-clinic')).val;
         var phoneNum = val('signup-phone-num').replace(/[\s\-()]/g, '');
         var fullPhone = phoneNum ? ($('signup-phone-code') ? $('signup-phone-code').value : '+91') + phoneNum : '';
         setButtonLoading('signup-btn', true, 'Creating account…');
         try {
             rememberClinicName(emailVal, clinicVal);
-            var res = await API.signup(emailVal, pwVal, nameVal, fullPhone, clinicVal);
+            var res = await API.signup(emailVal, pwVal, nameVal, fullPhone, clinicVal, joining);
             if (res && res.access_token) {
                 await finalizeLogin(res);
             } else {

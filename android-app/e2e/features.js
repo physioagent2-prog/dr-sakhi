@@ -30,7 +30,7 @@ module.exports = async function features(t) {
   // again goes on from what is on the screen: 'login', 'choose' or 'app'.
   const now = async (p) => (await p.waitForFunction(() => {
     const seen = (s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; };
-    return seen('#app-section') ? 'app' : seen('#view-clinics .cc-card') ? 'choose' : seen('#view-login') ? 'login' : '';
+    return seen('#app-section') ? 'app' : seen('#view-clinics') ? 'choose' : seen('#view-login') ? 'login' : '';
   }, null, { timeout: 45000 })).jsonValue();
   const clear = async (p) => { await p.waitForTimeout(4000); await p.evaluate(() => { const b = document.querySelector('.bw-hello:not(.bye) .bw-go'); if (b) b.click(); }); await p.waitForTimeout(3000); await p.evaluate(() => window.Page.closeAll()); };
   /** Signed in, whatever was going on when it was closed (in the middle of renewing the sign-in, the server asks for a new one). */
@@ -109,7 +109,7 @@ module.exports = async function features(t) {
     await p.waitForSelector('#app-section', { state: 'visible', timeout: 45000 });
     await p.waitForFunction(() => /Alpha Physio/.test(document.querySelector('.header-info h1').textContent), null, { timeout: 20000 });
   });
-  await check(name(7) + 'the Team page of the clinic profile, the letters of the person, signing out to the sign-in page and in again', async () => {
+  await check(name(7) + 'the Team page of the clinic profile, the letters of the person, and signing out to the sign-in page', async () => {
     let p = await t.page(); if (again('team')) await inApp(p);
     const who = (await call('GET', '/clinic/staff', undefined, alpha)).members.find((m) => m.email === email);
     const has = await call('GET', `/access/staff/${who.user_id}`, undefined, alpha);
@@ -122,6 +122,18 @@ module.exports = async function features(t) {
     await tap('.tm-box [data-act=add]'); await p.waitForSelector('.pg-ask [name=email]'); const a = await inside('.pg-ask .pg-card'); await shot(`F-${v}-add-staff`); must(a.ok, JSON.stringify(a));
     await p.evaluate(() => { window.Page.closeAll(); window.AuthModule.doLogout(); });
     p = await t.page(); must(await now(p) === 'login', 'not on the sign-in page'); await p.waitForTimeout(3000); p = await t.page(); await p.waitForSelector('#login-btn', { state: 'visible', timeout: 45000 });
-    await t.login(p, email); await p.waitForSelector('#app-section', { state: 'visible', timeout: 45000 });      // the app update that follows keeps this sign-in
+  });
+  await check(name(8) + '"My clinic added me": an account without a name or a clinic name, waiting for the clinic, and in as soon as it adds the email', async () => {
+    let p = await t.page(); const mail = `mira${again('join') ? 'again' : ''}${tag}@example.com`;
+    if (await now(p) !== 'login') { await p.evaluate(() => window.AuthModule.doLogout()); p = await t.page(); must(await now(p) === 'login', 'not on the sign-in page'); }
+    await tap('#goto-signup'); await tap('#signup-who [data-who=team]'); must(!await p.isVisible('#signup-clinic'), 'it asks for a clinic name'); must(!await p.isVisible('#signup-name'), 'it asks for a name');
+    await p.fill('#signup-email', mail); await p.fill('#signup-password', PW); await p.fill('#signup-confirm', PW); await p.check('#signup-consent');
+    await p.evaluate(() => { document.activeElement.blur(); window.scrollTo(0, 0); }); await shot(`F-${v}-join`);
+    await tap('#signup-btn'); await p.waitForSelector('#view-verify-email.active', { timeout: 30000 }); await t.link(mail);
+    await p.waitForFunction(() => { const e = document.querySelector('#view-clinics'); return document.querySelector('#view-login.active') || (e && e.getClientRects().length); }, null, { timeout: 45000 });
+    if (await now(p) === 'login') await t.login(p, mail);
+    await p.waitForFunction(() => /No clinic has added this email yet/.test(document.getElementById('clinics-title').textContent), null, { timeout: 45000 }); await shot(`F-${v}-waiting`);
+    await call('POST', '/clinic/staff/invites', { email: mail, full_name: 'Mira Patil', designation: 'front_desk' }, alpha);
+    await tap('#clinics-box [data-act=check]'); await p.waitForSelector('#app-section', { state: 'visible', timeout: 45000 }); await opens(p, 'Alpha Physio');      // the app update that follows keeps this sign-in
   });
 };

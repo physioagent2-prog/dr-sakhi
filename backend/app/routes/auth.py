@@ -24,6 +24,7 @@ from ..schemas import (
     LogoutAllRequest,
     Me,
     MessageResponse,
+    OwnClinic,
     PasswordCheck,
     PendingToken,
     RefreshRequest,
@@ -169,7 +170,7 @@ def _cognito_failed(exc: cognito.CognitoError, login: bool = False) -> HTTPExcep
     return api_error(code)
 
 
-def _local_profile(email: str, full_name: str = "", phone: str = "", clinic_name: str = "") -> dict:
+def _local_profile(email: str, full_name: str = "", phone: str = "", clinic_name: str = "", start: str = "") -> dict:
     """The app's own record for a Cognito user (made on sign up, or on first Google sign-in)."""
     user = repository.get_user_by_email(email)
     if user is not None:
@@ -178,10 +179,11 @@ def _local_profile(email: str, full_name: str = "", phone: str = "", clinic_name
         return repository.create_user(
             email=email,
             password_hash="",
-            full_name=(full_name or email.split("@")[0]).strip()[:120],
+            full_name="" if start == "team" else (full_name or email.split("@")[0]).strip()[:120],
             phone=phone.strip()[:30],
             role="Therapist",
             clinic_name=clinic_name.strip()[:200],
+            start=start,
         )
     except repository.Conflict:
         return repository.get_user_by_email(email)
@@ -223,21 +225,22 @@ def signup(body: SignupRequest, request: Request, response: Response):
         if existing is not None and existing.get("password_hash"):
             raise api_error("account_exists")
         try:
-            cognito.sign_up(email, body.password, body.full_name.strip(), body.phone.strip())
+            cognito.sign_up(email, body.password, body.full_name or email.split("@")[0], body.phone.strip())
         except cognito.CognitoError as exc:
             if exc.code == "UsernameExistsException" and not cognito.email_verified(email):
                 raise api_error("account_unverified") from None
             raise _cognito_failed(exc) from None
-        _local_profile(email, body.full_name, body.phone, body.clinic_name)
+        _local_profile(email, body.full_name, body.phone, "" if body.joining else body.clinic_name, "team" if body.joining else "")
         return _verify_pending(email)
     try:
         user = repository.create_user(
             email=email,
             password_hash=hash_password(body.password),
-            full_name=body.full_name.strip(),
+            full_name="" if body.joining else body.full_name,
             phone=body.phone.strip(),
             role="Therapist",
-            clinic_name=body.clinic_name.strip(),
+            clinic_name="" if body.joining else body.clinic_name.strip(),
+            start="team" if body.joining else "",
         )
     except repository.Conflict:
         raise api_error("account_exists") from None
@@ -487,7 +490,7 @@ def google_callback(request: Request, state: str = "", code: str = "", error_des
     email = str(info.get("email", "")).lower()
     if not email:
         return _finish_redirect(client, page=True, error="Your Google account did not share an email address.")
-    user = _local_profile(email, info.get("name", ""))
+    user = _local_profile(email, info.get("name", ""), start="ask")
     try:
         session, refresh_token = _open_session(user, request, client, google_username=str(info.get("cognito:username", "")),
                                                method="google")
@@ -657,6 +660,22 @@ def choose_clinic(body: ClinicPick, request: Request, response: Response, person
     if member is None:
         raise api_error("clinic_gone")
     repository.remember_clinic(user, member["clinic_id"])
+    sessions.revoke(session["id"], "clinic_chosen")
+    opened, refresh_token = _open_session(user, request, session["client"], member, session.get("google_username", ""))
+    return _session_tokens(opened, refresh_token, user, request, response)
+
+
+@router.post("/clinics/own", response_model=TokenResponse,
+             description="'I own a clinic', for somebody who signed in and is in no clinic: makes theirs and opens it.")
+def start_own_clinic(body: OwnClinic, request: Request, response: Response, person: tuple = Depends(get_person)):
+    session, user = person
+    if session["clinic_id"]:
+        raise api_error("reauth_required")
+    if repository.clinic_choices(user) or repository.list_memberships(user["id"]):      # a clinic added them a moment ago
+        raise api_error("clinic_waiting")
+    name = user.get("full_name") or body.full_name.strip() or user["email"].split("@")[0]
+    user = repository.update_user(user["email"], {"clinic_name": body.clinic_name, "full_name": name, "start": ""})
+    member = repository.own_clinic(user)
     sessions.revoke(session["id"], "clinic_chosen")
     opened, refresh_token = _open_session(user, request, session["client"], member, session.get("google_username", ""))
     return _session_tokens(opened, refresh_token, user, request, response)

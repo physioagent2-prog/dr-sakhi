@@ -35,14 +35,22 @@ TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
 class SignupRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
-    full_name: str = Field(min_length=1, max_length=120)
+    full_name: str = Field(default="", max_length=120, description="Not asked with `joining`: the clinic wrote it already")
     phone: str = Field(default="", max_length=30)
     clinic_name: str = Field(default="", max_length=200)
+    joining: bool = Field(default=False, description="'My clinic added me': they never get a clinic of their own by signing in")
 
     @field_validator("password")
     @classmethod
     def _strong_enough(cls, v: str) -> str:
         return check_password_strength(v)
+
+    @model_validator(mode="after")
+    def _named(self):
+        self.full_name = self.full_name.strip()
+        if not self.full_name and not self.joining:
+            raise ValueError("Enter your full name")
+        return self
 
 
 class LoginRequest(BaseModel):
@@ -65,6 +73,8 @@ class User(BaseModel):
     access: dict = {}
     # The in-app guided tour's state for this user (status, last step, help tips seen). Empty = never started.
     onboarding: dict = {}
+    # Without a clinic: "team" = their clinic has to add their email first, "ask" = first Google sign-in, they say it themselves
+    start: str = ""
 
 
 class TokenResponse(BaseModel):
@@ -75,8 +85,9 @@ class TokenResponse(BaseModel):
     session_id: str = ""
     # Only for the Android app (header X-Client: android). Browsers get it as an HttpOnly cookie instead.
     refresh_token: Optional[str] = None
-    choose_clinic: bool = Field(default=False, description="This person works in several clinics and has to choose one first: "
-                                "GET /api/auth/clinics, then POST /api/auth/clinics/choose. Nothing else is open until then.")
+    choose_clinic: bool = Field(default=False, description="No clinic is open yet. GET /api/auth/clinics: several = choose one with "
+                                "POST /api/auth/clinics/choose. None = no clinic added them yet (user.start), or they start their "
+                                "own with POST /api/auth/clinics/own. Nothing else is open until then.")
 
 
 class ClinicCard(BaseModel):
@@ -93,6 +104,18 @@ class ClinicCard(BaseModel):
 
 class ClinicPick(BaseModel):
     clinic_id: str = Field(min_length=1, max_length=64)
+
+
+class OwnClinic(BaseModel):
+    clinic_name: str = Field(min_length=2, max_length=200)
+    full_name: str = Field(default="", max_length=120, description="For somebody whose account has no name yet")
+
+    @field_validator("clinic_name")
+    @classmethod
+    def _written(cls, v: str) -> str:
+        if len(v.strip()) < 2:
+            raise ValueError("Enter your clinic name")
+        return v.strip()
 
 
 class ClinicSwitched(BaseModel):

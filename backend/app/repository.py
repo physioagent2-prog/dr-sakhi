@@ -172,8 +172,10 @@ def get_user_by_email(email: str) -> Optional[dict]:
 
 
 def create_user(
-    email: str, password_hash: str, full_name: str, phone: str, role: str, clinic_name: str = ""
+    email: str, password_hash: str, full_name: str, phone: str, role: str, clinic_name: str = "", start: str = ""
 ) -> dict:
+    """`start`: "" = signing in for the first time opens a clinic of their own. "team" (their clinic adds them) and "ask" (not said
+    yet) = it does not (resolve_clinic)."""
     email = email.lower()
     user = {
         "id": new_id(),
@@ -184,6 +186,7 @@ def create_user(
         "role": role,
         "password_hash": password_hash,
         "created_at": now_iso(),
+        **({"start": start} if start else {}),
     }
     _put({"PK": f"USER#{email}", "SK": "PROFILE", "type": "user", **user}, Attr("PK").not_exists())
     return user
@@ -294,8 +297,9 @@ def resolve_clinic(user: dict) -> Optional[dict]:
     1. One clinic (as a member, or added by email): that one.
     2. Several: the one they chose last. None = they have to choose: they never did, the chosen one removed them, or a clinic
        added them since.
-    3. None at all: a user who was removed from their clinics gets no access (raises PermissionError), a new one runs their own
-       clinic, whose id is their user id (owner)."""
+    3. None at all: a user who was removed from their clinics gets no access (raises PermissionError). Somebody who said that their
+       clinic adds them, or did not say anything yet, waits (None). Any other new one runs their own clinic, whose id is their
+       user id (owner)."""
     choices = clinic_choices(user)
     if len(choices) > 1:
         last = next((c for c in choices if c["clinic_id"] == user.get("last_clinic_id")), None)
@@ -308,6 +312,13 @@ def resolve_clinic(user: dict) -> Optional[dict]:
         return member or resolve_clinic(user)
     if list_memberships(user["id"]):
         raise PermissionError("access_revoked")
+    if user.get("start"):
+        return None
+    return own_clinic(user)
+
+
+def own_clinic(user: dict) -> Optional[dict]:
+    """A clinic of their own. Doing it twice, or on two devices, makes one."""
     try:
         _put(_member_item(user, user["id"], "owner"), Attr("PK").not_exists())
     except Conflict:
@@ -355,7 +366,7 @@ def accept_invite(user: dict, invite: dict) -> Optional[dict]:
     now = now_iso()
     extra = {k: invite[k] for k in ("designation", "designation_title", "phone", "qualification", "experience_years", "staff_id")
              if invite.get(k)}
-    named = {**user, "full_name": invite.get("full_name") or user.get("full_name", "")}
+    named = {**user, "full_name": invite.get("full_name") or user.get("full_name") or user["email"].split("@")[0]}
     item = _member_item(named, invite["clinic_id"], invite["role"], invited_by=invite.get("invited_by", ""), accepted_at=now, **extra)
     table = get_table()
     try:
@@ -370,6 +381,8 @@ def accept_invite(user: dict, invite: dict) -> Optional[dict]:
         if exc.response["Error"]["Code"] == "TransactionCanceledException":
             return None
         raise
+    if not user.get("full_name"):       # they were not asked for it: the clinic wrote it when it added them
+        user.update(update_user(user["email"], {"full_name": named["full_name"]}))
     return _clean(item)
 
 

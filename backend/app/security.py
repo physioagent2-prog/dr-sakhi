@@ -80,6 +80,7 @@ def public_user(user: dict, session: Optional[dict] = None, member: Optional[dic
     fields = ("id", "email", "full_name", "phone", "clinic_name", "role", "created_at")
     out = {k: user.get(k) if k != "clinic_name" else user.get(k) or "" for k in fields}
     out["onboarding"] = user.get("onboarding") or {}
+    out["start"] = user.get("start") or ""
     if session:
         out["clinic_id"] = session.get("clinic_id", "")
         out["clinic_role"] = session.get("role", "")

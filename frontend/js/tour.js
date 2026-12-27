@@ -452,7 +452,7 @@
     { id: 'admin', icon: 'building-2', t: 'Clinic profile and settings', s: 'Clinic details, team, security', steps: [
       'More → Clinic Profile: logo, name, letterhead, hours, services, rooms, equipment and how long cancelled appointments are kept. Plans only use equipment you have.',
       'More → PDF and Invoice Design: how your treatment plans, invoices and receipts look, with a live preview. Your signature is there too.',
-      'More → Clinic Profile → Team: add people with the email they will sign in with, and choose their designation. They sign up or sign in with that email and join your clinic by themselves.',
+      'More → Clinic Profile → Team: add people with the email they will sign in with, and choose their designation. They tap Create account, choose “My clinic added me” and use that email (or just sign in if they have an account), and join your clinic by themselves.',
       'More → Staff Access & Permissions: switch on or off what one person can open and do. It works at once.',
       'More → Devices & security: see signed-in devices, sign them out, change your password.'] }
   ];
@@ -524,7 +524,7 @@
       var opened = helpRoot.querySelector('.ds-guide[open]');
       setTimeout(function () {
         if (opened) opened.scrollIntoView({ block: 'nearest' });
-        var x = helpRoot.querySelector('.ds-help-x'); if (x) x.focus({ preventScroll: true });
+        var x = helpRoot && helpRoot.querySelector('.ds-help-x'); if (x) x.focus({ preventScroll: true });
       }, 60);
     },
     close: function (instant) {
