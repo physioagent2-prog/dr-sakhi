@@ -366,7 +366,7 @@ def accept_invite(user: dict, invite: dict) -> Optional[dict]:
     now = now_iso()
     extra = {k: invite[k] for k in ("designation", "designation_title", "phone", "qualification", "experience_years", "staff_id")
              if invite.get(k)}
-    named = {**user, "full_name": invite.get("full_name") or user.get("full_name", "")}
+    named = {**user, "full_name": invite.get("full_name") or user.get("full_name") or user["email"].split("@")[0]}
     item = _member_item(named, invite["clinic_id"], invite["role"], invited_by=invite.get("invited_by", ""), accepted_at=now, **extra)
     table = get_table()
     try:
@@ -381,6 +381,8 @@ def accept_invite(user: dict, invite: dict) -> Optional[dict]:
         if exc.response["Error"]["Code"] == "TransactionCanceledException":
             return None
         raise
+    if not user.get("full_name"):       # they were not asked for it: the clinic wrote it when it added them
+        user.update(update_user(user["email"], {"full_name": named["full_name"]}))
     return _clean(item)
 
 

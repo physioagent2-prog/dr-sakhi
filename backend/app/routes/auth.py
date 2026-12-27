@@ -179,7 +179,7 @@ def _local_profile(email: str, full_name: str = "", phone: str = "", clinic_name
         return repository.create_user(
             email=email,
             password_hash="",
-            full_name=(full_name or email.split("@")[0]).strip()[:120],
+            full_name="" if start == "team" else (full_name or email.split("@")[0]).strip()[:120],
             phone=phone.strip()[:30],
             role="Therapist",
             clinic_name=clinic_name.strip()[:200],
@@ -225,7 +225,7 @@ def signup(body: SignupRequest, request: Request, response: Response):
         if existing is not None and existing.get("password_hash"):
             raise api_error("account_exists")
         try:
-            cognito.sign_up(email, body.password, body.full_name.strip(), body.phone.strip())
+            cognito.sign_up(email, body.password, body.full_name or email.split("@")[0], body.phone.strip())
         except cognito.CognitoError as exc:
             if exc.code == "UsernameExistsException" and not cognito.email_verified(email):
                 raise api_error("account_unverified") from None
@@ -236,7 +236,7 @@ def signup(body: SignupRequest, request: Request, response: Response):
         user = repository.create_user(
             email=email,
             password_hash=hash_password(body.password),
-            full_name=body.full_name.strip(),
+            full_name="" if body.joining else body.full_name,
             phone=body.phone.strip(),
             role="Therapist",
             clinic_name="" if body.joining else body.clinic_name.strip(),
@@ -673,7 +673,8 @@ def start_own_clinic(body: OwnClinic, request: Request, response: Response, pers
         raise api_error("reauth_required")
     if repository.clinic_choices(user) or repository.list_memberships(user["id"]):      # a clinic added them a moment ago
         raise api_error("clinic_waiting")
-    user = repository.update_user(user["email"], {"clinic_name": body.clinic_name, "start": ""})
+    name = user.get("full_name") or body.full_name.strip() or user["email"].split("@")[0]
+    user = repository.update_user(user["email"], {"clinic_name": body.clinic_name, "full_name": name, "start": ""})
     member = repository.own_clinic(user)
     sessions.revoke(session["id"], "clinic_chosen")
     opened, refresh_token = _open_session(user, request, session["client"], member, session.get("google_username", ""))

@@ -12918,6 +12918,13 @@
             "maxLength": 200,
             "minLength": 2,
             "title": "Clinic Name"
+          },
+          "full_name": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Full Name",
+            "description": "For somebody whose account has no name yet",
+            "default": ""
           }
         },
         "type": "object",
@@ -14645,8 +14652,9 @@
           "full_name": {
             "type": "string",
             "maxLength": 120,
-            "minLength": 1,
-            "title": "Full Name"
+            "title": "Full Name",
+            "description": "Not asked with `joining`: the clinic wrote it already",
+            "default": ""
           },
           "phone": {
             "type": "string",
@@ -14670,8 +14678,7 @@
         "type": "object",
         "required": [
           "email",
-          "password",
-          "full_name"
+          "password"
         ],
         "title": "SignupRequest"
       },

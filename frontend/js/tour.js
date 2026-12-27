@@ -524,7 +524,7 @@
       var opened = helpRoot.querySelector('.ds-guide[open]');
       setTimeout(function () {
         if (opened) opened.scrollIntoView({ block: 'nearest' });
-        var x = helpRoot.querySelector('.ds-help-x'); if (x) x.focus({ preventScroll: true });
+        var x = helpRoot && helpRoot.querySelector('.ds-help-x'); if (x) x.focus({ preventScroll: true });
       }, 60);
     },
     close: function (instant) {

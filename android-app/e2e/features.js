@@ -123,11 +123,11 @@ module.exports = async function features(t) {
     await p.evaluate(() => { window.Page.closeAll(); window.AuthModule.doLogout(); });
     p = await t.page(); must(await now(p) === 'login', 'not on the sign-in page'); await p.waitForTimeout(3000); p = await t.page(); await p.waitForSelector('#login-btn', { state: 'visible', timeout: 45000 });
   });
-  await check(name(8) + '"My clinic added me": an account without a clinic name, waiting for the clinic, and in as soon as it adds the email', async () => {
+  await check(name(8) + '"My clinic added me": an account without a name or a clinic name, waiting for the clinic, and in as soon as it adds the email', async () => {
     let p = await t.page(); const mail = `mira${again('join') ? 'again' : ''}${tag}@example.com`;
     if (await now(p) !== 'login') { await p.evaluate(() => window.AuthModule.doLogout()); p = await t.page(); must(await now(p) === 'login', 'not on the sign-in page'); }
-    await tap('#goto-signup'); await tap('#signup-who [data-who=team]'); must(!await p.isVisible('#signup-clinic'), 'it asks for a clinic name');
-    await p.fill('#signup-name', 'Mira Patil'); await p.fill('#signup-email', mail); await p.fill('#signup-password', PW); await p.fill('#signup-confirm', PW); await p.check('#signup-consent');
+    await tap('#goto-signup'); await tap('#signup-who [data-who=team]'); must(!await p.isVisible('#signup-clinic'), 'it asks for a clinic name'); must(!await p.isVisible('#signup-name'), 'it asks for a name');
+    await p.fill('#signup-email', mail); await p.fill('#signup-password', PW); await p.fill('#signup-confirm', PW); await p.check('#signup-consent');
     await p.evaluate(() => { document.activeElement.blur(); window.scrollTo(0, 0); }); await shot(`F-${v}-join`);
     await tap('#signup-btn'); await p.waitForSelector('#view-verify-email.active', { timeout: 30000 }); await t.link(mail);
     await p.waitForFunction(() => { const e = document.querySelector('#view-clinics'); return document.querySelector('#view-login.active') || (e && e.getClientRects().length); }, null, { timeout: 45000 });

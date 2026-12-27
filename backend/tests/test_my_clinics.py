@@ -223,8 +223,7 @@ def test_staff_from_before_the_profiles(client, auth):
 # ------------------------------------------------------------------ "My clinic added me"
 
 def join_signup(c, email):
-    r = c.post("/api/auth/signup", json={"email": email, "password": PASSWORD, "full_name": "Sara", "clinic_name": "Typed by mistake",
-                                         "joining": True})
+    r = c.post("/api/auth/signup", json={"email": email, "password": PASSWORD, "clinic_name": "Typed by mistake", "joining": True})
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -234,13 +233,18 @@ def test_somebody_their_clinic_added_goes_straight_in(client):
     invite(client, h, "sara@example.com", "front_desk")
     t = join_signup(device(client), "sara@example.com")
     assert not t["choose_clinic"] and (t["user"]["clinic_id"], t["user"]["clinic_role"]) == (clinic_id, "staff")
+    # the name comes from the clinic: nobody asks for it again
+    assert t["user"]["full_name"] == repository.get_user_by_email("sara@example.com")["full_name"] == "Sara Shah"
+    members = client.get("/api/clinic/staff", headers=h).json()["members"]
+    assert "Sara Shah" in [m["full_name"] for m in members if m["email"] == "sara@example.com"]
 
 
 def test_an_email_no_clinic_added_waits_and_never_gets_an_empty_clinic(client):
     c = device(client)
     t = join_signup(c, "sara@example.com")
     h = bearer(t)
-    assert t["choose_clinic"] and t["user"]["start"] == "team" and t["user"]["clinic_id"] == t["user"]["clinic_name"] == ""
+    assert t["choose_clinic"] and t["user"]["start"] == "team"
+    assert t["user"]["clinic_id"] == t["user"]["clinic_name"] == t["user"]["full_name"] == ""
     assert patients(c, h) == "choose_clinic" and c.get("/api/auth/clinics", headers=h).json() == []
     assert refresh(c).json()["choose_clinic"] and login(c, "sara@example.com")["choose_clinic"]       # closing the app changes nothing
     user = repository.get_user_by_email("sara@example.com")
@@ -267,8 +271,8 @@ def test_waiting_by_mistake_an_owner_can_still_start_their_clinic(client):
     c = device(client)
     h = bearer(join_signup(c, "sara@example.com"))
     assert c.post("/api/auth/clinics/own", headers=h, json={"clinic_name": "  "}).status_code == 422
-    t = c.post("/api/auth/clinics/own", headers=h, json={"clinic_name": " Sara Physio "}).json()
-    assert (t["user"]["clinic_role"], t["user"]["clinic_name"], t["user"]["start"]) == ("owner", "Sara Physio", "")
+    t = c.post("/api/auth/clinics/own", headers=h, json={"clinic_name": " Sara Physio ", "full_name": "Dr. Sara"}).json()
+    assert [t["user"][k] for k in ("clinic_role", "clinic_name", "full_name", "start")] == ["owner", "Sara Physio", "Dr. Sara", ""]
     assert c.post("/api/auth/clinics/own", headers=h, json={"clinic_name": "Again"}).status_code == 401      # that session is over
     h = bearer(t)
     assert c.post("/api/auth/clinics/own", headers=h, json={"clinic_name": "Again"}).json()["detail"]["code"] == "reauth_required"
@@ -276,5 +280,7 @@ def test_waiting_by_mistake_an_owner_can_still_start_their_clinic(client):
 
 
 def test_an_owner_signs_up_as_before(client):
+    r = client.post("/api/auth/signup", json={"email": "sara@example.com", "password": PASSWORD, "full_name": " "})
+    assert r.status_code == 422                                                 # an owner still writes their name
     t = signup(device(client), "sara@example.com")
     assert not t["choose_clinic"] and t["user"]["clinic_role"] == "owner" and t["user"]["start"] == ""

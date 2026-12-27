@@ -395,10 +395,9 @@ def test_a_first_google_sign_in_makes_no_clinic_until_they_say_they_own_one(ccli
 def test_signing_up_for_a_clinic_that_added_me_keeps_no_clinic_name(cclient):
     from app import repository
 
-    cclient.post("/api/auth/signup", json={"email": "new@example.com", "password": "Str0ng!Pass", "full_name": "Sara", "clinic_name": "x",
-                                           "joining": True})
+    cclient.post("/api/auth/signup", json={"email": "new@example.com", "password": "Str0ng!Pass", "clinic_name": "x", "joining": True})
     user = repository.get_user_by_email("new@example.com")
-    assert (user["start"], user["clinic_name"]) == ("team", "")
+    assert (user["start"], user["clinic_name"], user["full_name"]) == ("team", "", "")
 
 
 @pytest.mark.parametrize("users", [

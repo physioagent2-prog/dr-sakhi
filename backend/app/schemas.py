@@ -35,7 +35,7 @@ TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
 class SignupRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
-    full_name: str = Field(min_length=1, max_length=120)
+    full_name: str = Field(default="", max_length=120, description="Not asked with `joining`: the clinic wrote it already")
     phone: str = Field(default="", max_length=30)
     clinic_name: str = Field(default="", max_length=200)
     joining: bool = Field(default=False, description="'My clinic added me': they never get a clinic of their own by signing in")
@@ -44,6 +44,13 @@ class SignupRequest(BaseModel):
     @classmethod
     def _strong_enough(cls, v: str) -> str:
         return check_password_strength(v)
+
+    @model_validator(mode="after")
+    def _named(self):
+        self.full_name = self.full_name.strip()
+        if not self.full_name and not self.joining:
+            raise ValueError("Enter your full name")
+        return self
 
 
 class LoginRequest(BaseModel):
@@ -101,6 +108,7 @@ class ClinicPick(BaseModel):
 
 class OwnClinic(BaseModel):
     clinic_name: str = Field(min_length=2, max_length=200)
+    full_name: str = Field(default="", max_length=120, description="For somebody whose account has no name yet")
 
     @field_validator("clinic_name")
     @classmethod

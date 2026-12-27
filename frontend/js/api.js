@@ -229,7 +229,7 @@ const API = {
 
     async signup(email, password, fullName = '', phone = '', clinicName = '', joining = false) {
         return this._fetch('/auth/signup', 'POST', {
-            email, password, full_name: fullName || email.split('@')[0], phone, clinic_name: clinicName, joining,
+            email, password, full_name: fullName || (joining ? '' : email.split('@')[0]), phone, clinic_name: clinicName, joining,
         });
     },
 

@@ -94,16 +94,19 @@
 
   function ownClinic(person, back) {
     head('What is your clinic called?', 'You are the owner. The next page helps you to set it up.');
-    $('clinics-box').innerHTML = `<div class="auth-field"><label class="auth-label" for="own-clinic">Clinic name<span class="auth-req">*</span></label>
+    const unnamed = !(person || {}).full_name;      // "My clinic added me" does not ask for it
+    $('clinics-box').innerHTML = `${unnamed ? '<div class="auth-field"><label class="auth-label" for="own-name">Your full name<span class="auth-req">*</span></label><input id="own-name" class="auth-input" type="text" maxlength="120" placeholder="e.g. Dr. Asha Rao" autocomplete="name"></div>' : ''}
+      <div class="auth-field"><label class="auth-label" for="own-clinic">Clinic name<span class="auth-req">*</span></label>
       <input id="own-clinic" class="auth-input" type="text" maxlength="200" placeholder="Your clinic name" autocomplete="organization"></div>
       ${button('make', 'Set up my clinic')}<div class="auth-footer-row">${button('back', 'Back', 'auth-link')}</div>`;
-    const name = $('own-clinic'); name.focus();
-    name.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('clinics-box').querySelector('[data-act=make]').click(); } };
+    const name = $('own-clinic'), me = $('own-name'); (me || name).focus();
+    (me || name).onkeydown = name.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('clinics-box').querySelector('[data-act=make]').click(); } };
     acts({
       make: async () => {
+        if (me && me.value.trim().length < 2) { say('Please write your full name.'); me.focus(); return; }
         if (name.value.trim().length < 2) { say('Please write the name of your clinic.'); name.focus(); return; }
         let res;
-        try { res = await API._fetch('/auth/clinics/own', 'POST', { clinic_name: name.value.trim() }); } catch (err) {
+        try { res = await API._fetch('/auth/clinics/own', 'POST', { clinic_name: name.value.trim(), full_name: me ? me.value.trim() : '' }); } catch (err) {
           if (err.code !== 'clinic_waiting') throw err;
           await choose(person); say(err.message); return;      // their clinic added them while they were typing
         }

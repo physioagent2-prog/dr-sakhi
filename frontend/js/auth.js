@@ -602,7 +602,8 @@ function signupPhoneProblem(v) {
     return n && !/^\d{7,15}$/.test(n) ? M.FIELD.phoneInvalid : null;
 }
 
-/** Who creates the account: "own" = a clinic owner, "team" = somebody their clinic added, who has no clinic name to give.
+/** Who creates the account: "own" = a clinic owner, "team" = somebody their clinic added: the clinic already
+ *  wrote their name, and they have no clinic name to give.
  *  The rest of the form comes after this choice. */
 var signupFor = '';
 function chooseSignupFor(who) {
@@ -612,10 +613,9 @@ function chooseSignupFor(who) {
         b.tabIndex = !who || b.dataset.who === who ? 0 : -1;
     });
     $('signup-form').hidden = !who;
-    $('signup-clinic-field').hidden = $('signup-clinic').disabled = who === 'team';
+    ['name', 'clinic'].forEach(function(f) { $('signup-' + f + '-field').hidden = $('signup-' + f).disabled = who === 'team'; });
     $('signup-team-note').hidden = who !== 'team';
     $('signup-email').placeholder = who === 'team' ? 'The email you gave to your clinic' : 'you@clinic.com';
-    $('signup-name').placeholder = who === 'team' ? 'e.g. Asha Rao' : 'e.g. Dr. Asha Rao';
     refreshSignupButton();
 }
 function initSignupChoice() {
@@ -634,8 +634,8 @@ function signupFormValid() {
     var val = function(id) { return $(id) ? $(id).value : ''; };
     var pw = val('signup-password');
     var rules = updateRules('', pw, val('signup-confirm'));
-    return rules && !!signupFor && !validateFullName(val('signup-name')).msg &&
-        (signupFor === 'team' || !validateClinicName(val('signup-clinic')).msg) &&
+    return rules && !!signupFor &&
+        (signupFor === 'team' || (!validateFullName(val('signup-name')).msg && !validateClinicName(val('signup-clinic')).msg)) &&
         !signupEmailProblem(val('signup-email')) && !signupPhoneProblem(val('signup-phone-num')) &&
         !confirmProblem(pw, val('signup-confirm')) && !!($('signup-consent') && $('signup-consent').checked);
 }
@@ -705,8 +705,7 @@ function initSignupForm() {
         }
 
         var emailVal = validateEmail(val('signup-email')).val;
-        var nameVal = validateFullName(val('signup-name')).val;
-        var joining = signupFor === 'team', clinicVal = joining ? '' : validateClinicName(val('signup-clinic')).val;
+        var joining = signupFor === 'team', nameVal = joining ? '' : validateFullName(val('signup-name')).val, clinicVal = joining ? '' : validateClinicName(val('signup-clinic')).val;
         var phoneNum = val('signup-phone-num').replace(/[\s\-()]/g, '');
         var fullPhone = phoneNum ? ($('signup-phone-code') ? $('signup-phone-code').value : '+91') + phoneNum : '';
         setButtonLoading('signup-btn', true, 'Creating account…');
